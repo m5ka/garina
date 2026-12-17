@@ -16,9 +16,13 @@ function entryMatches(text) {
   const byWord = new Map()
   for (const l of props.links) if (!byWord.has(l.headword)) byWord.set(l.headword, l)
   const words = [...byWord.keys()].sort((a, b) => b.length - a.length)
-  const escaped = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  const re = new RegExp(`(?<![\\p{L}\\p{M}])(${escaped.join('|')})(?![\\p{L}\\p{M}])`, 'gu')
-  return [...text.matchAll(re)].map((m) => ({ start: m.index, end: m.index + m[0].length, link: byWord.get(m[0]) }))
+  // Letters in square brackets were left out of the derived word but belong to the linked one:
+  // “w[i]- + jugatei” links wi-. So brackets may appear anywhere inside a linked word.
+  const pattern = (w) => [...w].map((c) => `\\[?${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\]?`).join('')
+  const re = new RegExp(`(?<![\\p{L}\\p{M}\\[\\]])(${words.map(pattern).join('|')})(?![\\p{L}\\p{M}\\[\\]])`, 'gu')
+  return [...text.matchAll(re)]
+    .map((m) => ({ start: m.index, end: m.index + m[0].length, link: byWord.get(unbracket(m[0])) }))
+    .filter((m) => m.link)
 }
 
 const parts = computed(() => {
@@ -41,7 +45,8 @@ const parts = computed(() => {
   if (last < text.length) out.push({ text: text.slice(last) })
   return out
 })
-const unmentioned = computed(() => props.links.filter((l) => !(props.text || '').includes(l.headword)))
+const unbracket = (s) => s.replace(/[[\]]/g, '')
+const unmentioned = computed(() => props.links.filter((l) => !unbracket(props.text || '').includes(l.headword)))
 </script>
 
 <template>

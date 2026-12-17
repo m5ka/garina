@@ -158,14 +158,14 @@ class LinkIndex:
         words = [c for c in candidates if self.kind[c] == Entry.Kind.WORD]
         return (words or candidates)[0], []
 
-    def links_for(self, text: str, **context):
+    def links_for(self, text: str, mentions=etymology_mentions, **context):
         """→ ({linked entry id: derived}, in order; {mentioned form: tied candidate ids}).
 
         derived is False for a word only mentioned for comparison (“cf. crgān”): see
         etymology_mentions. A word mentioned both ways counts as derived.
         """
         found, ambiguous = {}, {}
-        for word, quoted, derived in etymology_mentions(text):
+        for word, quoted, derived in mentions(text):
             chosen, tied = self.resolve(word, quoted, **context)
             if tied:
                 ambiguous[word] = tied

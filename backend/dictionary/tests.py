@@ -966,6 +966,15 @@ class CompareMentionTests(TestCase):
         self.assertEqual(compared("akin to marānā; from bāgs"), ["marānā"])
         self.assertEqual(compared("bāgs + -is"), [])
 
+    def test_square_brackets_belong_to_the_word(self):
+        from dictionary.text import etymology_mentions
+
+        words = lambda text: [w for w, _, _ in etymology_mentions(text)]
+        self.assertEqual(words('w[i]- + jugatei "to join"'), ["wi-", "jugatei"])
+        self.assertEqual(words("bad[jās] + aqjā"), ["badjās", "aqjā"])  # not jās
+        self.assertEqual(words("tan + [a]na; ferqunjā + -[e]ts"), ["tan", "ana", "ferqunjā", "-ets"])
+        self.assertEqual([d for _, _, d in etymology_mentions("grgas, cf. w[i]-")], [True, False])
+
 
 @override_settings(GARINA_REQUIRE_2FA=False)
 class CompareLinkTests(SignedInEditor, TestCase):

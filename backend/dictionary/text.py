@@ -271,8 +271,12 @@ def gloss_key(text: str) -> str:
 # Words mentioned in an etymology
 # ---------------------------------------------------------------------------
 
-# Oderian-looking word, optionally followed by a quoted gloss: talkā "collective effort"
-_ETY_WORD = re.compile(r'(?<![\w₁₂₃ʰʷ*])(-?[a-zāēīū]+-?)(?![\w₁₂₃ʰʷ(])(?:\s+"([^"]+)")?')
+# Oderian-looking word, optionally followed by a quoted gloss: talkā "collective effort".
+# Square brackets mark letters of the source word left out of the derived one: “w[i]- + jugatei”
+# (from wi-), “seg[as] + -as” (from segas). They are part of the word: w[i]- is wi-.
+_ETY_WORD = re.compile(
+    r'(?<![\w₁₂₃ʰʷ*\]])(-?(?:[a-zāēīū]|\[[a-zāēīū]+\])+-?)(?![\w₁₂₃ʰʷ(\[])(?:\s+"([^"]+)")?'
+)
 # English/other-language words that also happen to be Oderian headwords.
 _ETY_STOPWORDS = {
     "a", "an", "and", "as", "at", "by", "for", "from", "in", "is", "of", "on", "or", "the", "to",
@@ -286,7 +290,7 @@ _ETY_STOPWORDS = {
 _COMPARE_CUE = re.compile(
     r"(?<![\w-])(?:cf|cp|compare|comp|see(?:\s+also)?|akin\s+to|related\s+to|contrast|vs)\b\.?", re.I
 )
-_CLAUSE_END = re.compile(r"[;()\[\]\n]")
+_CLAUSE_END = re.compile(r"[;()\n]")
 
 
 def etymology_mentions(text: str):
@@ -300,7 +304,7 @@ def etymology_mentions(text: str):
     cues = [(m.start(), m.end()) for m in _COMPARE_CUE.finditer(text)]
     ends = [m.start() for m in _CLAUSE_END.finditer(text)]
     for m in _ETY_WORD.finditer(text):
-        word, quoted = m.group(1), m.group(2) or ""
+        word, quoted = m.group(1).replace("[", "").replace("]", ""), m.group(2) or ""
         while ends and ends[0] < m.start():
             clause_start = ends.pop(0) + 1
             compare_from = None

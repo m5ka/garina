@@ -1,0 +1,479 @@
+<script setup>
+import CognateList from './CognateList.vue'
+import { setTitle } from '../lib/title.js'
+import { computed, ref, watch } from 'vue'
+import { renderMarkdown } from '../lib/markdown.js'
+import { api } from '../lib/api.js'
+import { store, period, toast } from '../lib/store.js'
+import { toRasnas } from '../lib/rasnas.js'
+import { affixType, formatDate, formatYear, formsWhat, superscript } from '../lib/format.js'
+import CdsIcon from './CdsIcon.vue'
+import PeriodTimeline from './PeriodTimeline.vue'
+import GlossItem from './GlossItem.vue'
+import EtymologyText from './EtymologyText.vue'
+import EntryLinkChip from './EntryLinkChip.vue'
+
+// back / forward: null when there is nowhere to go, else the headword there ('' if not known yet)
+const props = defineProps({ id: Number, query: Object, back: String, forward: String })
+const emit = defineEmits(['close', 'back', 'forward', 'loaded'])
+
+const entry = ref(null)
+const error = ref('')
+const revisions = ref(null)
+
+async function load() {
+  error.value = ''
+  revisions.value = null
+  try {
+    entry.value = await api.get(`/entries/${props.id}`)
+    setTitle(entry.value.headword)
+    emit('loaded', entry.value)
+  } catch (e) {
+    entry.value = null
+    error.value = e.status === 404 ? 'This entry does not exist (any more).' : e.message
+    setTitle(e.status === 404 ? 'Entry not found' : 'Error')
+  }
+}
+watch(() => [props.id, store.session.editor], load, { immediate: true })
+
+const first = computed(() => period(entry.value?.first_period))
+const isAffix = computed(() => entry.value?.kind === 'affix')
+const affixKind = computed(() => affixType(entry.value?.headword))
+// An affix can have hundreds of derived words: show a sample, the rest in the word list.
+const DERIVED_PREVIEW = 40
+const showAllDerived = ref(false)
+watch(() => props.id, () => { showAllDerived.value = false })
+const derived = computed(() => {
+  const all = entry.value?.derivatives || []
+  return showAllDerived.value ? all : all.slice(0, DERIVED_PREVIEW)
+})
+const notesHtml = computed(() => renderMarkdown(entry.value?.notes))
+/** “https://en.wikipedia.org/wiki/…” → “en.wikipedia.org” */
+function siteOf(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '')
+  } catch {
+    return url
+  }
+}
+// cognates as a tree (the API lists them flat, parents first)
+const cognateNodes = computed(() => {
+  const list = entry.value?.cognates || []
+  const nodes = new Map(list.map((c) => [c.id, { cognate: c, children: [] }]))
+  const roots = []
+  for (const c of list) (nodes.get(c.parent_id)?.children ?? roots).push(nodes.get(c.id))
+  return roots
+})
+const SOURCES = { classical: 'classical sheet', neo: 'neo-Oderian sheet', manual: 'dictionary app' }
+
+function grammarLine(p) {
+  return [p.gender, p.transitivity, p.stem && (p.stem === 'cons stem' ? 'consonant stem' : p.stem)].filter(Boolean).join(' · ')
+}
+
+async function copyLink() {
+  await navigator.clipboard.writeText(location.origin + `/entry/${entry.value.id}`)
+  toast('Link copied')
+}
+
+async function loadRevisions() {
+  revisions.value = await api.get(`/entries/${props.id}/revisions`)
+}
+
+function senseNumbers(pos) {
+  // numbering restarts for each part of speech
+  return pos.glosses.map((_, i) => String(i + 1))
+}
+</script>
+
+<template>
+  <div class="entry">
+    <div class="entry-toolbar">
+      <button class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only" title="Close" aria-label="Close" @click="emit('close')">
+        <CdsIcon name="Close" />
+      </button>
+      <template v-if="back != null || forward != null">
+        <button class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only" :disabled="back == null" :title="back ? `Back to ${back}` : 'Back'" aria-label="Back" @click="emit('back')">
+          <CdsIcon name="ArrowLeft" />
+        </button>
+        <button class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only" :disabled="forward == null" :title="forward ? `Forward to ${forward}` : 'Forward'" aria-label="Forward" @click="emit('forward')">
+          <CdsIcon name="ArrowRight" />
+        </button>
+      </template>
+      <span class="spacer"></span>
+      <button v-if="entry" class="cds--btn cds--btn--ghost cds--btn--sm" @click="copyLink"><CdsIcon name="Link" />&nbsp;Copy link</button>
+      <RouterLink v-if="entry && store.session.editor" :to="{ name: 'edit', params: { id: entry.id } }" class="cds--btn cds--btn--primary cds--btn--sm">
+        Edit&nbsp;<CdsIcon name="Edit" />
+      </RouterLink>
+    </div>
+
+    <div v-if="error" class="pad error">{{ error }}</div>
+    <div v-else-if="!entry" class="pad"><cds-skeleton-text heading></cds-skeleton-text><cds-skeleton-text paragraph lines="6"></cds-skeleton-text></div>
+
+    <article v-else class="pad">
+      <div v-if="entry.needs_review" class="cds--inline-notification cds--inline-notification--warning cds--inline-notification--low-contrast review" role="status">
+        <div class="cds--inline-notification__details">
+          <div class="cds--inline-notification__text-wrapper">
+            <div class="cds--inline-notification__title">Needs review</div>
+            <div class="cds--inline-notification__subtitle review-note">{{ entry.review_note || 'Marked for checking.' }}</div>
+          </div>
+        </div>
+      </div>
+
+      <header class="head">
+        <p class="rasnas big-rasnas" :title="`${entry.headword} in the Etruscan alphabet`">{{ toRasnas(entry.headword) }}</p>
+        <h1 class="headword">{{ entry.headword }}<sup v-if="entry.homonym">{{ superscript(entry.homonym) }}</sup></h1>
+        <p v-if="isAffix || entry.forms.length" class="kind-line">
+          <span v-if="isAffix" class="kind-badge">{{ affixKind }}</span>
+          <span v-if="entry.forms.length" class="forms">also <strong v-for="(f, i) in entry.forms" :key="f">{{ f }}{{ i < entry.forms.length - 1 ? ', ' : '' }}</strong></span>
+        </p>
+        <div class="period-line">
+          <PeriodTimeline :first="entry.first_period" :last="entry.last_period" size="lg" show-names />
+        </div>
+        <p v-if="first" class="period-caption" :class="`period-${first.slug}`">
+          <strong>{{ first.emoji }} {{ first.name }} {{ isAffix ? affixKind : 'word' }}</strong>
+          <span>· first attested {{ formatYear(first.start_year) }}–{{ formatYear(first.end_year) }}</span>
+          <span v-if="entry.last_period">· no longer in use after the {{ period(entry.last_period)?.name }} period</span>
+        </p>
+      </header>
+
+      <section v-for="(pos, pi) in entry.parts_of_speech" :key="pos.id" class="pos">
+        <h2 class="pos-head">
+          <span class="pos-name">{{ isAffix ? (formsWhat(pos.pos) || affixKind) : (pos.pos || 'word') }}</span>
+          <span v-if="grammarLine(pos)" class="pos-grammar">{{ grammarLine(pos) }}</span>
+        </h2>
+        <p v-if="pos.inflection_notes" class="inflection"><span class="k">irregular / stem</span> <span class="mono">{{ pos.inflection_notes }}</span></p>
+        <ol class="senses">
+          <GlossItem
+            v-for="(g, gi) in pos.glosses"
+            :key="g.id"
+            :gloss="g"
+            :number="senseNumbers(pos)[gi]"
+            :entry-period="entry.first_period"
+            :entry-date="entry.date_added"
+          />
+        </ol>
+        <span v-if="pi < entry.parts_of_speech.length - 1" class="visually-hidden">Next part of speech</span>
+      </section>
+
+      <section v-if="entry.etymology || entry.etymology_links.length || entry.borrowings.length" class="block">
+        <h3 class="block-title">Etymology</h3>
+        <p class="ety"><EtymologyText :text="entry.etymology" :links="entry.etymology_links" :external="entry.etymology_wiktionary" /></p>
+        <p v-if="entry.borrowings.length" class="borrowings">
+          <RouterLink
+            v-for="b in entry.borrowings"
+            :key="`${b.language_id}-${b.kind}`"
+            class="borrow-label"
+            :to="{ name: 'lexicon', query: { language: b.language_id, etym_type: b.kind } }"
+            :title="`Other ${b.kind === 'calque' ? 'calques of' : 'words borrowed from'} ${b.language}`"
+          >{{ b.kind === 'calque' ? 'calque of' : 'borrowed from' }} <strong>{{ b.language }}</strong> →</RouterLink>
+        </p>
+      </section>
+
+      <section v-if="cognateNodes.length" class="block">
+        <h3 class="block-title">Cognates <span class="count">{{ entry.cognates.length }}</span></h3>
+        <CognateList :nodes="cognateNodes" />
+      </section>
+
+      <section v-if="notesHtml" class="block">
+        <h3 class="block-title">Notes</h3>
+        <div class="notes" v-html="notesHtml"></div>
+      </section>
+
+      <section v-if="entry.see_also?.length" class="block">
+        <h3 class="block-title">See also</h3>
+        <ul class="see-also">
+          <li v-for="(l, i) in entry.see_also" :key="i">
+            <a :href="l.url" target="_blank" rel="noopener noreferrer">{{ l.label || siteOf(l.url) }}<CdsIcon name="Launch" class="ext" /></a>
+            <span v-if="l.label" class="site">{{ siteOf(l.url) }}</span>
+          </li>
+        </ul>
+      </section>
+
+      <section v-if="entry.derivatives.length" class="block">
+        <h3 class="block-title">
+          {{ isAffix ? `Words formed with ${entry.headword}` : 'Derived terms' }}
+          <span class="count">{{ entry.derivatives.length }}</span>
+        </h3>
+        <div class="chips"><EntryLinkChip v-for="d in derived" :key="d.id" :link="d" /></div>
+        <p v-if="entry.derivatives.length > 5" class="more-derived">
+          <button v-if="entry.derivatives.length > DERIVED_PREVIEW && !showAllDerived" type="button" class="linkish" @click="showAllDerived = true">Show all {{ entry.derivatives.length }}</button>
+          <RouterLink :to="{ name: 'lexicon', query: { formed_with: entry.id } }">Sort and filter them in the word list →</RouterLink>
+        </p>
+      </section>
+
+      <section v-if="entry.synonyms?.length" class="block">
+        <h3 class="block-title">Synonyms <span class="count">{{ entry.synonyms.length }}</span></h3>
+        <div class="chips"><EntryLinkChip v-for="d in entry.synonyms" :key="d.id" :link="d" /></div>
+      </section>
+
+      <section v-if="entry.homonyms.length" class="block">
+        <h3 class="block-title">Homonyms <span class="count">{{ entry.homonyms.length }}</span></h3>
+        <div class="chips"><EntryLinkChip v-for="d in entry.homonyms" :key="d.id" :link="d" /></div>
+      </section>
+
+      <footer class="meta">
+        <span class="mono">#{{ entry.id }}</span>
+        <span v-if="entry.date_added">coined <time :datetime="entry.date_added">{{ formatDate(entry.date_added, 'long') }}</time></span>
+        <span>from the {{ SOURCES[entry.source] }}</span>
+        <template v-if="store.session.editor">
+          <span>last saved {{ formatDate(entry.updated_at) }}</span>
+          <button v-if="!revisions" class="linklike" @click="loadRevisions">history</button>
+        </template>
+      </footer>
+      <ul v-if="revisions" class="revisions">
+        <li v-if="!revisions.length">No edits made in the app yet.</li>
+        <li v-for="r in revisions" :key="r.id">{{ formatDate(r.created_at) }} {{ new Date(r.created_at).toLocaleTimeString('en-GB', { timeStyle: 'short' }) }} — {{ r.action }} by {{ r.user || 'unknown' }}</li>
+      </ul>
+    </article>
+  </div>
+</template>
+
+<style scoped lang="scss">
+.see-also {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+.see-also a {
+  color: var(--cds-link-primary);
+  text-decoration: none;
+}
+.see-also a:hover {
+  text-decoration: underline;
+}
+.see-also .ext {
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-left: 0.25rem;
+  vertical-align: -0.05em;
+}
+.see-also .site {
+  margin-left: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--cds-text-helper);
+}
+.entry-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.5rem;
+  background: var(--cds-background);
+  border-bottom: 1px solid var(--cds-border-subtle-01);
+}
+.spacer {
+  flex: 1;
+}
+.pad {
+  padding: 1.5rem 2rem 3rem;
+}
+.error {
+  color: var(--cds-text-error);
+}
+.review {
+  max-width: none;
+  margin-bottom: 1.5rem;
+}
+.review-note {
+  white-space: pre-line;
+}
+.big-rasnas {
+  font-size: 1.5rem;
+  color: var(--cds-text-secondary);
+}
+.headword {
+  font-family: var(--garina-serif);
+  font-size: 2.625rem;
+  line-height: 1.2;
+  font-weight: 600;
+  margin: 0.125rem 0 1rem;
+  overflow-wrap: anywhere;
+}
+.period-line {
+  margin-bottom: 0.5rem;
+}
+.period-caption {
+  font-size: 0.875rem;
+  color: var(--cds-text-secondary);
+  strong {
+    color: var(--period);
+  }
+}
+.pos {
+  margin-top: 2rem;
+}
+.pos-head {
+  display: flex;
+  gap: 0.75rem;
+  align-items: baseline;
+  font-size: 1rem;
+  font-weight: 400;
+  padding-bottom: 0.5rem;
+}
+.pos-name {
+  font-style: italic;
+  font-weight: 600;
+  font-size: 1.125rem;
+}
+.pos-grammar {
+  color: var(--cds-text-secondary);
+}
+.inflection {
+  margin-bottom: 0.5rem;
+  font-size: 0.875rem;
+}
+.k {
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--cds-text-helper);
+  margin-right: 0.25rem;
+}
+.senses {
+  margin: 0;
+  padding: 0;
+}
+.block {
+  margin-top: 2rem;
+}
+.block-title {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--cds-text-secondary);
+  margin-bottom: 0.5rem;
+}
+.ety {
+  font-size: 1rem;
+  line-height: 1.6;
+}
+.notes {
+  line-height: 1.6;
+  :deep(p + p),
+  :deep(ul),
+  :deep(ol) {
+    margin-top: 0.75rem;
+  }
+  :deep(ul),
+  :deep(ol) {
+    padding-left: 1.5rem;
+  }
+  :deep(ul) {
+    list-style: disc;
+  }
+  :deep(ol) {
+    list-style: decimal;
+  }
+  :deep(em) {
+    font-style: italic;
+  }
+  :deep(strong) {
+    font-weight: 600;
+  }
+  :deep(code) {
+    font-family: var(--garina-mono);
+  }
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.meta {
+  margin-top: 2.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--cds-border-subtle-01);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  font-size: 0.75rem;
+  color: var(--cds-text-helper);
+}
+.linklike {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--cds-link-primary);
+  cursor: pointer;
+  text-decoration: underline;
+}
+.revisions {
+  margin-top: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--cds-text-secondary);
+}
+.kind-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  /* belongs to the headword above; the same space as under a headword before the period bar */
+  margin: -0.5rem 0 1rem;
+  color: var(--cds-text-secondary);
+}
+.kind-badge {
+  padding: 0 0.5rem;
+  border-radius: 0.75rem;
+  background: var(--cds-layer-accent-01);
+  color: var(--cds-text-primary);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+}
+.forms strong {
+  font-family: var(--garina-serif);
+  color: var(--cds-text-primary);
+}
+.block-title .count {
+  margin-left: 0.375rem;
+  color: var(--cds-text-helper);
+  font-family: var(--garina-mono);
+  font-weight: 400;
+}
+.more-derived {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+}
+.more-derived a {
+  color: var(--cds-link-primary);
+}
+.linkish {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--cds-link-primary);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.borrowings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+.borrow-label {
+  padding: 0.125rem 0.625rem;
+  border-radius: 1rem;
+  background: var(--cds-layer-accent-01);
+  color: var(--cds-text-primary);
+  font-size: 0.8125rem;
+  text-decoration: none;
+}
+.borrow-label:hover {
+  background: var(--cds-layer-accent-hover-01, var(--cds-layer-hover-01));
+  text-decoration: underline;
+}
+.borrow-label:focus-visible {
+  outline: 2px solid var(--cds-focus);
+}
+</style>

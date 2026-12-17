@@ -1,0 +1,318 @@
+# garina: the Oderian dictionary
+
+A searchable, editable dictionary of Oderian, from Classical Oderian (ca. 600 BC) to Neo-Oderian.
+
+- `backend/`: Django with django-ninja (JSON API at `/api/`, interactive docs at `/api/docs` in development)
+- `frontend/`: Vue 3 + Vite with the Carbon Design System
+
+Anyone can browse and search. Only editors who have signed in with a password **and** an
+authenticator-app code can change anything. There is no public registration.
+
+## Data model
+
+```
+Entry            one etymology (homonyms with different origins are separate entries)
+├─ kind          word, or affix (prefix/suffix: its parts of speech describe the words it forms)
+├─ other forms   further spellings (-is: -i, -us, -u)
+├─ notes, etymology (free text) + links to the entries it derives from;
+│                words in other languages in it (latin professor) link to Wiktionary pages
+├─ Borrowing     borrowed from / calque of a Language (agk, latin, romani …; renamable, mergeable)
+├─ synonyms      other entries with the same meaning (linked both ways)
+├─ Cognate       a related word in another Language (Proto-Celtic *abūl ↳ Welsh afal), linked to Wiktionary
+├─ date_added    the date the word was coined (from the sheets' “deinas” column)
+└─ PartOfSpeech  aktis, plus gender (nouns…) or transitivity (verbs), stem (qrtus), irregular forms (nsaditis)
+   └─ Gloss      one meaning: emoji, text, labels, topics (tags)
+      ├─ first_period … last_period   (empty last period = still in use)
+      ├─ date_added, note, sense origin
+      ├─ sub-senses (nested glosses)
+      └─ Example sentences
+```
+
+An entry's period is the earliest period of its glosses. Periods (classical, biblical, mediæval,
+neo) are seeded by a migration.
+
+## Development
+
+Needs Python 3.14 with [uv](https://docs.astral.sh/uv/), and Node 20+ with npm.
+
+```sh
+# backend
+cd backend
+export GARINA_DEBUG=1
+uv run python manage.py migrate
+uv run python manage.py import_sheets --classical ../oderian.csv --neo ../neo-oderian.csv \
+    --classical-derivations ../classical-derivations.csv --neo-derivations ../neo-derivations.csv
+uv run python manage.py create_editor yourname      # asks for a password, shows a QR code to scan
+uv run python manage.py runserver                   # http://127.0.0.1:8000
+
+# frontend (second terminal)
+cd frontend
+npm install
+npm run dev                                          # http://localhost:5173, proxies /api to :8000
+```
+
+Tests: `uv run python manage.py test` in `backend/`, `npm test` in `frontend/`.
+
+## Docker
+
+Three compose files:
+
+| file | for |
+|---|---|
+| `docker-compose.yml` | production / Coolify: gunicorn + Caddy, no published ports |
+| `docker-compose.local.yml` | add-on to run the production stack locally on http://localhost:8080 |
+| `docker-compose.dev.yml` | development with live reload (Django runserver + Vite) |
+
+### Local setup
+
+```sh
+cp .env.example .env        # once; git ignores .env
+docker compose up --build   # starts the development stack
+```
+
+Open the app at http://localhost:5173. Port 8000 is only the API; its `/` redirects to the app.
+
+Docker Compose reads `.env` automatically. Its `COMPOSE_FILE` line selects `docker-compose.dev.yml`,
+so every `docker compose …` command in this folder uses the dev stack. To try the production stack
+instead, switch `COMPOSE_FILE` to the commented-out line in `.env`. The dev host ports can also be
+changed there (`GARINA_DEV_FRONTEND_PORT`, `GARINA_DEV_BACKEND_PORT`). An explicit `-f` always
+overrides `.env`. Coolify ignores this file because it deploys `docker-compose.yml` directly.
+
+### Development with live reload
+
+- App with hot reload: http://localhost:5173. API docs: http://localhost:8000/api/docs
+- `backend/` and `frontend/` are mounted into the containers, so edits apply immediately.
+- The database lives in the `dev-data` volume. Remove it with `down -v`.
+- After changing `package.json` or `pyproject.toml`, rebuild with
+  `docker compose up --build --renew-anon-volumes`.
+
+Management commands (CSV files placed in `backend/` are visible in the container):
+
+```sh
+docker compose exec backend python manage.py import_sheets \
+    --classical oderian.csv --neo neo-oderian.csv \
+    --classical-derivations classical-derivations.csv --neo-derivations neo-derivations.csv
+docker compose exec backend python manage.py create_editor yourname
+```
+
+### Production stack locally
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
+```
+
+(or set `COMPOSE_FILE=docker-compose.yml:docker-compose.local.yml` in `.env`).
+
+### Deploying with Coolify
+
+1. Create a resource of type **Docker Compose** from the Git repository. Set Base Directory `/` and
+   Docker Compose Location `/docker-compose.yml`.
+2. Under **Domains**, give the `web` service your domain, e.g. `https://dictionary.wadgaris.org`.
+   Coolify's proxy handles HTTPS and forwards to port 80 of `web`.
+3. Environment variables (all optional):
+   - `GARINA_ALLOWED_HOSTS` and `GARINA_CSRF_TRUSTED_ORIGINS` default to the domain Coolify assigns
+     to `web`. Set them explicitly if you use several domains, e.g. `dictionary.wadgaris.org` and
+     `https://dictionary.wadgaris.org`.
+   - `GARINA_SECRET_KEY`: if empty, a key is generated on first start and kept in the data volume.
+     Setting it (as a secret) is better: the key then survives losing the volume.
+   - `GARINA_ENABLE_ADMIN=1` serves the Django admin at `/admin/`. It is off in production; turn it
+     on only for a specific task, ideally with an address allowlist in Caddy.
+4. Deploy. Migrations run automatically on every start, after a backup of the database whenever
+   there are new ones (`/data/backups/pre-migrate-*`, the last 5 kept).
+5. In Coolify's terminal for the `backend` container, import the sheets and create your account.
+   The import can read Google Sheets CSV export links directly
+   (File → Share → Publish to web → CSV, or `…/export?format=csv&gid=…`):
+
+   ```sh
+   python manage.py import_sheets --classical "https://…" --neo "https://…" \
+       --classical-derivations "https://…" --neo-derivations "https://…"
+   python manage.py create_editor maria
+   ```
+
+Everything that must survive a redeploy is in the `garina-data` volume (`/data`): the SQLite
+database, the secret key and the throttling cache.
+
+#### Backups
+
+The app runs SQLite in WAL mode, so don't copy `db.sqlite3` on its own while the app is running.
+`manage.py backup_db` takes a consistent, checked copy at any time:
+
+```sh
+python manage.py backup_db --keep 14     # → /data/backups/db-<time>.sqlite3, keeping the 14 newest
+```
+
+1. **Nightly:** in Coolify, add a *Scheduled Task* on the `backend` container with that command,
+   e.g. at `0 3 * * *`.
+2. **Off the server:** copies in the volume don't survive losing the server or the volume. Copy
+   `/data/backups` elsewhere regularly, encrypted (restic, borg or rclone from a cron job on the
+   host). The copies contain the editors' two-factor secrets.
+3. **Restore** (try it once before going live):
+   1. stop the resource in Coolify;
+   2. copy the backup over `/data/db.sqlite3` and delete `/data/db.sqlite3-wal` and `-shm` if present;
+   3. start it again, then check `/api/health` and sign in.
+
+`import_sheets --replace` also takes a backup first, and refuses to throw away work done in the app
+unless told to with `--discard-app-edits`.
+
+Request path: Coolify's Traefik (TLS) → `web` (Caddy: static files, security headers, passes the
+real client IP) → `backend` (gunicorn + Django, admin static files via WhiteNoise).
+
+## Importing the sheets
+
+`import_sheets` reads the CSV exports from Google Sheets, either as files or as CSV export URLs: the
+two word sheets and, optionally, the two derivation sheets. It imports rows in “#” order (classical
+first), so entry numbers follow the order in which words were coined. To re-import from scratch, add
+`--replace`. This deletes every entry, tag, label and revision first.
+
+What the importer does:
+
+- **Merging rows.** Rows with the same spelling become one entry with several parts of speech when
+  their etymology is identical, or when one row's etymology is just the other word (alnas adj. → alnas
+  pron.). Otherwise they stay separate homonyms.
+- **Glosses.** Each line of *meinam* becomes a gloss with its emoji. A leading “(poetic, archaic)”
+  becomes labels. A period word in it, “(neo)” or “(medieval)”, sets that gloss's period. Subject
+  words such as “(cryptography)” become topic tags. Indented lines become sub-senses; indented lines
+  in brackets become the previous gloss's note.
+- **Neo sheet.** *laiqam* sets the period of the row's glosses. *new meaning* rows are attached to the
+  existing word; glosses already present are skipped, and the neo etymology is kept as the new gloss's
+  “sense origin”. *genai* categories become tags on the row's glosses. If a row mixes periods
+  (arnilaubam: mediæval word, “(neo)” sense), its tags go on the later sense only.
+- **Etymology links.** Oderian words in the etymology text are linked to their entries. A quoted
+  meaning after a word, as in `talkā "collective effort"`, is used to pick the right homonym.
+- **Dates.** *deinas* becomes the entry's coinage date. For new meanings it becomes the gloss's date.
+- **Needs review.** Anything the importer had to guess is flagged with an explanation. Editors can tick
+  “Needs review” in the lexicon toolbar to work through them.
+- **Derivation sheets.** Each prefix or suffix becomes an entry of kind *affix*, listed on the
+  “Derivation” sheet tab rather than in the word list. *role*, *inflexion* and *morph* describe the
+  words the affix forms (-tis: feminine i-stem nouns). *usage* lines become glosses like *meinam*.
+  *irregular* becomes the inflection notes, and each pair of *example* lines (“kenetei → kentis” /
+  “to begin → beginning”) becomes an example. Further spellings in the *derivation* cell become
+  “other forms”. When each line has its own role or gender (“-ēnas / -ēntis”), the lines become
+  separate affixes. Values that don't fit, such as a stem on a prefix, are kept in the notes.
+- **Affix links.** Affixes in word etymologies (“lītei + -tus”, “eti- + saqitei”) link to the
+  affix, including its other forms and notation (-(i)kas matches -ikas and -kas). Each affix page
+  lists the words formed with it. When several affixes share a spelling (-ān), the importer picks
+  the best fit. An affix can't be newer than the word. After that it prefers a matching part of
+  speech and gender, the same period, a shared topic, and an English suffix in the gloss
+  (acetone ↔ “-one”). If affixes from the same sheet still tie, the first one in the sheet wins. A
+  tie between the classical and neo sheets is flagged for review instead.
+- **Borrowings.** An etymology clause (split at “;” and line breaks) that starts with a language
+  becomes a link to that language. “romani ćhaj”, “AGk. κορίαννον”, “via japanese 豆腐” are
+  borrowings; “calque latin scientia” and “partial calque lat uncia” are calques. The language has to
+  be followed by a form, not “+”, so the Oderian *en* in “en + -dini” isn't read as English.
+  Recognised names are the list in `backend/dictionary/borrowings.py` plus every language and
+  merged name in the database. Names are stored as written (*agk*). On the **Languages** page
+  (editors) you can rename them, merge them (*agk* → *Ancient Greek*) or ignore them (for example a
+  proto-language words are inherited from). `--replace` keeps languages, so renames, merges and
+  ignores survive re-imports.
+  `manage.py detect_borrowings` adds links to existing entries without re-importing.
+- **Cognates** are entered in the editor, as a tree: a cognate can sit under another (Welsh *afal*
+  under Proto-Celtic *\*abūl*). Each links to Wiktionary: `Reconstruction:Proto-Celtic/abūl` for a
+  form starting with `*` (or in a Proto- language), otherwise `afal#Welsh`. The language's
+  *Wiktionary name* and whether links leave out length marks (Latin *mālum* → `malum`) are set on the
+  Languages page; a cognate can also have its own link instead. Links open in a new tab with
+  `rel="noopener noreferrer"`, like all links to other sites (also those in notes).
+- **Synonyms** link entries both ways (shown on each other's pages, with the meaning they share).
+  They are added in the editor, by spelling or with “Find words with the same meaning”, or for the
+  whole dictionary with `manage.py link_synonyms` (`--dry-run` to see them first): entries with a
+  gloss that reads the same (ignoring case and spacing) are linked, except words spelled the same
+  (homonyms) and a word with an affix. It only adds links, so a link removed by hand comes back if
+  the glosses still match when it is run again.
+- **Wiktionary words in etymologies**: a word after a language name (“calque latin *professor*”,
+  “cf. lat. *alcohol*”, “pgmc *\*sīlą*”) links to its Wiktionary page, using the same page names as
+  cognates. Many such pages do not exist, so a word only becomes a link once Wiktionary has been
+  asked: 50 titles a request, checking that the page has a section for that language (a lower-case
+  name is also looked for capitalised: *europa* → Europa). Checks happen in the background (one queue per
+  server process, a request a second, never while a page waits) when an entry is saved, when a
+  language's Wiktionary name changes, and while you type an etymology in the editor; answers are
+  kept in `WiktionaryPage` (pages found missing are asked about again after 30 days). Cognates
+  whose page is known to be missing are shown without a link. After an import, or to see coverage:
+
+  ```sh
+  manage.py check_wiktionary                 # check new pages (about 10 requests for the whole dictionary)
+  manage.py check_wiktionary --dry-run       # report only, per language: linked / no page / unchecked
+  manage.py check_wiktionary --list-missing  # also list the words without a page
+  ```
+
+  Common abbreviations from the sheets get Wiktionary's name for their language when created
+  (agk → Ancient Greek, pgmc → Proto-Germanic, sl → Proto-Slavic …); the report points out
+  languages whose words are never found, which usually means the Wiktionary name needs setting.
+- The *rasnas* column is ignored. The Etruscan spelling is generated in the frontend
+  (`frontend/src/lib/rasnas.js`).
+
+## Editors and two-factor sign-in
+
+Accounts are created only on the server:
+
+```sh
+uv run python manage.py create_editor maria          # add --admin for Django admin access
+uv run python manage.py setup_2fa maria              # replace a lost authenticator, new backup codes
+uv run python manage.py changepassword maria
+```
+
+`create_editor` shows a QR code for any TOTP app (Aegis, 2FAS, Google Authenticator…), checks a code,
+then prints ten one-time backup codes.
+
+Signing in is two steps. After the password, the session only remembers a “pending” user for five
+minutes. The user is logged in only after a valid TOTP or backup code. All write endpoints require a
+verified second factor and a CSRF token. Failed attempts are throttled for 15 minutes: 5 for an
+account from one address, 50 for an account from anywhere (so nobody can lock an editor out from
+elsewhere), and 20 per address. Failed sign-ins and lockouts are logged. The Django admin at
+`/admin/` (development only, or with `GARINA_ENABLE_ADMIN=1`) also requires the second factor.
+
+In the app, sign-in sits behind the small lock icon at the top right.
+
+### Turning two-factor sign-in off for local development
+
+`GARINA_REQUIRE_2FA` controls the second step. It defaults to on, separately from `GARINA_DEBUG`.
+
+- The Docker development stack sets it to `0` (see `.env`), so a password is enough locally and
+  any account works, including one made with `createsuperuser`. Set `GARINA_REQUIRE_2FA=1` in
+  `.env` to try the real flow.
+- `docker-compose.yml`, which Coolify deploys, pins it to `1`.
+- When it is off, `manage.py check` and every server start print the warning `garina.W001`.
+- Outside Docker, run `GARINA_DEBUG=1 GARINA_REQUIRE_2FA=0 uv run python manage.py runserver`.
+
+## Production without Docker
+
+Environment variables:
+
+| variable | |
+|---|---|
+| `GARINA_SECRET_KEY` | required, a long random string |
+| `GARINA_ALLOWED_HOSTS` | e.g. `dictionary.wadgaris.org` |
+| `GARINA_CSRF_TRUSTED_ORIGINS` | e.g. `https://dictionary.wadgaris.org` |
+| `GARINA_BEHIND_PROXY=1` | trust `X-Forwarded-Proto`/`-For` from your reverse proxy |
+| `GARINA_DB_PATH` | SQLite file (default `backend/db.sqlite3`) |
+| `GARINA_STATIC_ROOT`, `GARINA_CACHE_DIR` | optional paths |
+| `GARINA_REQUIRE_2FA` | leave unset (on); `0` only for local development |
+| `GARINA_WIKTIONARY_ONLINE` | `0` stops all requests to Wiktionary (default on; always off in tests) |
+| `GARINA_WIKTIONARY_CONTACT` | optional address or URL added to the requests' generic user agent |
+| `GARINA_ENABLE_ADMIN=1` | serve the Django admin in production (off by default; keep it behind an allowlist) |
+
+```sh
+cd frontend && npm ci && npm run build               # → frontend/dist
+cd backend && uv run python manage.py migrate && uv run python manage.py collectstatic
+uv run gunicorn config.wsgi --bind 127.0.0.1:8000 --workers 3 --worker-class gthread --threads 8
+```
+
+Give the reverse proxy the same request body limit, body buffering, timeouts and security headers
+(Content-Security-Policy and the rest) as `frontend/Caddyfile`.
+
+Example Caddyfile:
+
+```
+dictionary.wadgaris.org {
+    encode zstd gzip
+    handle /api/* { reverse_proxy 127.0.0.1:8000 }
+    handle_path /static/* { root * /srv/garina/backend/staticfiles; file_server }
+    handle {
+        root * /srv/garina/frontend/dist
+        try_files {path} /index.html
+        file_server
+    }
+}
+```
+
+Back up the SQLite file regularly. Every save also stores a JSON snapshot of the entry in the
+`Revision` table, which you can view in the Django admin.

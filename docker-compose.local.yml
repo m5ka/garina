@@ -1,0 +1,11 @@
+# Run the production stack on this machine: http://localhost:8080
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
+services:
+  backend:
+    environment:
+      GARINA_ALLOWED_HOSTS: localhost,127.0.0.1
+      GARINA_CSRF_TRUSTED_ORIGINS: http://localhost:8080,http://127.0.0.1:8080
+      GARINA_HSTS_SECONDS: "0"
+  web:
+    ports:
+      - "8080:80"

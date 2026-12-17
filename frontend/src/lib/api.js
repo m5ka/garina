@@ -1,0 +1,53 @@
+export class ApiError extends Error {
+  constructor(status, message, code = '') {
+    super(message)
+    this.status = status
+    this.code = code
+  }
+}
+
+function csrfToken() {
+  return document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/)?.[1] ?? ''
+}
+
+function messageFrom(data, status) {
+  const detail = data?.detail
+  if (typeof detail === 'string') return detail
+  if (Array.isArray(detail) && detail.length) {
+    // django-ninja validation error: [{loc: [...], msg: "..."}]
+    return detail.map((d) => `${(d.loc || []).slice(1).join(' › ')}: ${d.msg}`).join('\n')
+  }
+  if (status === 401) return 'Please sign in again.'
+  if (status === 403) return 'You are not allowed to do that.'
+  return `Something went wrong (error ${status}).`
+}
+
+export async function request(method, url, body, { signal } = {}) {
+  const res = await fetch(`/api${url}`, {
+    method,
+    signal,
+    credentials: 'same-origin',
+    headers: {
+      Accept: 'application/json',
+      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(method !== 'GET' ? { 'X-CSRFToken': csrfToken() } : {}),
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+  if (res.status === 204) return null
+  const data = await res.json().catch(() => null)
+  if (!res.ok) throw new ApiError(res.status, messageFrom(data, res.status), data?.code || '')
+  return data
+}
+
+export const api = {
+  get: (url, params) => {
+    const qs = params
+      ? '?' + new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null && v !== false))
+      : ''
+    return request('GET', url + qs)
+  },
+  post: (url, body = {}, options) => request('POST', url, body, options),
+  put: (url, body) => request('PUT', url, body),
+  delete: (url) => request('DELETE', url),
+}

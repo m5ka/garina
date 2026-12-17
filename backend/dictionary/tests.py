@@ -1,0 +1,894 @@
+import json
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase, override_settings
+from django_otp.plugins.otp_totp.models import TOTPDevice
+
+from accounts.tests import current_code
+from dictionary.models import Entry, Example, Gloss, PartOfSpeech, Period, Tag
+from dictionary.services import refresh_all_search, relink_etymologies
+from dictionary.text import expand_form, headword_sort_key, normalise, parse_gloss_cell, split_forms
+
+
+class ParsingTests(TestCase):
+    def test_labels_periods_and_topics(self):
+        [a, b] = parse_gloss_cell("📜 certificate, documentation\n📄 (neo) certificate (cryptography)")
+        self.assertEqual((a.emoji, a.text, a.period), ("📜", "certificate, documentation", None))
+        self.assertEqual((b.text, b.period, b.topics), ("certificate", "neo", ["cryptography"]))
+
+    def test_register_labels_and_meaning_parens(self):
+        [a, b] = parse_gloss_cell("🍇 (poetic, archaic) sourness\n🦴 (chewing) gum")
+        self.assertEqual(a.labels, ["poetic", "archaic"])
+        self.assertEqual((b.labels, b.text), ([], "(chewing) gum"))
+
+    def test_nesting_and_notes(self):
+        [root] = parse_gloss_cell("🏘️ of a house:\n    👪️ family member\n      (perhaps x)\n    📚️ property")
+        self.assertEqual([c.text for c in root.children], ["family member", "property"])
+        self.assertEqual(root.children[0].note, "(perhaps x)")
+
+    def test_keycap_emoji(self):
+        [g] = parse_gloss_cell("1️⃣ one")
+        self.assertEqual((g.emoji, g.text), ("1️⃣", "one"))
+
+    def test_normalise(self):
+        self.assertEqual(normalise("Bāgs mediæval"), "bags mediaeval")
+
+
+@override_settings(GARINA_REQUIRE_2FA=True)
+class EditingTests(TestCase):
+    def setUp(self):
+        user = get_user_model().objects.create_user("ed", password="a-very-long-password-1")
+        device = TOTPDevice.objects.create(user=user, name="app", confirmed=True)
+        self.client.get("/api/auth/session")
+        self.client.post("/api/auth/login", {"username": "ed", "password": "a-very-long-password-1"},
+                         content_type="application/json")
+        self.client.post("/api/auth/verify", {"code": current_code(device)}, content_type="application/json")
+        self.tag = Tag.objects.create(name="computing", emoji="💻")
+
+    def put(self, url, data):
+        return self.client.put(url, json.dumps(data), content_type="application/json")
+
+    def create(self, **over):
+        data = {
+            "headword": "arnilaubam", "etymology": "arnis + laubam",
+            "parts_of_speech": [{
+                "pos": "noun", "gender": "neuter", "transitivity": "transitive", "stem": "a-stem",
+                "glosses": [
+                    {"emoji": "📜", "text": "certificate", "first_period": "medieval", "labels": ["formal"],
+                     "examples": [{"text": "arnilaubam esti", "translation": "it is a certificate"}],
+                     "subsenses": [{"text": "diploma", "first_period": "medieval"}]},
+                    {"emoji": "📄", "text": "certificate", "first_period": "neo", "tags": [self.tag.id]},
+                ]}],
+        }
+        data.update(over)
+        r = self.client.post("/api/entries", data, content_type="application/json")
+        self.assertEqual(r.status_code, 201, r.content)
+        return r.json()
+
+    def test_create_nested(self):
+        e = self.create()
+        p = e["parts_of_speech"][0]
+        self.assertEqual(p["transitivity"], "")  # not a verb
+        self.assertEqual(e["first_period"], "medieval")
+        g = p["glosses"]
+        self.assertEqual(g[0]["examples"][0]["translation"], "it is a certificate")
+        self.assertEqual(g[0]["subsenses"][0]["text"], "diploma")
+        self.assertEqual(g[1]["tags"], [self.tag.id])
+        self.assertEqual(g[0]["tags"], [])
+
+    def test_update_keeps_ids_and_deletes_missing(self):
+        e = self.create()
+        p = e["parts_of_speech"][0]
+        first = p["glosses"][0]
+        payload = {"headword": "arnilaubam", "parts_of_speech": [{
+            "id": p["id"], "pos": "noun",
+            "glosses": [{"id": first["id"], "text": "certificate!", "first_period": "biblical",
+                         "last_period": "medieval"}]}]}
+        r = self.put(f"/api/entries/{e['id']}", payload)
+        self.assertEqual(r.status_code, 200, r.content)
+        out = r.json()
+        self.assertEqual(out["parts_of_speech"][0]["glosses"][0]["id"], first["id"])
+        self.assertEqual((out["first_period"], out["last_period"]), ("biblical", "medieval"))
+        self.assertEqual(Gloss.objects.count(), 1)
+
+    def test_period_order_validated(self):
+        e = self.create()
+        r = self.put(f"/api/entries/{e['id']}", {"headword": "x", "parts_of_speech": [{
+            "pos": "noun", "glosses": [{"text": "y", "first_period": "neo", "last_period": "classical"}]}]})
+        self.assertEqual(r.status_code, 400)
+
+    def test_search_ranks_headword_and_gloss(self):
+        self.create()
+        self.create(headword="laubam", etymology="", parts_of_speech=[{"pos": "noun", "glosses": [
+            {"text": "leaf, page", "first_period": "classical"}]}])
+        self.client.logout()
+        r = self.client.get("/api/entries", {"q": "laubam"}).json()
+        self.assertEqual(r["items"][0]["headword"], "laubam")
+        r = self.client.get("/api/entries", {"q": "page"}).json()
+        self.assertEqual([i["headword"] for i in r["items"]], ["laubam"])
+        r = self.client.get("/api/entries", {"period": "classical"}).json()
+        self.assertEqual(r["count"], 1)
+        r = self.client.get("/api/entries", {"tag": self.tag.id}).json()
+        self.assertEqual(r["items"][0]["headword"], "arnilaubam")
+
+    def test_exact_meaning_beats_headword_prefix(self):
+        for hw, text in (("sunus", "son"), ("sawal", "sun, daylight")):
+            self.create(headword=hw, etymology="", parts_of_speech=[{"pos": "noun", "glosses": [
+                {"text": text, "first_period": "classical"}]}])
+        r = self.client.get("/api/entries", {"q": "sun"}).json()
+        self.assertEqual([i["headword"] for i in r["items"]], ["sawal", "sunus"])
+
+    def test_save_affix_with_forms(self):
+        saved = self.create(kind="affix", headword="-testis", forms=["-testi", " ", "-testis"], etymology="")
+        self.assertEqual((saved["kind"], saved["forms"]), ("affix", ["-testi"]))  # blanks, headword dropped
+        self.assertEqual(self.client.get("/api/entries", {"kind": "affix"}).json()["count"], 1)
+        self.assertEqual(self.client.get("/api/entries").json()["count"], 0)
+
+    def test_column_filters_and_sorts(self):
+        self.create()  # arnilaubam: neuter a-stem noun, medieval, later neo meaning, example
+        self.create(headword="gentis", etymology="", date_added="2025-01-05", parts_of_speech=[
+            {"pos": "noun", "gender": "feminine", "stem": "i-stem", "glosses": [
+                {"text": "(birth) cause", "first_period": "classical", "last_period": "biblical"}]}])
+        self.create(headword="bugatei", etymology="", date_added="2024-03-01", parts_of_speech=[
+            {"pos": "verb", "transitivity": "transitive", "glosses": [
+                {"text": "to bend", "first_period": "classical", "labels": ["poetic"]}]}])
+        self.client.logout()
+
+        def words(**params):
+            return [i["headword"] for i in self.client.get("/api/entries", params).json()["items"]]
+
+        self.assertEqual(words(ends="tis"), ["gentis"])
+        self.assertEqual(words(ends="-tei"), ["bugatei"])
+        self.assertEqual(words(starts="ARNI"), ["arnilaubam"])
+        self.assertEqual(words(contains="gat"), ["bugatei"])
+        self.assertEqual(words(pos="verb,adverb"), ["bugatei"])
+        # gender and valency share a column: either matches
+        self.assertEqual(words(gender="feminine", transitivity="transitive", sort="headword"), ["bugatei", "gentis"])
+        self.assertEqual(words(stem="i-stem,u-stem"), ["gentis"])
+        self.assertEqual(words(meaning="bend"), ["bugatei"])
+        self.assertEqual(words(label="poetic,vulgar"), ["bugatei"])
+        self.assertEqual(words(examples=True), ["arnilaubam"])
+        self.assertEqual(words(tag=str(self.tag.id)), ["arnilaubam"])
+        self.assertEqual(words(origin="classical", sort="headword"), ["bugatei", "gentis"])
+        self.assertEqual(words(origin="medieval,neo"), ["arnilaubam"])
+        self.assertEqual(words(later=True), ["arnilaubam"])
+        self.assertEqual(words(obsolete=True), ["gentis"])
+        self.assertEqual(words(date_from="2025-01-01", date_to="2025-01-31"), ["gentis"])
+
+        self.assertEqual(words(sort="pos"), ["arnilaubam", "gentis", "bugatei"])
+        self.assertEqual(words(sort="-pos"), ["bugatei", "arnilaubam", "gentis"])
+        # “(birth) cause” sorts under c; words without a stem always come last
+        self.assertEqual(words(sort="meaning"), ["gentis", "arnilaubam", "bugatei"])
+        self.assertEqual(words(sort="stem"), ["arnilaubam", "gentis", "bugatei"])
+        self.assertEqual(words(sort="-stem"), ["gentis", "arnilaubam", "bugatei"])
+        self.assertEqual(words(sort="period")[2], "arnilaubam")
+        self.assertEqual(words(sort="-period")[0], "arnilaubam")
+        self.assertEqual(words(sort="date")[:2], ["bugatei", "gentis"])
+        self.assertEqual(words(sort="tags")[0], "arnilaubam")
+        # an explicit sort overrides search relevance
+        self.assertEqual(words(q="e", sort="-headword"), ["gentis", "bugatei", "arnilaubam"])
+
+    def test_etymology_links_and_derivatives(self):
+        base = self.create(headword="laubam", etymology="", parts_of_speech=[{"pos": "noun", "glosses": [
+            {"text": "leaf", "first_period": "classical"}]}])
+        e = self.create(etymology_link_ids=[base["id"]])
+        self.assertEqual(e["etymology_links"][0]["headword"], "laubam")
+        b = self.client.get(f"/api/entries/{base['id']}").json()
+        self.assertEqual(b["derivatives"][0]["headword"], "arnilaubam")
+
+    def test_delete_records_revision(self):
+        e = self.create()
+        self.assertEqual(self.client.delete(f"/api/entries/{e['id']}").status_code, 204)
+        self.assertFalse(Entry.objects.exists())
+
+
+class AffixTests(TestCase):
+    """Derivation sheets: affixes as entries of kind “affix”, linked from etymologies."""
+
+    CLASSICAL = (
+        'derivation,syntax,,morph,usage,irregular,etymology,example\n'
+        ',role,inflexion,,,,,\n'
+        '-tis,noun,feminine,i-stem,"☁️ abstract noun",,-tis,"kenetei → kentis\nto begin → beginning"\n'
+        '-ān,noun,variable,cons stem,🔨 agent nouns,-an·,-ḗn,\n'
+        '"-is, -i\n-us, -u",,,i-stem,🏷️ characteristic nouns,,-i(s),\n'
+        'fi,,,,"🤏 by, near",,h₁pi-,\n'
+        'fi-,,,,"🤏 by, near",,h₁pi,\n'
+    )
+    NEO = (
+        'derivation,role,inflexion,morph,usage,irregular,etymology,example\n'
+        '"-ēnas\n-ēntis","adjective\nnoun","\nfeminine","a-stem\ni-stem","-ist, -ism",,,\n'
+        '-ān,noun,masculine,cons stem,"🧪 -one, ketone (chemistry)",-an·,,\n'
+        '-ān,noun,masculine,cons stem,"🧩 -on, element (chemistry)",-an·,,\n'
+    )
+
+    def word(self, headword, etymology, gloss, period, gender, tags=()):
+        entry = Entry.objects.create(headword=headword, etymology=etymology)
+        pos = PartOfSpeech.objects.create(entry=entry, pos="noun", gender=gender)
+        g = Gloss.objects.create(part_of_speech=pos, text=gloss, first_period=Period.objects.get(slug=period))
+        g.tags.set(tags)
+        return entry
+
+    def import_sheets(self, tmp):
+        from io import StringIO
+        from pathlib import Path
+
+        from dictionary.management.commands.import_sheets import Importer
+
+        paths = []
+        for name, text in (("classical.csv", self.CLASSICAL), ("neo.csv", self.NEO)):
+            path = Path(tmp) / name
+            path.write_text(text, encoding="utf-8")
+            paths.append(str(path))
+        importer = Importer(StringIO())
+        importer.import_derivations(paths[0], "classical", Entry.Source.CLASSICAL_DERIVATIONS)
+        importer.import_derivations(paths[1], "neo", Entry.Source.NEO_DERIVATIONS)
+        refresh_all_search()
+        _, ambiguous = relink_etymologies()
+        importer.flag_ambiguous(ambiguous)
+        return importer
+
+    def test_notation(self):
+        self.assertEqual(expand_form("-(i)kas"), ["-ikas", "-kas"])
+        self.assertEqual(expand_form("-{t,d}{l,r}am"), ["-tlam", "-tram", "-dlam", "-dram"])
+        self.assertEqual(expand_form("-an·"), ["-an"])
+        self.assertEqual(split_forms("-{t,d}am, -x\n-y"), ["-{t,d}am", "-x", "-y"])
+        self.assertEqual(headword_sort_key("-(i)kas"), "ikas")
+        self.assertEqual(headword_sort_key("eti-"), "eti")
+
+    def test_import_and_links(self):
+        import tempfile
+
+        chemistry = Tag.objects.create(name="chemistry")
+        kentis = self.word("kentis", "kenetei + -tis", "beginning", "classical", "feminine")
+        fatan = self.word("fatān", "fatis + -ān", "lord", "classical", "masculine")
+        aketan = self.word("akētān", "akētam + -ān", "acetone", "neo", "masculine", [chemistry])
+        karban = self.word("karbān", "karbō + -ān", "carbon", "neo", "masculine", [chemistry])
+        with tempfile.TemporaryDirectory() as tmp:
+            self.import_sheets(tmp)
+
+        affixes = Entry.objects.filter(kind=Entry.Kind.AFFIX)
+        tis = affixes.get(headword="-tis")
+        self.assertEqual(tis.parts_of_speech.get().stem, "i-stem")
+        example = Example.objects.get(gloss__part_of_speech__entry=tis)
+        self.assertEqual((example.text, example.translation), ("kenetei → kentis", "to begin → beginning"))
+
+        is_ = affixes.get(headword="-is")
+        self.assertEqual(is_.forms, ["-i", "-us", "-u"])
+        self.assertEqual(is_.parts_of_speech.get().inflection_notes, "i-stem")  # kept, not dropped
+
+        # one line per form and role → separate affixes, single-line cells apply to both
+        enas, entis = affixes.get(headword="-ēnas"), affixes.get(headword="-ēntis")
+        self.assertEqual(enas.parts_of_speech.get().pos, "adjective")
+        self.assertEqual((entis.parts_of_speech.get().gender, entis.parts_of_speech.get().stem),
+                         ("feminine", "i-stem"))
+        self.assertEqual(entis.parts_of_speech.get().glosses.get().first_period.slug, "neo")
+
+        self.assertIn("No hyphen", affixes.get(headword="fi").review_note)
+        self.assertIn("duplicate", affixes.get(headword="fi-").review_note)
+
+        # links: the classical agent suffix for a classical word, the matching chemistry suffix for neo words
+        agent, one, on = affixes.filter(headword="-ān").order_by("id")
+        self.assertEqual(list(kentis.etymology_links.all()), [tis])
+        self.assertEqual(list(fatan.etymology_links.all()), [agent])
+        self.assertEqual(list(aketan.etymology_links.all()), [one])
+        self.assertEqual(list(karban.etymology_links.all()), [on])
+        self.assertEqual(list(tis.derivatives.all()), [kentis])
+
+    def test_cross_sheet_tie_is_flagged(self):
+        import tempfile
+
+        # classical -ān fits by gender (variable), the neo ones by period: nothing decides
+        word = self.word("gerān", "gera + -ān", "something", "neo", "feminine")
+        with tempfile.TemporaryDirectory() as tmp:
+            self.import_sheets(tmp)
+        word.refresh_from_db()
+        self.assertEqual(list(word.etymology_links.all()), [])
+        self.assertTrue(word.needs_review)
+        self.assertIn("matches several affixes", word.review_note)
+
+    def test_api_sheets_and_search(self):
+        import tempfile
+
+        self.word("kentis", "kenetei + -tis", "beginning", "classical", "feminine")
+        with tempfile.TemporaryDirectory() as tmp:
+            self.import_sheets(tmp)
+
+        def headwords(**params):
+            return [i["headword"] for i in self.client.get("/api/entries", params).json()["items"]]
+
+        self.assertEqual(headwords(), ["kentis"])  # the lexicon lists words only
+        self.assertEqual(headwords(kind="affix")[:3], ["-ān", "-ān", "-ān"])  # sorted without hyphens
+        self.assertEqual(headwords(kind="all", q="-tis")[0], "-tis")
+        self.assertEqual(headwords(kind="affix", q="-us")[0], "-is")  # found by another form
+        self.assertEqual(self.client.get("/api/meta").json()["affix_count"], 9)
+        tis = Entry.objects.get(headword="-tis")
+        self.assertEqual(headwords(formed_with=tis.pk), ["kentis"])
+        detail = self.client.get(f"/api/entries/{Entry.objects.get(headword='-tis').pk}").json()
+        self.assertEqual((detail["kind"], [d["headword"] for d in detail["derivatives"]]), ("affix", ["kentis"]))
+
+
+class BorrowingDetectionTests(TestCase):
+    def test_detect(self):
+        from dictionary.borrowings import SEED_LANGUAGES, detect
+
+        known = set(SEED_LANGUAGES)
+        self.assertEqual(detect('romani ćhaj "girl"', known), [("romani", "borrowing")])
+        self.assertEqual(detect("AGk. κορίαννον", known), [("agk", "borrowing")])
+        self.assertEqual(detect("partial calque lat uncia; ainas + -kā", known), [("lat", "calque")])
+        self.assertEqual(detect("rāds + mainas\ncalque latin rēspūblica", known), [("latin", "calque")])
+        self.assertEqual(detect("koine greek κυριακόν", known), [("koine greek", "borrowing")])
+        self.assertEqual(detect("via japanese 豆腐 tōfu", known), [("japanese", "borrowing")])
+        self.assertEqual(detect("substrate, cf. latin cērā", known), [("substrate", "borrowing")])
+        # Oderian words that look like language abbreviations
+        self.assertEqual(detect("en + -dini", known), [])
+        self.assertEqual(detect('en "into" + farmatei "to load"', known), [])
+        self.assertEqual(detect("talkā + -ēnas", known), [])
+
+
+class SignedInEditor:
+    """Signs in an editor; helpers to create entries and list headwords."""
+
+    def setUp(self):
+        get_user_model().objects.create_user("ed", password="a-very-long-password-1")
+        self.client.post("/api/auth/login", {"username": "ed", "password": "a-very-long-password-1"},
+                         content_type="application/json")
+
+    def make(self, headword, etymology, borrowings=None):
+        data = {"headword": headword, "etymology": etymology, "borrowings": borrowings or [],
+                "parts_of_speech": [{"pos": "noun", "glosses": [{"text": headword, "first_period": "classical"}]}]}
+        r = self.client.post("/api/entries", data, content_type="application/json")
+        self.assertEqual(r.status_code, 201, r.content)
+        return r.json()
+
+    def ids(self, **params):
+        return [i["headword"] for i in self.client.get("/api/entries", params).json()["items"]]
+
+
+
+@override_settings(GARINA_REQUIRE_2FA=False)
+class BorrowingApiTests(SignedInEditor, TestCase):
+    def test_save_detect_filter_merge_ignore(self):
+        from dictionary.models import Language
+
+        a = self.make("karjannam", "AGk κορίαννον", [{"language": "agk"}])
+        b = self.make("feluksān", "calque Ancient Greek πόλῠβος", [{"language": "Ancient Greek", "kind": "calque"}])
+        c = self.make("sīlam", "pgmc *sīlą", [{"language": "pgmc"}])
+        self.assertEqual(a["borrowings"], [{"language_id": a["borrowings"][0]["language_id"], "language": "agk",
+                                           "kind": "borrowing"}])
+        agk = Language.objects.get(name="agk")
+        greek = Language.objects.get(name="Ancient Greek")
+
+        detected = self.client.post("/api/etymology/languages", {"text": "calque agk. πόλῠβος"},
+                                    content_type="application/json").json()
+        self.assertEqual(detected, [{"language_id": agk.pk, "language": "agk", "kind": "calque"}])
+
+        self.assertEqual(self.ids(language=agk.pk), ["karjannam"])
+        self.assertEqual(self.ids(language=f"{agk.pk},{greek.pk}", borrow_kind="calque"), ["feluksān"])
+        self.assertEqual(sorted(self.ids(borrowed=True)), ["feluksān", "karjannam", "sīlam"])
+
+        # merge agk into Ancient Greek: words move, “agk” becomes an alias that is still recognised
+        r = self.client.post(f"/api/languages/{agk.pk}/merge", {"into": greek.pk}, content_type="application/json")
+        self.assertEqual((r.json()["aliases"], r.json()["entry_count"]), (["agk"], 2))
+        self.assertFalse(Language.objects.filter(name="agk").exists())
+        detected = self.client.post("/api/etymology/languages", {"text": "AGk κάρον"},
+                                    content_type="application/json").json()
+        self.assertEqual(detected[0]["language"], "Ancient Greek")
+
+        # rename keeps the old name as an alias
+        r = self.client.put(f"/api/languages/{greek.pk}", {"name": "Greek (ancient)"}, content_type="application/json")
+        self.assertEqual(r.json()["aliases"], ["Ancient Greek", "agk"])
+
+        # ignore: unlinked, and skipped by detection from now on
+        pgmc = Language.objects.get(name="pgmc")
+        self.client.post(f"/api/languages/{pgmc.pk}/ignore")
+        self.assertEqual(self.client.get(f"/api/entries/{c['id']}").json()["borrowings"], [])
+        detected = self.client.post("/api/etymology/languages", {"text": "pgmc *sīlą"},
+                                    content_type="application/json").json()
+        self.assertEqual(detected, [])
+        self.client.post(f"/api/languages/{pgmc.pk}/restore")
+        self.assertEqual(self.client.get(f"/api/entries/{c['id']}").json()["borrowings"][0]["language"], "pgmc")
+
+
+@override_settings(GARINA_REQUIRE_2FA=False)
+class OriginFilterAndSortTests(SignedInEditor, TestCase):
+    """Filters and sorts on things the grid doesn't show: etymologies, borrowings, derivatives."""
+
+    def make_linked(self, headword, etymology, links, glosses=1):
+        data = {"headword": headword, "etymology": etymology, "etymology_link_ids": links,
+                "parts_of_speech": [{"pos": "noun", "glosses": [
+                    {"text": f"{headword} {i}", "first_period": "classical"} for i in range(glosses)]}]}
+        r = self.client.post("/api/entries", data, content_type="application/json")
+        self.assertEqual(r.status_code, 201, r.content)
+        return r.json()
+
+    def setUp(self):
+        super().setUp()
+        from dictionary.models import Language
+
+        self.root = self.make("bāgs", "PIE *bʰeh₂ǵʰús")  # other
+        self.make("karjannam", "AGk κορίαννον", [{"language": "agk"}])  # borrowing
+        self.make("feluksān", "calque latin multiplex", [{"language": "latin", "kind": "calque"}])  # calque
+        self.make("kortā", "latin cortex", [{"language": "latin"}])  # borrowing
+        self.make_linked("bāgikas", "bāgs + -ikas", [self.root["id"]], glosses=3)  # derived
+        self.make_linked("bāgitis", "bāgs + -tis", [self.root["id"]])  # derived
+        self.make("nūnas", "")  # none
+        self.latin = Language.objects.get(name="latin")
+
+    def test_kind_of_origin(self):
+        self.assertEqual(sorted(self.ids(etym_type="borrowing")), ["karjannam", "kortā"])
+        self.assertEqual(self.ids(etym_type="calque"), ["feluksān"])
+        self.assertEqual(sorted(self.ids(etym_type="derived")), ["bāgikas", "bāgitis"])
+        self.assertEqual(self.ids(etym_type="other"), ["bāgs"])
+        self.assertEqual(self.ids(etym_type="none"), ["nūnas"])
+        self.assertEqual(sorted(self.ids(etym_type="calque,none")), ["feluksān", "nūnas"])
+        # “calqued” + “from latin” = calques of latin; the entry page's link uses this
+        self.assertEqual(self.ids(etym_type="calque", language=self.latin.pk), ["feluksān"])
+        self.assertEqual(self.ids(etym_type="borrowing", language=self.latin.pk), ["kortā"])
+        self.assertEqual(sorted(self.ids(language=self.latin.pk)), ["feluksān", "kortā"])
+        self.assertEqual(self.ids(etymology="ʰeh₂"), ["bāgs"])
+
+    def test_sorts(self):
+        self.assertEqual(self.ids(sort="origin_type")[:4], ["karjannam", "kortā", "feluksān", "bāgikas"])
+        self.assertEqual(self.ids(sort="-origin_type")[0], "nūnas")
+        self.assertEqual(self.ids(sort="language")[:3], ["karjannam", "kortā", "feluksān"])  # borrowings before calques
+        self.assertEqual(self.ids(sort="-language")[:2], ["feluksān", "kortā"])
+        self.assertEqual(self.ids(sort="derived")[0], "bāgs")
+        self.assertEqual(self.ids(sort="-derived")[-1], "bāgs")
+        self.assertEqual(self.ids(sort="meanings")[0], "bāgikas")
+        self.assertEqual(self.ids(sort="length")[0], "bāgs")
+        self.assertEqual(self.ids(sort="-length")[0], "karjannam")
+        self.assertEqual(self.ids(sort="etymology")[:2], ["karjannam", "bāgikas"])  # “agk …”, “bāgs + -ikas”
+        self.assertEqual(self.ids(sort="etymology")[-1], "nūnas")  # no etymology last
+        self.assertEqual(self.ids(sort="updated")[0], "nūnas")  # most recently edited first
+
+
+@override_settings(GARINA_REQUIRE_2FA=False)
+class ChosenIdTests(SignedInEditor, TestCase):
+    def payload(self, headword, **extra):
+        return {"headword": headword, **extra,
+                "parts_of_speech": [{"pos": "noun", "glosses": [{"text": headword, "first_period": "classical"}]}]}
+
+    def test_create_with_chosen_id(self):
+        first = self.make("bāgs", "")
+        check = self.client.get("/api/entries/id-check").json()
+        self.assertEqual((check["available"], check["next_free"]), (False, first["id"] + 1))
+        self.assertEqual(self.client.get("/api/entries/id-check", {"id": first["id"]}).json()["taken_by"], "bāgs")
+        self.assertTrue(self.client.get("/api/entries/id-check", {"id": 5000}).json()["available"])
+
+        r = self.client.post("/api/entries", self.payload("kortā", id=5000), content_type="application/json")
+        self.assertEqual((r.status_code, r.json()["id"]), (201, 5000))
+        # taken: refused, nothing created
+        r = self.client.post("/api/entries", self.payload("sīlam", id=5000), content_type="application/json")
+        self.assertEqual(r.status_code, 409)
+        self.assertIn("kortā", r.json()["detail"])
+        self.assertFalse(Entry.objects.filter(headword="sīlam").exists())
+        # without a number: the next free one, after the chosen one
+        r = self.client.post("/api/entries", self.payload("sīlam"), content_type="application/json")
+        self.assertEqual(r.json()["id"], 5001)
+        # an id sent when editing is ignored
+        r = self.client.put(f"/api/entries/{first['id']}", self.payload("bāgs", id=9), content_type="application/json")
+        self.assertEqual(r.json()["id"], first["id"])
+        self.assertEqual(self.client.post("/api/entries", self.payload("x", id=0), content_type="application/json").status_code, 422)
+
+
+class WiktionaryLinkTests(TestCase):
+    def lang(self, name, **kw):
+        from dictionary.models import Language
+        return Language(name=name, **kw)
+
+    def test_links(self):
+        from dictionary.cognates import cognate_link, safe_url, wiktionary_url
+        from dictionary.models import Cognate
+
+        self.assertEqual(wiktionary_url(self.lang("Proto-Celtic"), "*abūl"),
+                         "https://en.wiktionary.org/wiki/Reconstruction:Proto-Celtic/ab%C5%ABl")
+        self.assertEqual(wiktionary_url(self.lang("welsh"), "afal"), "https://en.wiktionary.org/wiki/afal#Welsh")
+        self.assertEqual(wiktionary_url(self.lang("old norse"), "epli"), "https://en.wiktionary.org/wiki/epli#Old_Norse")
+        # a proto-language form without the asterisk is still a reconstruction
+        self.assertEqual(wiktionary_url(self.lang("proto-germanic"), "aplaz"),
+                         "https://en.wiktionary.org/wiki/Reconstruction:Proto-Germanic/aplaz")
+        # Latin page titles leave out length marks; the set Wiktionary name wins over “lat”
+        lat = self.lang("lat", wiktionary_name="Latin", strip_marks=True)
+        self.assertEqual(wiktionary_url(lat, "mālum"), "https://en.wiktionary.org/wiki/malum#Latin")
+        self.assertEqual(wiktionary_url(self.lang("ancient greek", strip_marks=True), "μῆλον"),
+                         "https://en.wiktionary.org/wiki/%CE%BC%E1%BF%86%CE%BB%CE%BF%CE%BD#Ancient_Greek")
+        self.assertEqual(wiktionary_url(self.lang("english"), "apple tree"),
+                         "https://en.wiktionary.org/wiki/apple_tree#English")
+        # custom links: only web addresses
+        self.assertEqual(safe_url("javascript:alert(1)"), "")
+        self.assertEqual(safe_url(" https://example.org/x "), "https://example.org/x")
+        c = Cognate(language=self.lang("welsh"), form="afal", url="javascript:alert(1)")
+        self.assertEqual(cognate_link(c), "https://en.wiktionary.org/wiki/afal#Welsh")
+
+
+@override_settings(GARINA_REQUIRE_2FA=False)
+class CognateApiTests(SignedInEditor, TestCase):
+    def save(self, cognates, entry=None, headword="abāl", etymology="PIE *h₂ébōl"):
+        data = {"headword": headword, "etymology": etymology, "cognates": cognates,
+                "parts_of_speech": [{"pos": "noun", "glosses": [{"text": "apple", "first_period": "classical"}]}]}
+        r = (self.client.put(f"/api/entries/{entry}", data, content_type="application/json") if entry
+             else self.client.post("/api/entries", data, content_type="application/json"))
+        return r
+
+    def test_tree_links_filter_and_languages(self):
+        from dictionary.borrowings import LanguageIndex
+        from dictionary.models import Language
+
+        r = self.save([
+            {"key": "a", "language": "Proto-Celtic", "form": "*abūl", "gloss": "apple"},
+            {"key": "b", "parent": "a", "language": "Welsh", "form": "afal"},
+            {"key": "c", "parent": "a", "language": "Old Irish", "form": "ubull"},
+            {"key": "d", "language": "latin", "form": "mālum", "url": ""},
+            {"key": "e", "language": "PIE", "form": "*h₂ébōl", "url": "https://example.org/apple"},
+        ])
+        self.assertEqual(r.status_code, 201, r.content)
+        entry = r.json()
+        cognates = {c["form"]: c for c in entry["cognates"]}
+        self.assertEqual([c["form"] for c in entry["cognates"]], ["*abūl", "afal", "ubull", "mālum", "*h₂ébōl"])
+        self.assertEqual(cognates["afal"]["parent_id"], cognates["*abūl"]["id"])
+        self.assertIsNone(cognates["*abūl"]["parent_id"])
+        self.assertEqual(cognates["afal"]["link"], "https://en.wiktionary.org/wiki/afal#Welsh")
+        self.assertEqual(cognates["mālum"]["link"], "https://en.wiktionary.org/wiki/malum#Latin")  # preset for Latin
+        self.assertEqual(cognates["*h₂ébōl"]["link"], "https://example.org/apple")
+
+        welsh = Language.objects.get(name="Welsh")
+        self.assertEqual(self.ids(cognate=welsh.pk), ["abāl"])
+        self.assertEqual(self.ids(sort="cognates")[0], "abāl")
+        meta = {lang["name"]: lang for lang in self.client.get("/api/meta").json()["languages"]}
+        self.assertEqual((meta["Welsh"]["cognate_count"], meta["Welsh"]["entry_count"]), (1, 0))
+        self.assertEqual(meta["Proto-Celtic"]["link_name"], "Proto-Celtic")
+        # a language only known from cognates is not taken for a borrowing source
+        self.assertEqual(LanguageIndex().detect("PIE *h₂ébōl"), [])
+        self.assertEqual(self.ids(borrowed=True), [])
+
+        # Wiktionary name and length marks are set on the Languages page; merging moves cognates
+        r = self.client.put(f"/api/languages/{welsh.pk}", {"name": "Welsh", "wiktionary_name": "Middle Welsh"},
+                            content_type="application/json")
+        self.assertEqual(r.json()["link_name"], "Middle Welsh")
+        link = {c["form"]: c["link"] for c in self.client.get(f"/api/entries/{entry['id']}").json()["cognates"]}
+        self.assertEqual(link["afal"], "https://en.wiktionary.org/wiki/afal#Middle_Welsh")
+        cy = Language.objects.create(name="cy")
+        self.client.post(f"/api/languages/{welsh.pk}/merge", {"into": cy.pk}, content_type="application/json")
+        self.assertEqual(self.client.get(f"/api/entries/{entry['id']}").json()["cognates"][1]["language"], "cy")
+
+        # saving again replaces the tree; a bad custom link is refused
+        r = self.save([{"key": "x", "language": "Welsh", "form": "afal", "url": "javascript:alert(1)"}], entry["id"])
+        self.assertEqual(r.status_code, 400)
+        r = self.save([{"key": "x", "parent": "nope", "language": "Welsh", "form": "afal"}], entry["id"])
+        self.assertEqual([(c["form"], c["parent_id"]) for c in r.json()["cognates"]], [("afal", None)])
+
+
+class WiktionaryMentionTests(TestCase):
+    """Language + word mentions in etymologies, and their Wiktionary page titles."""
+
+    def setUp(self):
+        from dictionary.borrowings import LanguageIndex
+
+        index = LanguageIndex()
+        for name in ["latin", "lat", "agk", "russian", "arabic", "pgmc", "spanish", "en", "etr", "substrate"]:
+            index.get(name)
+
+    def found(self, text):
+        from dictionary.wiktionary import Finder
+
+        return [(text[m.start:m.end], m.title, m.section) for m in Finder().find(text)]
+
+    def test_finds_words_after_languages(self):
+        self.assertEqual(self.found("calque latin professor; an- + swarā + -ān"),
+                         [("professor", "professor", "Latin")])
+        # abbreviations take Wiktionary's name; macrons go, accents stay; reconstructions
+        self.assertEqual(self.found("? cf. Lat. mālum"), [("mālum", "malum", "Latin")])
+        self.assertEqual(self.found("AGk φιλοσοφίᾱ \"love of wisdom\""), [("φιλοσοφίᾱ", "φιλοσοφία", "Ancient Greek")])
+        self.assertEqual(self.found("pgmc *sīlą"), [("*sīlą", "Reconstruction:Proto-Germanic/sīlą", "")])
+        # stress marks (Russian) and vowel signs (Arabic) are not in page titles
+        self.assertEqual(self.found("partial calque russian сове́т, with"), [("сове́т", "совет", "Russian")])
+        self.assertEqual(self.found("arabic الْكُحْل al-kuḥl"), [("الْكُحْل", "الكحل", "Arabic")])
+        self.assertEqual(self.found("french vanille, from spanish vainilla"), [("vainilla", "vainilla", "Spanish")])
+
+    def test_skips_what_is_not_a_foreign_word(self):
+        self.assertEqual(self.found("en + -dini"), [])  # an Oderian word, not English
+        self.assertEqual(self.found('en "into" + farmatei'), [])
+        self.assertEqual(self.found("etr ← agk τύρσις"), [("τύρσις", "τύρσις", "Ancient Greek")])
+        self.assertEqual(self.found("substrate, cf. lat. alcohol"), [("alcohol", "alcohol", "Latin")])
+        self.assertEqual(self.found("substrate dléwkus"), [])  # not a language on Wiktionary
+        self.assertEqual(self.found("latin and greek"), [])
+        self.assertEqual(self.found('talkā "latin work" + -ēnas'), [])  # inside a gloss
+        self.assertEqual(self.found("kalumbā + -jas"), [])
+
+
+def fake_wiktionary(pages):
+    """A stand-in for the API: ``pages`` maps (title, section) of existing pages."""
+    asked = []
+
+    def fetch(titles, section):
+        asked.append((section, list(titles)))
+        return {t: (t, section) in pages for t in titles}
+
+    return fetch, asked
+
+
+@override_settings(GARINA_REQUIRE_2FA=False)
+class WiktionaryLinkApiTests(SignedInEditor, TestCase):
+    def setUp(self):
+        from dictionary.borrowings import LanguageIndex
+
+        super().setUp()
+        LanguageIndex().get("latin")
+
+    def test_links_only_pages_that_exist(self):
+        from unittest import mock
+
+        from dictionary import wiktionary
+        from dictionary.models import WiktionaryPage
+
+        entry = self.make("answarān", "calque latin professor; latin nonsensus; via latin europa — cf. latin ἄλφα")
+        # nothing is linked before the pages are checked
+        self.assertEqual(self.client.get(f"/api/entries/{entry['id']}").json()["etymology_wiktionary"], [])
+        fetch, asked = fake_wiktionary({("professor", "Latin"), ("Europa", "Latin")})
+        queued = []
+        with mock.patch.object(wiktionary, "fetch", fetch), self.settings(GARINA_WIKTIONARY_ONLINE=True), \
+                mock.patch.object(wiktionary, "_enqueue", queued.extend):
+            # the preview never asks Wiktionary itself: it queues the pages and answers at once
+            r = self.client.post("/api/etymology/wiktionary", {"text": "calque latin professor; latin nonsensus"},
+                                 content_type="application/json")
+            self.assertEqual([(w["form"], w["status"]) for w in r.json()],
+                             [("professor", "unchecked"), ("nonsensus", "unchecked")])
+            self.assertEqual(asked, [])
+            wiktionary.check(queued)  # what the background worker does
+            r = self.client.post("/api/etymology/wiktionary", {"text": "calque latin professor; latin nonsensus"},
+                                 content_type="application/json")
+            self.assertEqual([(w["form"], w["status"]) for w in r.json()],
+                             [("professor", "linked"), ("nonsensus", "missing")])
+            wiktionary.check([("europa", "Latin"), ("ἄλφα", "Latin")])
+        # one request for the batch; the lower-case miss is asked about capitalised
+        self.assertEqual(asked[-1], ("Latin", ["Europa", "Ἄλφα"]))  # misses, asked once more, capitalised
+        self.assertEqual(WiktionaryPage.objects.get(title="europa").found_title, "Europa")
+
+        links = self.client.get(f"/api/entries/{entry['id']}").json()["etymology_wiktionary"]
+        text = entry["etymology"]
+        self.assertEqual([(w["form"], w["url"]) for w in links], [
+            ("professor", "https://en.wiktionary.org/wiki/professor#Latin"),
+            ("europa", "https://en.wiktionary.org/wiki/Europa#Latin"),
+        ])
+        self.assertEqual(text[links[0]["start"]:links[0]["end"]], "professor")
+
+    def test_background_queue_is_deduplicated_and_bounded(self):
+        from unittest import mock
+
+        from dictionary import wiktionary
+
+        started = []
+
+        class NotStarted:
+            def __init__(self, *a, **kw):
+                started.append(1)
+
+            def start(self):
+                pass
+
+        with mock.patch.object(wiktionary.threading, "Thread", NotStarted):
+            wiktionary._queued.clear()
+            wiktionary._worker = None
+            wiktionary._enqueue([("a", "Latin"), ("b", "Latin")])
+            wiktionary._enqueue([("a", "Latin"), ("c", "Latin")])
+            self.assertEqual(list(wiktionary._queued), [("a", "Latin"), ("b", "Latin"), ("c", "Latin")])
+            self.assertEqual(len(started), 1)  # one worker per process, not a thread per save
+            wiktionary._enqueue([(str(i), "Latin") for i in range(5000)])
+            self.assertEqual(len(wiktionary._queued), wiktionary.MAX_QUEUED)
+        wiktionary._queued.clear()
+        wiktionary._worker = None
+
+    def test_positions_count_like_javascript(self):
+        from dictionary.wiktionary import _utf16
+
+        text = "phoen. 𐤔𐤐𐤍 šap̄ān; latin professor"
+        self.assertEqual(_utf16(text, text.index("professor")), text.index("professor") + 3)  # 3 astral letters
+
+    def test_cognate_page_status(self):
+        from dictionary.models import WiktionaryPage
+        from django.utils import timezone
+
+        data = {"headword": "abāl", "etymology": "", "parts_of_speech": [
+            {"pos": "noun", "glosses": [{"text": "apple", "first_period": "classical"}]}], "cognates": [
+            {"key": "a", "language": "Welsh", "form": "afal"},
+            {"key": "b", "language": "Welsh", "form": "nonesuch"},
+            {"key": "c", "language": "Welsh", "form": "afall"},
+            {"key": "d", "language": "Welsh", "form": "x", "url": "https://example.org/x"}]}
+        WiktionaryPage.objects.create(title="afal", section="Welsh", exists=True, checked_at=timezone.now())
+        WiktionaryPage.objects.create(title="nonesuch", section="Welsh", exists=False, checked_at=timezone.now())
+        r = self.client.post("/api/entries", data, content_type="application/json")
+        self.assertEqual([c["page"] for c in r.json()["cognates"]], ["found", "missing", "unchecked", "custom"])
+
+    def test_command_reports_without_asking_on_dry_run(self):
+        from io import StringIO
+        from unittest import mock
+
+        from django.core.management import call_command
+
+        from dictionary import wiktionary
+
+        self.make("answarān", "calque latin professor")
+        out = StringIO()
+        with mock.patch.object(wiktionary, "fetch", side_effect=AssertionError("no requests")):
+            call_command("check_wiktionary", "--dry-run", stdout=out)
+        self.assertIn("1 to check", out.getvalue())
+        fetch, _ = fake_wiktionary({("professor", "Latin")})
+        with mock.patch.object(wiktionary, "fetch", fetch):
+            call_command("check_wiktionary", "--pause", "0", stdout=out)
+        self.assertIn("1 words link to Wiktionary", out.getvalue())
+
+
+@override_settings(GARINA_REQUIRE_2FA=False)
+class SynonymTests(SignedInEditor, TestCase):
+    def entry(self, headword, *glosses, kind="word"):
+        data = {"headword": headword, "kind": kind, "parts_of_speech": [
+            {"pos": "noun", "glosses": [{"text": g, "first_period": "classical"} for g in glosses]}]}
+        r = self.client.post("/api/entries", data, content_type="application/json")
+        self.assertEqual(r.status_code, 201, r.content)
+        return r.json()
+
+    def get(self, e):
+        return self.client.get(f"/api/entries/{e['id']}").json()
+
+    def test_linked_both_ways_and_kept_when_not_sent(self):
+        a = self.entry("aqnā", "window")
+        b = self.entry("wintaqs", "opening", "Window.")
+        full = {**{k: a[k] for k in ("headword", "kind")}, "parts_of_speech": [
+            {"pos": "noun", "glosses": [{"text": "window", "first_period": "classical"}]}]}
+        r = self.client.put(f"/api/entries/{a['id']}", {**full, "synonym_ids": [b["id"], a["id"]]},
+                            content_type="application/json")
+        self.assertEqual([s["headword"] for s in r.json()["synonyms"]], ["wintaqs"])  # never itself
+        # the other side lists it too, with the meaning they share rather than its first one
+        self.assertEqual(self.get(b)["synonyms"][0]["headword"], "aqnā")
+        self.assertEqual(self.get(a)["synonyms"][0]["gloss"], "Window.")
+        # a save without synonym_ids leaves them alone; an empty list unlinks both ways
+        self.client.put(f"/api/entries/{a['id']}", full, content_type="application/json")
+        self.assertEqual(len(self.get(b)["synonyms"]), 1)
+        self.client.put(f"/api/entries/{a['id']}", {**full, "synonym_ids": []}, content_type="application/json")
+        self.assertEqual(self.get(b)["synonyms"], [])
+
+    def test_command_and_suggestions(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        a = self.entry("a", "and")
+        ja = self.entry("ja", "And ")
+        self.entry("-qe", "and", kind="affix")  # an affix is not a word's synonym
+        self.entry("ja", "and")  # spelled the same: a homonym, not a synonym
+        self.entry("nau", "or")
+
+        r = self.client.post("/api/synonyms/suggest", {"texts": ["and"], "headword": "a", "exclude_id": a["id"]},
+                             content_type="application/json")
+        self.assertEqual([e["headword"] for e in r.json()], ["ja", "ja"])
+
+        out = StringIO()
+        call_command("link_synonyms", "--dry-run", stdout=out)
+        self.assertIn("Would link 2 pairs", out.getvalue())  # a ~ ja, a ~ ja²
+        self.assertEqual(self.get(a)["synonyms"], [])
+        call_command("link_synonyms", stdout=out)
+        self.assertEqual(sorted(s["id"] for s in self.get(ja)["synonyms"]), [a["id"]])
+        call_command("link_synonyms", stdout=out)  # running again adds nothing
+        self.assertIn("2 already linked", out.getvalue())
+
+
+
+@override_settings(GARINA_REQUIRE_2FA=False)
+class SeeAlsoTests(SignedInEditor, TestCase):
+    def post(self, see_also, **extra):
+        data = {"headword": "aidrnjas", "see_also": see_also, **extra, "parts_of_speech": [
+            {"pos": "noun", "glosses": [{"text": "edrinios", "first_period": "classical"}]}]}
+        return self.client.post("/api/entries", data, content_type="application/json")
+
+    def test_links_saved_in_order_and_kept_when_left_out(self):
+        r = self.post([{"label": " Edrinios ", "url": "https://en.wikipedia.org/wiki/Edrinios"},
+                       {"label": "", "url": "  "},  # empty row: left out
+                       {"url": "https://example.org/calendar"}])
+        self.assertEqual(r.status_code, 201, r.content)
+        entry = r.json()
+        self.assertEqual(entry["see_also"], [
+            {"label": "Edrinios", "url": "https://en.wikipedia.org/wiki/Edrinios"},
+            {"label": "", "url": "https://example.org/calendar"}])
+        # a save without see_also (an older client) keeps them
+        body = {**entry, "see_also": None, "etymology_link_ids": [], "borrowings": [], "cognates": []}
+        body["parts_of_speech"] = [{"pos": "noun", "glosses": [{"text": "edrinios", "first_period": "classical"}]}]
+        r = self.client.put(f"/api/entries/{entry['id']}", body, content_type="application/json")
+        self.assertEqual(len(r.json()["see_also"]), 2, r.content)
+
+    def test_only_web_links(self):
+        r = self.post([{"label": "x", "url": "javascript:alert(1)"}])
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("https://", r.json()["detail"])
+
+
+@override_settings(GARINA_REQUIRE_2FA=False)
+class EditConflictTests(SignedInEditor, TestCase):
+    def body(self, entry, **changes):
+        return {"headword": entry["headword"], "etymology": entry["etymology"],
+                "base_updated_at": entry["updated_at"],
+                "parts_of_speech": [{"pos": "noun", "glosses": [{"text": "first", "first_period": "classical"}]}],
+                **changes}
+
+    def put(self, entry_id, body):
+        return self.client.put(f"/api/entries/{entry_id}", body, content_type="application/json")
+
+    def test_stale_update_is_rejected(self):
+        entry = self.make("tarnas", "")
+        r = self.put(entry["id"], self.body(entry, etymology="editor A"))
+        self.assertEqual(r.status_code, 200, r.content)
+        # editor B still has the version from before A's save
+        r = self.put(entry["id"], self.body(entry, etymology="editor B"))
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual(r.json()["code"], "conflict")
+        self.assertEqual(self.client.get(f"/api/entries/{entry['id']}").json()["etymology"], "editor A")
+        # "save mine anyway" sends no base version
+        r = self.put(entry["id"], self.body(entry, etymology="editor B", base_updated_at=None))
+        self.assertEqual(r.status_code, 200)
+
+    def test_linking_a_synonym_changes_the_other_entry_too(self):
+        a, b = self.make("akmas", ""), self.make("bakmas", "")
+        r = self.put(a["id"], self.body(a, synonym_ids=[b["id"]]))
+        self.assertEqual(r.status_code, 200, r.content)
+        # an editor who opened b before the link was made would drop it: refused
+        r = self.put(b["id"], self.body(b, synonym_ids=[]))
+        self.assertEqual(r.status_code, 409)
+
+    def test_update_of_deleted_entry_is_404(self):
+        entry = self.make("gonas", "")
+        self.client.delete(f"/api/entries/{entry['id']}")
+        self.assertEqual(self.put(entry["id"], self.body(entry)).status_code, 404)
+        self.assertFalse(Entry.objects.filter(pk=entry["id"]).exists())
+
+
+@override_settings(GARINA_REQUIRE_2FA=False)
+class InputLimitTests(SignedInEditor, TestCase):
+    def post(self, **changes):
+        data = {"headword": "limas", "parts_of_speech": [
+            {"pos": "noun", "glosses": [{"text": "x", "first_period": "classical"}]}], **changes}
+        return self.client.post("/api/entries", data, content_type="application/json")
+
+    def test_oversized_input_is_refused(self):
+        self.assertEqual(self.post(etymology="a" * 5001).status_code, 422)
+        self.assertEqual(self.post(synonym_ids=list(range(1, 300))).status_code, 422)
+        self.assertEqual(self.post(etymology_link_ids=[10**20]).status_code, 422)
+        many = [{"text": f"m{i}", "first_period": "classical",
+                 "subsenses": [{"text": f"s{i}.{j}", "first_period": "classical"} for j in range(5)]}
+                for i in range(100)]
+        r = self.post(parts_of_speech=[{"pos": "noun", "glosses": many}])
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("at most", r.json()["detail"])
+        cognates = [{"key": str(i), "language": f"Lang{i}", "form": "x"} for i in range(25)]
+        self.assertEqual(self.post(cognates=cognates).status_code, 400)
+        self.assertEqual(self.post(etymology="a" * 5000).status_code, 201)
+
+    def test_huge_numbers_in_queries_are_not_server_errors(self):
+        self.assertEqual(self.client.get("/api/entries", {"offset": "99999999999999999999"}).status_code, 422)
+        self.assertEqual(self.client.get("/api/entries", {"formed_with": "99999999999999999999"}).status_code, 422)
+        r = self.client.get("/api/entries/id-check", {"id": "99999999999999999999"})
+        self.assertNotEqual(r.status_code, 500)
+
+    def test_expanding_forms_stays_fast(self):
+        import time
+
+        start = time.perf_counter()
+        self.assertEqual(expand_form("x" + "()" * 59), ["x"])
+        expand_form("x" + "(a)" * 40)
+        self.assertLess(time.perf_counter() - start, 0.5)
+        self.assertEqual(self.post(headword="x" + "()" * 59).status_code, 201)
+
+    def test_positions_for_many_mentions(self):
+        from dictionary.wiktionary import _utf16, _utf16_positions
+
+        text = "phoen. 𐤔𐤐𐤍 šap̄ān; 🏛️ latin professor " * 3
+        js = _utf16_positions(text)
+        self.assertEqual([js(i) for i in range(len(text) + 1)], [_utf16(text, i) for i in range(len(text) + 1)])
+
+
+class ImportGuardTests(TestCase):
+    def test_replace_refuses_to_discard_app_edits(self):
+        from django.core.management import CommandError, call_command
+
+        entry = Entry.objects.create(headword="kept", source=Entry.Source.MANUAL)
+        with self.assertRaisesMessage(CommandError, "--discard-app-edits"):
+            call_command("import_sheets", classical="/nonexistent.csv", neo="/nonexistent.csv", replace=True)
+        self.assertTrue(Entry.objects.filter(pk=entry.pk).exists())

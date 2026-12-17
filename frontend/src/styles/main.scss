@@ -1,0 +1,187 @@
+// Carbon Design System: tokens, type, and the component styles we use with native elements.
+@use '@carbon/styles/scss/config' with (
+  $css--font-face: false,
+  $prefix: 'cds'
+);
+@use '@carbon/styles/scss/reset';
+@use '@carbon/styles/scss/themes';
+@use '@carbon/styles/scss/theme';
+@use '@carbon/styles/scss/type';
+@use '@carbon/styles/scss/layout';
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/motion' as *;
+@use '@carbon/styles/scss/components/button';
+@use '@carbon/styles/scss/components/text-input';
+@use '@carbon/styles/scss/components/text-area';
+@use '@carbon/styles/scss/components/select';
+@use '@carbon/styles/scss/components/checkbox';
+@use '@carbon/styles/scss/components/toggle';
+@use '@carbon/styles/scss/components/form';
+@use '@carbon/styles/scss/components/notification';
+@use '@carbon/styles/scss/components/link';
+@use '@carbon/styles/scss/components/search';
+@use '@carbon/styles/scss/components/tag';
+@use '@carbon/styles/scss/components/list-box';
+
+:root,
+[data-theme='g10'] {
+  @include theme.theme(themes.$g10);
+  --garina-classical: #8a3ffc;
+  --garina-biblical: #b28600;
+  --garina-medieval: #198038;
+  --garina-neo: #0f62fe;
+  --garina-grid-line: #dde1e6;
+  --garina-gutter: #f2f4f8;
+  --garina-row: #ffffff; /* the word list: white rows, every other one a soft grey */
+  --garina-row-alt: #f3f4f6;
+  --garina-row-hover: #e8f0fe;
+  --garina-row-selected: #d0e2ff;
+  color-scheme: light;
+}
+
+[data-theme='g100'] {
+  @include theme.theme(themes.$g100);
+  --garina-classical: #a56eff;
+  --garina-biblical: #d2a106;
+  --garina-medieval: #42be65;
+  --garina-neo: #4589ff;
+  --garina-grid-line: #393939;
+  --garina-gutter: #1c1c1c;
+  --garina-row: #161616;
+  --garina-row-alt: #1f1f1f;
+  --garina-row-hover: #2a2f3a;
+  --garina-row-selected: #1c3557;
+  color-scheme: dark;
+}
+
+:root {
+  --garina-serif: 'IBM Plex Serif', Georgia, serif;
+  --garina-mono: 'IBM Plex Mono', Menlo, monospace;
+  --garina-etruscan: 'Noto Sans Old Italic', 'IBM Plex Sans', sans-serif;
+  --garina-header-height: 3rem;
+}
+
+html,
+body {
+  background: var(--cds-background);
+  color: var(--cds-text-primary);
+  font-family: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
+}
+
+body {
+  @include type.type-style('body-01');
+}
+
+@include type.type-classes();
+
+.cds--text-area {
+  width: 100%;
+}
+
+a {
+  color: var(--cds-link-primary);
+}
+
+.rasnas {
+  font-family: var(--garina-etruscan);
+  letter-spacing: 0.04em;
+}
+
+.mono {
+  font-family: var(--garina-mono);
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+// Period colours used everywhere a period is shown.
+.period-classical { --period: var(--garina-classical); }
+.period-biblical { --period: var(--garina-biblical); }
+.period-medieval { --period: var(--garina-medieval); }
+.period-neo { --period: var(--garina-neo); }
+
+// Label kinds (poetic, vulgar, reflexive …).
+.gloss-label {
+  font-style: italic;
+  color: var(--cds-text-secondary);
+  white-space: nowrap;
+
+  &.kind-connotation { color: var(--cds-text-error); }
+  &.kind-register { color: var(--cds-support-info); }
+  &.kind-grammar { color: var(--cds-text-helper); font-style: normal; font-variant: small-caps; }
+  &.kind-variety { color: var(--garina-medieval); }
+}
+
+.grammar-note {
+  font-family: var(--garina-mono);
+  font-size: 0.85em;
+  color: var(--cds-text-helper);
+}
+
+// Native form controls styled as Carbon, plus a few layout helpers.
+.field-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-05;
+  align-items: flex-end;
+
+  > * { flex: 1 1 10rem; min-width: 0; }
+  > .narrow { flex: 0 0 6rem; }
+  > .wide { flex: 3 1 20rem; }
+}
+
+.cds--form-item + .cds--form-item { margin-top: 0; }
+
+.toolbar-select .cds--select-input {
+  background: var(--cds-field);
+}
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+  align-items: center;
+}
+
+::selection {
+  background: var(--garina-row-selected);
+}
+
+// Carbon caps small modals at 48% of the window, which hides error messages below
+// the fold (the body scrolls instead of growing). Let them grow to fit.
+cds-modal::part(dialog) {
+  max-height: calc(100vh - 4rem);
+}
+
+/* The site title in the header: the serif, in small capitals (upper case set small and spaced). */
+cds-header-name::part(link) {
+  font-family: var(--garina-serif);
+  font-weight: 600;
+  font-size: 0.8125rem;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  white-space: nowrap;
+}
+@media (max-width: 480px) {
+  /* one line next to the menu and action buttons */
+  cds-header-name::part(link) {
+    font-size: 0.75rem;
+    letter-spacing: 0.08em;
+    padding-inline: 0.5rem;
+  }
+}
+
+/* Navigation that only editors see: a small, quiet lock after the name. */
+.editor-lock {
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-left: 0.375rem;
+  vertical-align: -0.0625rem;
+  opacity: 0.55;
+}

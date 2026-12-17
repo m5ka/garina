@@ -1,0 +1,10 @@
+// Only the Carbon web components the app uses (keeps the bundle small).
+import '@carbon/web-components/es/components/ui-shell/index.js'
+import '@carbon/web-components/es/components/button/index.js'
+import '@carbon/web-components/es/components/modal/index.js'
+import '@carbon/web-components/es/components/tag/index.js'
+import '@carbon/web-components/es/components/tooltip/index.js'
+import '@carbon/web-components/es/components/loading/index.js'
+import '@carbon/web-components/es/components/inline-loading/index.js'
+import '@carbon/web-components/es/components/skeleton-text/index.js'
+import '@carbon/web-components/es/components/notification/index.js'

@@ -1,0 +1,39 @@
+# Development with live reload. With the `.env` from `.env.example` this is the default:
+#   docker compose up --build
+# (without it: docker compose -f docker-compose.dev.yml up --build)
+# App: http://localhost:5173 (Vite)   API: http://localhost:8000/api/docs
+name: garina-dev
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: dev
+    environment:
+      GARINA_DEBUG: "1"
+      # Password-only sign-in locally; set GARINA_REQUIRE_2FA=1 in .env to try the real flow.
+      GARINA_REQUIRE_2FA: ${GARINA_REQUIRE_2FA:-0}
+      GARINA_FRONTEND_URL: http://localhost:${GARINA_DEV_FRONTEND_PORT:-5173}
+    volumes:
+      - ./backend:/app/backend
+      - dev-data:/data
+    ports:
+      - "${GARINA_DEV_BACKEND_PORT:-8000}:8000"
+
+  frontend:
+    build:
+      context: ./frontend
+      target: dev
+    environment:
+      GARINA_BACKEND: http://backend:8000
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules # keep the image's node_modules, not the host's
+    ports:
+      - "${GARINA_DEV_FRONTEND_PORT:-5173}:5173"
+    depends_on:
+      - backend
+
+volumes:
+  dev-data:

@@ -1,0 +1,33 @@
+// Markdown (entry notes) → sanitised HTML. Links to other sites open in a new tab, without
+// giving that page access to this one (noopener) or telling it where the visitor came from.
+import { marked } from 'marked'
+import DOMPurify from 'dompurify'
+
+DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+  if (node.tagName !== 'A' || !node.hasAttribute('href')) return
+  let url
+  try {
+    url = new URL(node.getAttribute('href'), location.href)
+  } catch {
+    return
+  }
+  if (url.origin !== location.origin) {
+    node.setAttribute('target', '_blank')
+    node.setAttribute('rel', 'noopener noreferrer')
+  }
+})
+
+// Only what Markdown itself produces: no styles, forms, images from other sites, or anything
+// else an editor could use to restyle the page or imitate the sign-in form.
+const ALLOWED = {
+  ALLOWED_TAGS: [
+    'p', 'br', 'strong', 'em', 'del', 'code', 'pre', 'blockquote', 'ul', 'ol', 'li', 'a',
+    'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'sup', 'sub',
+  ],
+  ALLOWED_ATTR: ['href', 'title', 'target', 'rel', 'start', 'align'],
+  ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|\/(?!\/)|#)/i,
+}
+
+export function renderMarkdown(text) {
+  return text ? DOMPurify.sanitize(marked.parse(text, { breaks: true }), ALLOWED) : ''
+}

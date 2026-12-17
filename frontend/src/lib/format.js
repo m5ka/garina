@@ -1,0 +1,55 @@
+const POS_ABBR = {
+  noun: 'n.', adjective: 'adj.', verb: 'v.', adverb: 'adv.', pronoun: 'pron.', determiner: 'det.',
+  numeral: 'num.', preposition: 'prep.', postposition: 'postp.', circumposition: 'circump.',
+  conjunction: 'conj.', particle: 'part.', interjection: 'interj.', affix: 'affix', phrase: 'phr.',
+}
+const GENDER_ABBR = { masculine: 'm', feminine: 'f', neuter: 'n', 'masc/fem': 'm/f', variable: 'var.' }
+const TRANS_ABBR = { transitive: 'tr.', intransitive: 'intr.', ambitransitive: 'ambitr.', stative: 'stat.' }
+const STEM_ABBR = { 'a-stem': 'a', 'i-stem': 'i', 'u-stem': 'u', 'cons stem': 'cons.' }
+
+export const posAbbr = (p) => POS_ABBR[p] || p || '—'
+export const genderAbbr = (g) => GENDER_ABBR[g] || g
+export const transAbbr = (t) => TRANS_ABBR[t] || t
+export const stemAbbr = (s) => STEM_ABBR[s] || s
+
+export function formatYear(y) {
+  if (y == null) return 'today'
+  return y < 0 ? `${-y} BC` : `${y} AD`
+}
+
+export function formatDate(iso, style = 'medium') {
+  if (!iso) return ''
+  const d = new Date(iso.length === 10 ? iso + 'T00:00:00' : iso)
+  return d.toLocaleDateString('en-GB', { dateStyle: style })
+}
+
+const SUPERSCRIPTS = '⁰¹²³⁴⁵⁶⁷⁸⁹'
+export const superscript = (n) => (n ? String(n).split('').map((d) => SUPERSCRIPTS[d]).join('') : '')
+
+/** Split a gloss text into plain text and [bracketed grammar notes] for styling. */
+export function glossParts(text) {
+  return (text || '').split(/(\[[^\]]*\])/g).filter(Boolean).map((part) => ({
+    text: part,
+    grammar: part.startsWith('[') && part.endsWith(']'),
+  }))
+}
+
+/** “eti-” → prefix, “-tis” → suffix (affix entries); hyphens at both ends → infix. */
+export function affixType(headword) {
+  const h = (headword || '').trim()
+  const pre = h.endsWith('-')
+  const suf = h.startsWith('-')
+  if (pre && suf) return 'infix'
+  if (pre) return 'prefix'
+  if (suf) return 'suffix'
+  return 'affix'
+}
+
+const POS_PLURAL = { noun: 'nouns', adjective: 'adjectives', verb: 'verbs', adverb: 'adverbs', numeral: 'numerals' }
+/** What an affix forms: “noun” → “forms nouns”. */
+export const formsWhat = (pos) => (pos ? `forms ${POS_PLURAL[pos] || pos + 's'}` : '')
+
+/** “-is, -i, -{t,d}am” → ['-is', '-i', '-{t,d}am']: commas inside braces don't separate. */
+export function splitForms(text) {
+  return (text || '').split(/,\s*(?![^{]*\})|\n/).map((f) => f.trim()).filter(Boolean)
+}

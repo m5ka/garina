@@ -1,0 +1,376 @@
+"""
+Lexicon data model.
+
+    Entry            one etymology (homonyms with different origins are separate entries)
+      PartOfSpeech   one grammatical use of that etymology (alnas adj. / alnas pron.)
+        Gloss        one sense; owns its chronology, labels, tags and examples
+          Example    an example sentence for the sense
+
+Chronology lives on the gloss: a gloss is attested from ``first_period``
+until ``last_period`` (inclusive; empty means "still attested today").
+An entry's own period is simply the earliest period of any of its glosses.
+"""
+
+from django.conf import settings
+from django.db import models
+
+from .text import headword_search_text, headword_sort_key, meaning_sort_key, normalise
+
+
+class Period(models.Model):
+    slug = models.SlugField(unique=True)
+    name = models.CharField(max_length=50)
+    emoji = models.CharField(max_length=16, blank=True)
+    order = models.PositiveSmallIntegerField(unique=True)
+    # Negative years are BC.
+    start_year = models.IntegerField()
+    end_year = models.IntegerField(null=True, blank=True)
+    description = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["order"]
+
+    def __str__(self):
+        return self.name
+
+
+class Tag(models.Model):
+    """Topic category, e.g. 💻️ computing. Assigned per gloss."""
+
+    name = models.CharField(max_length=60, unique=True)
+    emoji = models.CharField(max_length=16, blank=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return f"{self.emoji} {self.name}".strip()
+
+
+class Label(models.Model):
+    """Usage label shown before a gloss, e.g. (poetic), (vulgar), (reflexive)."""
+
+    class Kind(models.TextChoices):
+        REGISTER = "register", "Register"
+        CONNOTATION = "connotation", "Connotation"
+        GRAMMAR = "grammar", "Grammar"
+        VARIETY = "variety", "Variety / dialect"
+        SENSE = "sense", "Sense"
+        OTHER = "other", "Other"
+
+    name = models.CharField(max_length=80, unique=True)
+    kind = models.CharField(max_length=20, choices=Kind.choices, default=Kind.OTHER)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class Entry(models.Model):
+    class Source(models.TextChoices):
+        CLASSICAL_SHEET = "classical", "Classical sheet"
+        NEO_SHEET = "neo", "Neo-Oderian sheet"
+        CLASSICAL_DERIVATIONS = "classical-derivations", "Classical derivations sheet"
+        NEO_DERIVATIONS = "neo-derivations", "Neo-Oderian derivations sheet"
+        MANUAL = "manual", "Added in the app"
+
+    class Kind(models.TextChoices):
+        WORD = "word", "word"
+        # Prefixes and suffixes. Their parts of speech describe the words they form
+        # (-tis: feminine i-stem nouns); words citing them in their etymology link to them.
+        AFFIX = "affix", "affix"
+
+    kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.WORD, db_index=True)
+    headword = models.CharField(max_length=120, db_index=True)
+    # Other spellings of the same entry: “-i, -us, -u” for -is. Brace and bracket notation
+    # (“-{t,d}{l,r}am”, “-(i)kas”) is expanded when matching etymologies.
+    forms = models.JSONField(default=list, blank=True)
+    etymology = models.TextField(blank=True)
+    # Entries this one derives from (shown as links in the etymology).
+    etymology_links = models.ManyToManyField(
+        "self", symmetrical=False, blank=True, related_name="derivatives"
+    )
+    # Words with the same meaning. Symmetrical: linking A to B links B to A (and unlinking too).
+    # `manage.py link_synonyms` links entries that share a gloss.
+    synonyms = models.ManyToManyField("self", symmetrical=True, blank=True)
+    notes = models.TextField(blank=True, help_text="Free text shown on the entry page (Markdown).")
+
+    date_added = models.DateField(null=True, blank=True, help_text="Date the word was coined.")
+    source = models.CharField(max_length=30, choices=Source.choices, default=Source.MANUAL)
+    needs_review = models.BooleanField(default=False, db_index=True)
+    review_note = models.TextField(blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+
+    # Diacritic-free, lower-case copies for searching.
+    search_headword = models.CharField(max_length=120, db_index=True, editable=False, default="")
+    search_text = models.TextField(editable=False, default="")
+    # Kept up to date from the glosses, for fast sorting and filtering of the list.
+    period_order = models.PositiveSmallIntegerField(null=True, db_index=True, editable=False)
+    sort_meaning = models.CharField(max_length=120, db_index=True, editable=False, default="")
+
+    class Meta:
+        ordering = ["id"]
+        verbose_name_plural = "entries"
+
+    def __str__(self):
+        return self.headword
+
+    def refresh_search(self, save=True):
+        """Recompute the search and sort helper fields from the entry's glosses."""
+        senses = list(
+            Gloss.objects.filter(part_of_speech__entry=self)
+            .order_by("part_of_speech__order", "part_of_speech_id", "order", "id")
+            .values_list("text", "note", "parent_id", "first_period__order")
+        )
+        self.search_headword = headword_sort_key(self.headword)
+        self.search_text = " | ".join(
+            [headword_search_text(self.headword, self.forms)] + [normalise(f"{t} {n}") for t, n, _, _ in senses]
+        )
+        self.period_order = min((o for *_, o in senses), default=None)
+        first = next((t for t, _, parent, _ in senses if parent is None), "")
+        self.sort_meaning = meaning_sort_key(first)
+        if save:
+            Entry.objects.filter(pk=self.pk).update(
+                search_headword=self.search_headword, search_text=self.search_text,
+                period_order=self.period_order, sort_meaning=self.sort_meaning,
+            )
+
+
+class PartOfSpeech(models.Model):
+    class Pos(models.TextChoices):
+        NOUN = "noun", "noun"
+        ADJECTIVE = "adjective", "adjective"
+        VERB = "verb", "verb"
+        ADVERB = "adverb", "adverb"
+        PRONOUN = "pronoun", "pronoun"
+        DETERMINER = "determiner", "determiner"
+        NUMERAL = "numeral", "numeral"
+        PREPOSITION = "preposition", "preposition"
+        POSTPOSITION = "postposition", "postposition"
+        CIRCUMPOSITION = "circumposition", "circumposition"
+        CONJUNCTION = "conjunction", "conjunction"
+        PARTICLE = "particle", "particle"
+        INTERJECTION = "interjection", "interjection"
+        AFFIX = "affix", "affix"
+        PHRASE = "phrase", "phrase"
+        UNKNOWN = "", "—"
+
+    class Gender(models.TextChoices):
+        MASCULINE = "masculine", "masculine"
+        FEMININE = "feminine", "feminine"
+        NEUTER = "neuter", "neuter"
+        COMMON = "masc/fem", "masc/fem"
+        VARIABLE = "variable", "variable"
+
+    class Transitivity(models.TextChoices):
+        TRANSITIVE = "transitive", "transitive"
+        INTRANSITIVE = "intransitive", "intransitive"
+        AMBITRANSITIVE = "ambitransitive", "ambitransitive"
+        STATIVE = "stative", "stative"
+
+    class Stem(models.TextChoices):
+        A = "a-stem", "a-stem"
+        I = "i-stem", "i-stem"  # noqa: E741
+        U = "u-stem", "u-stem"
+        CONSONANT = "cons stem", "consonant stem"
+
+    # Which grammatical fields make sense for which part of speech.
+    GENDERED = {"noun", "pronoun", "determiner", "numeral"}
+    STEMMED = {"noun", "adjective", "pronoun", "determiner", "numeral"}
+    VERBAL = {"verb"}
+
+    entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name="parts_of_speech")
+    order = models.PositiveSmallIntegerField(default=0)
+    pos = models.CharField("part of speech", max_length=20, choices=Pos.choices, blank=True)
+    gender = models.CharField(max_length=20, choices=Gender.choices, blank=True)
+    transitivity = models.CharField(max_length=20, choices=Transitivity.choices, blank=True)
+    stem = models.CharField(max_length=20, choices=Stem.choices, blank=True)
+    inflection_notes = models.TextField(
+        blank=True, help_text="Irregular stems and forms (nsaditis), e.g. “fatar·”."
+    )
+
+    class Meta:
+        ordering = ["entry", "order", "id"]
+        verbose_name_plural = "parts of speech"
+
+    def __str__(self):
+        return f"{self.entry.headword} ({self.pos or '?'})"
+
+    def clean_grammar(self):
+        """Drop grammatical values that don't apply to the part of speech."""
+        if self.pos not in self.GENDERED:
+            self.gender = ""
+        if self.pos not in self.VERBAL:
+            self.transitivity = ""
+        if self.pos not in self.STEMMED:
+            self.stem = ""
+
+
+class Gloss(models.Model):
+    part_of_speech = models.ForeignKey(PartOfSpeech, on_delete=models.CASCADE, related_name="glosses")
+    parent = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.CASCADE, related_name="subsenses",
+        help_text="Set for a sub-sense nested under another gloss.",
+    )
+    order = models.PositiveSmallIntegerField(default=0)
+    emoji = models.CharField(max_length=32, blank=True)
+    text = models.TextField()
+    note = models.TextField(blank=True, help_text="Extra explanation shown under the gloss.")
+    origin = models.TextField(
+        blank=True, help_text="How this particular sense arose, e.g. “calque english byte”."
+    )
+
+    first_period = models.ForeignKey(Period, on_delete=models.PROTECT, related_name="+")
+    last_period = models.ForeignKey(
+        Period, null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+        help_text="Last period in which the sense is attested. Empty means it is still in use.",
+    )
+    labels = models.ManyToManyField(Label, blank=True, related_name="glosses")
+    tags = models.ManyToManyField(Tag, blank=True, related_name="glosses")
+    date_added = models.DateField(null=True, blank=True, help_text="Date this sense was coined.")
+
+    class Meta:
+        ordering = ["part_of_speech", "order", "id"]
+        verbose_name_plural = "glosses"
+
+    def __str__(self):
+        return f"{self.emoji} {self.text}".strip()
+
+
+class Example(models.Model):
+    gloss = models.ForeignKey(Gloss, on_delete=models.CASCADE, related_name="examples")
+    order = models.PositiveSmallIntegerField(default=0)
+    text = models.TextField(help_text="The sentence in Oderian.")
+    translation = models.TextField(blank=True)
+    note = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["gloss", "order", "id"]
+
+    def __str__(self):
+        return self.text[:60]
+
+
+class Language(models.Model):
+    """A language words are borrowed or calqued from (agk, latin, romani …), or that has cognates.
+
+    ``aliases`` keeps the names of languages merged into this one (merging “agk” into “Ancient
+    Greek” adds “agk”), so that re-imports and etymology detection still recognise them.
+    """
+
+    name = models.CharField(max_length=80, unique=True)
+    aliases = models.JSONField(default=list, blank=True)
+    # “Not a borrowing source” (e.g. a proto-language words are inherited from): kept so that
+    # imports and detection skip it instead of creating it again.
+    ignored = models.BooleanField(default=False)
+    # Its name in Wiktionary page titles and section anchors (“Proto-Celtic”, “Welsh”); empty = the
+    # name, capitalised.
+    wiktionary_name = models.CharField(max_length=80, blank=True)
+    # Wiktionary leaves length marks out of page titles for some languages (Latin mālum → malum).
+    strip_marks = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class Borrowing(models.Model):
+    """“Borrowed from romani”, “calque of latin”: an entry's link to a source language."""
+
+    class Kind(models.TextChoices):
+        BORROWING = "borrowing", "borrowed from"
+        CALQUE = "calque", "calque of"
+
+    entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name="borrowings")
+    language = models.ForeignKey(Language, on_delete=models.CASCADE, related_name="borrowings")
+    kind = models.CharField(max_length=12, choices=Kind.choices, default=Kind.BORROWING)
+    order = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["entry", "order", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["entry", "language", "kind"], name="unique_borrowing"),
+        ]
+
+    def __str__(self):
+        return f"{self.entry} ← {self.language} ({self.kind})"
+
+
+class Cognate(models.Model):
+    """A cognate of an entry in another language (Proto-Celtic *abūl), possibly nested under
+    another cognate (Welsh afal under *abūl). Links to Wiktionary unless ``url`` is given."""
+
+    entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name="cognates")
+    parent = models.ForeignKey("self", null=True, blank=True, on_delete=models.CASCADE, related_name="children")
+    language = models.ForeignKey(Language, on_delete=models.PROTECT, related_name="cognates")
+    form = models.CharField(max_length=200)  # a leading * marks a reconstruction
+    gloss = models.CharField(max_length=200, blank=True)
+    url = models.URLField(max_length=500, blank=True, help_text="Instead of the Wiktionary page.")
+    order = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["entry", "order", "id"]
+
+    def __str__(self):
+        return f"{self.entry} ~ {self.language} {self.form}"
+
+
+class SeeAlso(models.Model):
+    """A link to another site about an entry (a Wikipedia article on the concept, say), shown
+    under “See also”. Without a label, the site's address is shown."""
+
+    entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name="see_also")
+    label = models.CharField(max_length=200, blank=True)
+    url = models.URLField(max_length=500)
+    order = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["entry", "order", "id"]
+        verbose_name = "see-also link"
+
+    def __str__(self):
+        return f"{self.entry} → {self.label or self.url}"
+
+
+class WiktionaryPage(models.Model):
+    """Whether Wiktionary has an entry: a page with a section for the language (``section``), or
+    a Reconstruction: page (no section). Filled in by the check_wiktionary command and when
+    entries are saved; words in etymologies only become links once their page is known to exist.
+    """
+
+    title = models.CharField(max_length=300)
+    section = models.CharField(max_length=100, blank=True)
+    exists = models.BooleanField()
+    # the page found, when it is not ``title`` itself: proper nouns written in lower case in
+    # etymologies (europa) are found under their capitalised title (Europa)
+    found_title = models.CharField(max_length=300, blank=True)
+    checked_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["title", "section"], name="unique_wiktionary_page")]
+
+    def __str__(self):
+        return f"{self.title}#{self.section}" if self.section else self.title
+
+
+class Revision(models.Model):
+    """A snapshot of an entry taken every time it is saved through the API."""
+
+    entry = models.ForeignKey(Entry, null=True, on_delete=models.SET_NULL, related_name="revisions")
+    headword = models.CharField(max_length=120)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    action = models.CharField(max_length=20)  # created / updated / deleted
+    snapshot = models.JSONField()
+
+    class Meta:
+        ordering = ["-created_at"]

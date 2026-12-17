@@ -1,0 +1,60 @@
+# Serves the built Vue app and forwards API/admin requests to Django.
+# TLS is handled in front of this container (Coolify's Traefik, or any other proxy).
+{
+	auto_https off
+	admin off
+	servers {
+		# Accept X-Forwarded-* from the proxy in front of us (private networks only),
+		# so the real client address and https scheme reach Django.
+		trusted_proxies static private_ranges
+		trusted_proxies_strict
+		client_ip_headers X-Forwarded-For
+		# Slow clients are cut off here instead of holding a Django worker.
+		timeouts {
+			read_header 10s
+			read_body 15s
+			write 60s
+			idle 2m
+		}
+	}
+}
+
+:80 {
+	encode zstd gzip
+
+	# No request the app makes comes anywhere near this.
+	request_body {
+		max_size 1MB
+	}
+
+	@backend path /api/* /admin /admin/* /static/*
+	handle @backend {
+		reverse_proxy {$GARINA_BACKEND:backend:8000} {
+			# Caddy receives the whole body before passing the request on, so a client sending
+			# it byte by byte cannot tie up one of Django's workers.
+			request_buffers 1MB
+			header_up X-Real-IP {client_ip}
+		}
+	}
+
+	handle {
+		root * /srv
+		header /assets/* Cache-Control "public, max-age=31536000, immutable"
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		X-Frame-Options DENY
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Cross-Origin-Opener-Policy same-origin
+		# TLS ends at the proxy in front; browsers only honour this over https.
+		Strict-Transport-Security "max-age=31536000"
+		# Only this site's own scripts, styles, fonts and API. Inline styles are needed by Vue
+		# (style bindings) and the Carbon components; no inline scripts anywhere.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+	}
+}

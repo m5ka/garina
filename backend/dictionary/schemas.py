@@ -1,0 +1,333 @@
+import datetime as dt
+from typing import Annotated, Literal
+
+from ninja import Schema
+from pydantic import Field
+
+# Limits on what a save may contain: far above any real entry (the longest etymology is about 150
+# characters, the most meanings in one part of speech 5), but small enough that a mistaken paste
+# or a misbehaving client cannot make pages slow for everyone.
+Id = Annotated[int, Field(ge=1, le=2_000_000_000)]
+Short = Annotated[str, Field(max_length=120)]
+Label = Annotated[str, Field(max_length=80)]
+
+
+class PeriodOut(Schema):
+    slug: str
+    name: str
+    emoji: str
+    order: int
+    start_year: int
+    end_year: int | None
+    description: str
+
+
+class TagOut(Schema):
+    id: int
+    name: str
+    emoji: str
+    gloss_count: int = 0
+
+
+class TagIn(Schema):
+    name: str = Field(min_length=1, max_length=60)
+    emoji: str = Field(default="", max_length=16)
+
+
+class LabelOut(Schema):
+    id: int
+    name: str
+    kind: str
+
+
+class LabelIn(Schema):
+    kind: str = Field(max_length=40)
+
+
+class Choice(Schema):
+    value: str
+    label: str
+
+
+class LanguageOut(Schema):
+    id: int
+    name: str
+    aliases: list[str]
+    ignored: bool
+    entry_count: int = 0  # entries borrowed or calqued from it
+    cognate_count: int = 0  # entries with a cognate in it
+    wiktionary_name: str = ""  # as set; empty = the name, capitalised
+    link_name: str = ""  # the name actually used in Wiktionary links
+    strip_marks: bool = False
+
+
+class LanguageIn(Schema):
+    name: str = Field(min_length=1, max_length=80)
+    wiktionary_name: str | None = Field(default=None, max_length=80)  # None: unchanged
+    strip_marks: bool | None = None
+
+
+class LanguageMergeIn(Schema):
+    into: Id
+
+
+class BorrowingOut(Schema):
+    language_id: int
+    language: str
+    kind: str
+
+
+class BorrowingIn(Schema):
+    language: str = Field(min_length=1, max_length=80)  # a name: existing (or merged alias) or new
+    kind: Literal["borrowing", "calque"] = "borrowing"
+
+
+class CognateOut(Schema):
+    id: int
+    parent_id: int | None
+    language_id: int
+    language: str
+    form: str
+    gloss: str
+    url: str  # a custom link, if any
+    link: str  # the link to open: the custom one or the Wiktionary page
+    page: str = "unchecked"  # custom / found / missing / unchecked: does Wiktionary have the page?
+
+
+class WiktionaryWord(Schema):
+    """A word in an etymology that links to its Wiktionary page (positions in UTF-16 units)."""
+
+    start: int
+    end: int
+    form: str
+    language: str
+    url: str
+
+
+class WiktionaryPreview(Schema):
+    form: str
+    language: str
+    url: str
+    status: str  # linked / missing / unchecked
+
+
+class CognateIn(Schema):
+    key: str = Field(max_length=40)  # the editor's id for this row, so children can name it
+    parent: str | None = Field(default=None, max_length=40)  # key of an earlier row
+    language: str = Field(min_length=1, max_length=80)
+    form: str = Field(min_length=1, max_length=200)
+    gloss: str = Field(default="", max_length=200)
+    url: str = Field(default="", max_length=500)
+
+
+class DetectedBorrowing(Schema):
+    language_id: int | None  # None: not in the dictionary yet; created when the entry is saved
+    language: str
+    kind: str
+
+
+class MetaOut(Schema):
+    periods: list[PeriodOut]
+    tags: list[TagOut]
+    labels: list[LabelOut]
+    label_kinds: list[Choice]
+    pos: list[Choice]
+    genders: list[Choice]
+    transitivities: list[Choice]
+    stems: list[Choice]
+    gendered_pos: list[str]
+    stemmed_pos: list[str]
+    verbal_pos: list[str]
+    entry_count: int
+    affix_count: int
+    languages: list[LanguageOut]
+
+
+# --- list rows -------------------------------------------------------------
+
+class RowPos(Schema):
+    pos: str
+    gender: str
+    transitivity: str
+    stem: str
+
+
+class RowGloss(Schema):
+    emoji: str
+    text: str
+    pos: str
+    first_period: str
+    last_period: str | None
+    labels: list[str]
+
+
+class EntryRow(Schema):
+    id: int
+    kind: str
+    headword: str
+    forms: list[str]
+    homonym: int | None
+    parts_of_speech: list[RowPos]
+    glosses: list[RowGloss]
+    first_period: str | None
+    last_period: str | None
+    tags: list[int]
+    date_added: dt.date | None
+    needs_review: bool
+
+
+class EntryPage(Schema):
+    count: int
+    offset: int
+    items: list[EntryRow]
+
+
+# --- entry detail ------------------------------------------------------------
+
+class ExampleSchema(Schema):
+    id: Id | None = None
+    text: str = Field(max_length=2000)
+    translation: str = Field(default="", max_length=2000)
+    note: str = Field(default="", max_length=2000)
+
+
+class LabelRef(Schema):
+    name: str
+    kind: str
+
+
+class GlossOut(Schema):
+    id: int
+    emoji: str
+    text: str
+    note: str
+    origin: str
+    first_period: str
+    last_period: str | None
+    labels: list[LabelRef]
+    tags: list[int]
+    date_added: dt.date | None
+    examples: list[ExampleSchema]
+    subsenses: list["GlossOut"]
+
+
+class PosOut(Schema):
+    id: int
+    pos: str
+    gender: str
+    transitivity: str
+    stem: str
+    inflection_notes: str
+    glosses: list[GlossOut]
+
+
+class EntryLink(Schema):
+    id: int
+    headword: str
+    homonym: int | None
+    gloss: str
+
+
+class SeeAlsoOut(Schema):
+    label: str
+    url: str
+
+
+class SeeAlsoIn(Schema):
+    label: str = Field(default="", max_length=200)
+    url: str = Field(max_length=500)
+
+
+class EntryOut(Schema):
+    id: int
+    kind: str
+    headword: str
+    forms: list[str]
+    homonym: int | None
+    etymology: str
+    etymology_links: list[EntryLink]
+    etymology_wiktionary: list[WiktionaryWord] = []
+    synonyms: list[EntryLink] = []  # each with the meaning it shares with this entry, if any
+    derivatives: list[EntryLink]
+    homonyms: list[EntryLink]
+    borrowings: list[BorrowingOut]
+    cognates: list[CognateOut] = []
+    see_also: list[SeeAlsoOut] = []
+    notes: str
+    date_added: dt.date | None
+    source: str
+    first_period: str | None
+    last_period: str | None
+    updated_at: dt.datetime
+    parts_of_speech: list[PosOut]
+    needs_review: bool
+    review_note: str
+
+
+class GlossIn(Schema):
+    id: Id | None = None
+    emoji: str = Field(default="", max_length=32)
+    text: str = Field(max_length=1000)
+    note: str = Field(default="", max_length=4000)
+    origin: str = Field(default="", max_length=4000)
+    first_period: str = Field(max_length=40)
+    last_period: str | None = Field(default=None, max_length=40)
+    labels: list[Label] = Field(default=[], max_length=20)
+    tags: list[Id] = Field(default=[], max_length=50)
+    date_added: dt.date | None = None
+    examples: list[ExampleSchema] = Field(default=[], max_length=50)
+    subsenses: list["GlossIn"] = Field(default=[], max_length=50)
+
+
+class PosIn(Schema):
+    id: Id | None = None
+    pos: str = Field(default="", max_length=40)
+    gender: str = Field(default="", max_length=40)
+    transitivity: str = Field(default="", max_length=40)
+    stem: str = Field(default="", max_length=40)
+    inflection_notes: str = Field(default="", max_length=2000)
+    glosses: list[GlossIn] = Field(default=[], max_length=200)
+
+
+class EntryIn(Schema):
+    # only when creating: the entry's number (#id); empty = the next free one
+    id: int | None = Field(default=None, ge=1, le=2_000_000_000)
+    kind: Literal["word", "affix"] = "word"
+    headword: str = Field(max_length=120)
+    forms: list[Short] = Field(default=[], max_length=50)
+    etymology: str = Field(default="", max_length=5000)
+    etymology_link_ids: list[Id] = Field(default=[], max_length=100)
+    synonym_ids: list[Id] | None = Field(default=None, max_length=200)  # None: leave the synonyms as they are
+    borrowings: list[BorrowingIn] = Field(default=[], max_length=50)
+    cognates: list[CognateIn] = Field(default=[], max_length=200)
+    see_also: list[SeeAlsoIn] | None = Field(default=None, max_length=50)  # None: leave the links as they are
+    notes: str = Field(default="", max_length=20000)
+    date_added: dt.date | None = None
+    needs_review: bool = False
+    review_note: str = Field(default="", max_length=2000)
+    parts_of_speech: list[PosIn] = Field(max_length=20)
+    # when updating: the entry's updated_at as the editor loaded it. If the entry has been saved
+    # since, the save is refused (409) rather than silently undoing the other change.
+    base_updated_at: dt.datetime | None = None
+
+
+class EntryIdCheck(Schema):
+    id: int | None
+    available: bool
+    taken_by: str | None = None  # headword of the entry that has this number
+    next_free: int  # the number a new entry gets when none is given
+
+
+class RevisionOut(Schema):
+    id: int
+    action: str
+    user: str | None
+    created_at: dt.datetime
+
+
+class Message(Schema):
+    detail: str
+
+
+GlossOut.model_rebuild()
+GlossIn.model_rebuild()

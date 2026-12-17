@@ -1,0 +1,680 @@
+import datetime as dt
+import re
+from collections import Counter
+from typing import Annotated
+
+from django.db.models import (
+    Case, Count, Exists, F, IntegerField, OuterRef, Q, Subquery, TextField, Value, When,
+)
+from django.db.models.functions import Coalesce, Length, Lower, NullIf, TruncMonth
+from django.db import IntegrityError, transaction
+from django.shortcuts import get_object_or_404
+from ninja import Query, Router, Schema
+from ninja.errors import HttpError
+from pydantic import Field
+
+from accounts.security import editor_auth
+from accounts.security import is_editor as _is_editor
+
+from . import wiktionary
+from .borrowings import LanguageIndex, language_key
+from .cognates import wiktionary_name
+from .models import Borrowing, Cognate, Entry, Example, Gloss, Label, Language, PartOfSpeech, Period, Revision, Tag
+from .schemas import (
+    DetectedBorrowing, EntryIdCheck, EntryIn, EntryLink, EntryOut, EntryPage, LabelIn, LabelOut, LanguageIn,
+    LanguageMergeIn, LanguageOut, MetaOut, RevisionOut, TagIn, TagOut, WiktionaryPreview,
+)
+from .services import (
+    delete_entry, entry_queryset, homonym_numbers, link_summary, save_entry, serialize_entry,
+    serialize_row, suggest_links,
+)
+from .text import normalise
+
+router = Router(tags=["dictionary"])
+
+
+def is_editor(request) -> bool:
+    return _is_editor(request.user)
+
+
+def choices(enum) -> list[dict]:
+    return [{"value": c.value, "label": c.label} for c in enum]
+
+
+# ---------------------------------------------------------------------------
+# Reference data
+# ---------------------------------------------------------------------------
+
+@router.get("/health", include_in_schema=False)
+def health(request):
+    """Used by container healthchecks; also checks the database is reachable."""
+    return {"ok": True, "periods": Period.objects.count()}
+
+
+@router.get("/meta", response=MetaOut)
+def meta(request):
+    return {
+        "periods": list(Period.objects.all()),
+        "tags": list(Tag.objects.annotate(gloss_count=Count("glosses"))),
+        "labels": list(Label.objects.all()),
+        "label_kinds": choices(Label.Kind),
+        "pos": [c for c in choices(PartOfSpeech.Pos) if c["value"]],
+        "genders": choices(PartOfSpeech.Gender),
+        "transitivities": choices(PartOfSpeech.Transitivity),
+        "stems": choices(PartOfSpeech.Stem),
+        "gendered_pos": sorted(PartOfSpeech.GENDERED),
+        "stemmed_pos": sorted(PartOfSpeech.STEMMED),
+        "verbal_pos": sorted(PartOfSpeech.VERBAL),
+        "entry_count": Entry.objects.filter(kind=Entry.Kind.WORD).count(),
+        "affix_count": Entry.objects.filter(kind=Entry.Kind.AFFIX).count(),
+        "languages": [
+            _language_out(lang)
+            for lang in Language.objects.annotate(entry_count=Count("borrowings__entry", distinct=True),
+                                                  cognate_count=Count("cognates__entry", distinct=True))
+        ],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Browsing & search
+# ---------------------------------------------------------------------------
+
+class EntryFilters(Schema):
+    """List filters. Multi-value filters take comma-separated values (pos=noun,verb)."""
+
+    q: str = ""
+    # which sheet: "word" (the lexicon), "affix" (derivations) or "all"
+    kind: str = "word"
+    # word
+    starts: str = ""
+    ends: str = ""
+    contains: str = ""
+    # grammar
+    pos: str = ""
+    gender: str = ""
+    transitivity: str = ""
+    stem: str = ""
+    # meanings
+    meaning: str = ""
+    label: str = ""
+    examples: bool = False
+    tag: str = ""
+    # chronology
+    origin: str = ""  # first attested in one of these periods
+    period: str = ""  # in use during this period
+    later: bool = False  # has meanings newer than the word itself
+    obsolete: bool = False  # no meaning is still in use
+    date_from: dt.date | None = None
+    date_to: dt.date | None = None
+    review: bool = False
+    formed_with: int | None = Field(default=None, ge=1, le=2_000_000_000)  # words whose etymology links to this entry (e.g. an affix)
+    language: str = ""  # borrowed or calqued from one of these language ids
+    borrow_kind: str = ""  # with language/borrowed: only "borrowing" or only "calque"
+    borrowed: bool = False  # any borrowing or calque
+    etymology: str = ""  # etymology text contains
+    # kind of origin, any of: derived (from other Oderian entries), borrowing, calque,
+    # other (an etymology without links) and none (no etymology at all)
+    etym_type: str = ""
+    cognate: str = ""  # has a cognate in one of these language ids
+    # "" = relevance when searching, otherwise alphabetical by headword
+    sort: str = ""
+    offset: int = Field(default=0, ge=-1_000_000_000, le=1_000_000_000)  # clamped below
+    limit: int = Field(default=100, ge=-1_000_000, le=1_000_000)  # clamped to 1–200
+
+
+def _list(value: str) -> list[str]:
+    return [v.strip() for v in value.split(",") if v.strip()]
+
+
+def _first(model_qs, field):
+    """Value of ``field`` on an entry's first part of speech / first meaning (for sorting)."""
+    return NullIf(Subquery(model_qs.values(field)[:1]), Value(""), output_field=TextField())
+
+
+DEFAULT_SORT = "headword"
+ETYM_TYPES = ("borrowing", "calque", "derived", "other", "none")  # also the “kind of origin” sort order
+
+# sort key → (fields the direction applies to, tie-breakers that always ascend)
+SORTS = {
+    "id": (["id"], []),
+    "headword": (["search_headword", "headword"], ["id"]),
+    "length": (["sort_length"], ["search_headword", "id"]),
+    "meanings": (["sort_meanings"], ["search_headword", "id"]),
+    "origin_type": (["sort_origin", "sort_language"], ["search_headword", "id"]),
+    "language": (["sort_language", "sort_borrow_kind"], ["search_headword", "id"]),
+    "etymology": (["sort_etymology"], ["search_headword", "id"]),
+    "derived": (["sort_derived"], ["search_headword", "id"]),
+    "updated": (["updated_at"], ["id"]),
+    "cognates": (["sort_cognates"], ["search_headword", "id"]),
+    "date": (["date_added"], ["id"]),
+    "period": (["period_order"], ["id"]),
+    "pos": (["sort_pos"], ["search_headword", "id"]),
+    "gender": (["sort_gender", "sort_transitivity"], ["search_headword", "id"]),
+    "stem": (["sort_stem"], ["search_headword", "id"]),
+    "meaning": (["sort_meaning_key"], ["search_headword", "id"]),
+    "tags": (["sort_tags"], ["search_headword", "id"]),
+}
+
+
+def _has_borrowing(kind=None):
+    rows = Borrowing.objects.filter(entry=OuterRef("pk"))
+    return Exists(rows.filter(kind=kind) if kind else rows)
+
+
+def _has_links():
+    return Exists(Entry.etymology_links.through.objects.filter(from_entry=OuterRef("pk")))
+
+
+def _origin_q(kind: str) -> Q:
+    """Entries with one kind of origin (see EntryFilters.etym_type)."""
+    if kind in Borrowing.Kind.values:
+        return Q(_has_borrowing(kind))
+    if kind == "derived":
+        return Q(_has_links())
+    unexplained = ~Q(_has_links()) & ~Q(_has_borrowing())
+    if kind == "other":
+        return unexplained & ~Q(etymology="")
+    if kind == "none":
+        return unexplained & Q(etymology="")
+    return Q()
+
+
+def entries_with(*args, **lookups):
+    """IDs of entries having at least one gloss matching the lookups (fast IN-subquery)."""
+    return Gloss.objects.filter(*args, **lookups).values("part_of_speech__entry_id")
+
+
+def _word_filter(field_value: str, lookup: str) -> Q:
+    """Accent-insensitive unless the user typed accents (so “-ā” differs from “-a”)."""
+    # headword keys carry no affix hyphens (see headword_sort_key)
+    value = field_value.strip().strip("-")
+    if normalise(value) != value.lower():
+        return Q(**{f"headword__i{lookup}": value})
+    return Q(**{f"search_headword__{lookup}": normalise(value)})
+
+
+def filtered_entries(request, f: EntryFilters):
+    qs = Entry.objects.all()
+    if f.kind in Entry.Kind.values:
+        qs = qs.filter(kind=f.kind)
+    glosses = Gloss.objects.filter(part_of_speech__entry=OuterRef("pk"))
+    poses = PartOfSpeech.objects.filter(entry=OuterRef("pk"))
+
+    # -- word
+    if f.starts:
+        qs = qs.filter(_word_filter(f.starts, "startswith"))
+    if f.ends:
+        qs = qs.filter(_word_filter(f.ends, "endswith"))
+    if f.contains:
+        qs = qs.filter(_word_filter(f.contains, "contains"))
+
+    # -- grammar
+    if f.pos:
+        qs = qs.filter(Exists(poses.filter(pos__in=_list(f.pos))))
+    if f.gender or f.transitivity:
+        # one column (bugatis): picking “feminine” and “transitive” shows either
+        qs = qs.filter(Exists(poses.filter(
+            Q(gender__in=_list(f.gender)) | Q(transitivity__in=_list(f.transitivity)))))
+    if f.stem:
+        qs = qs.filter(Exists(poses.filter(stem__in=_list(f.stem))))
+
+    # -- meanings
+    if f.meaning:
+        qs = qs.filter(pk__in=entries_with(text__icontains=f.meaning.strip()))
+    if f.label:
+        label_ids = list(Label.objects.filter(name__in=_list(f.label)).values_list("id", flat=True))
+        qs = qs.filter(pk__in=entries_with(labels__in=label_ids))
+    if f.examples:
+        qs = qs.filter(pk__in=Example.objects.values("gloss__part_of_speech__entry_id"))
+    if f.tag:
+        ids = [int(t) for t in _list(f.tag) if t.isdigit()]
+        qs = qs.filter(pk__in=entries_with(tags__in=ids))
+
+    # -- chronology
+    if f.origin:
+        orders = list(Period.objects.filter(slug__in=_list(f.origin)).values_list("order", flat=True))
+        qs = qs.filter(period_order__in=orders)
+    if f.period:
+        p = get_object_or_404(Period, slug=f.period)
+        qs = qs.filter(pk__in=entries_with(
+            Q(last_period__isnull=True) | Q(last_period__order__gte=p.order),
+            first_period__order__lte=p.order))
+    if f.later:
+        qs = qs.filter(Exists(glosses.filter(first_period__order__gt=OuterRef("period_order"))))
+    if f.obsolete:
+        qs = qs.exclude(pk__in=entries_with(last_period__isnull=True))
+    if f.date_from:
+        qs = qs.filter(date_added__gte=f.date_from)
+    if f.date_to:
+        qs = qs.filter(date_added__lte=f.date_to)
+    if f.formed_with:
+        qs = qs.filter(etymology_links=f.formed_with)
+    origin_types = [t for t in _list(f.etym_type) if t in ETYM_TYPES]
+    if origin_types:
+        either = Q()
+        for kind in origin_types:
+            either |= _origin_q(kind)
+        qs = qs.filter(either)
+    if f.cognate:
+        ids = [int(x) for x in _list(f.cognate) if x.isdigit()]
+        qs = qs.filter(pk__in=Cognate.objects.filter(language__in=ids).values("entry_id"))
+    if f.etymology.strip():
+        qs = qs.filter(etymology__icontains=f.etymology.strip())
+    if f.language or f.borrowed:
+        sources = Borrowing.objects.all()
+        if f.language:
+            sources = sources.filter(language__in=[int(x) for x in _list(f.language) if x.isdigit()])
+        # “calques” + “from latin” means calques of latin
+        kinds = [k for k in origin_types if k in Borrowing.Kind.values]
+        if f.borrow_kind in Borrowing.Kind.values:
+            kinds = [f.borrow_kind]
+        if kinds and f.language:
+            sources = sources.filter(kind__in=kinds)
+        qs = qs.filter(pk__in=sources.values("entry_id"))
+    if f.review and is_editor(request):
+        qs = qs.filter(needs_review=True)
+
+    needle = normalise(f.q)
+    if needle:
+        word = re.escape(needle)
+        head = needle.strip("-") or needle  # “-tis” finds the suffix by its key “tis”
+        qs = qs.filter(search_text__contains=needle).annotate(
+            rank=Case(
+                When(search_headword=head, then=Value(0)),
+                # a meaning that is exactly the search term: “sun” → sāwāl before sūnus
+                When(search_text__regex=rf"(^|\| |, ){word}(,|;| \||$)", then=Value(1)),
+                When(search_headword__startswith=head, then=Value(2)),
+                # whole word inside a meaning: “dog” ranks qān above words glossed “dogma”
+                When(search_text__regex=rf"(^|[^a-z]){word}($|[^a-z])", then=Value(3)),
+                When(search_headword__contains=head, then=Value(4)),
+                default=Value(5),
+                output_field=IntegerField(),
+            )
+        )
+        if not f.sort:
+            return qs.order_by("rank", Length("headword"), "id")
+
+    return apply_sort(qs, f.sort or DEFAULT_SORT)
+
+
+def apply_sort(qs, sort: str):
+    key = sort.lstrip("-")
+    descending = sort.startswith("-")
+    if key not in SORTS:
+        key, descending = DEFAULT_SORT, False
+    first_pos = PartOfSpeech.objects.filter(entry=OuterRef("pk")).order_by("order", "id")
+    if key == "pos":
+        qs = qs.annotate(sort_pos=_first(first_pos, "pos"))
+    elif key == "gender":
+        qs = qs.annotate(sort_gender=_first(first_pos, "gender"),
+                         sort_transitivity=_first(first_pos, "transitivity"))
+    elif key == "stem":
+        qs = qs.annotate(sort_stem=_first(first_pos, "stem"))
+    elif key == "meaning":
+        qs = qs.annotate(sort_meaning_key=NullIf(F("sort_meaning"), Value("")))
+    elif key == "tags":
+        qs = qs.annotate(sort_tags=Count("parts_of_speech__glosses__tags", distinct=True))
+        descending = not descending  # most-tagged first reads more naturally
+    elif key == "length":
+        qs = qs.annotate(sort_length=Length("search_headword"))
+    elif key == "meanings":
+        qs = qs.annotate(sort_meanings=Coalesce(Subquery(
+            Gloss.objects.filter(part_of_speech__entry=OuterRef("pk")).values("part_of_speech__entry")
+            .annotate(n=Count("id")).values("n")[:1], output_field=IntegerField()), 0))
+        descending = not descending  # most meanings first
+    elif key == "derived":
+        qs = qs.annotate(sort_derived=Coalesce(Subquery(
+            Entry.etymology_links.through.objects.filter(to_entry=OuterRef("pk")).values("to_entry")
+            .annotate(n=Count("id")).values("n")[:1], output_field=IntegerField()), 0))
+        descending = not descending  # most derivatives first
+    elif key == "cognates":
+        qs = qs.annotate(sort_cognates=Coalesce(Subquery(
+            Cognate.objects.filter(entry=OuterRef("pk")).values("entry")
+            .annotate(n=Count("id")).values("n")[:1], output_field=IntegerField()), 0))
+        descending = not descending  # most cognates first
+    elif key == "updated":
+        descending = not descending  # most recently edited first
+    elif key == "etymology":
+        qs = qs.annotate(sort_etymology=NullIf(Lower("etymology"), Value(""), output_field=TextField()))
+    if key in ("language", "origin_type"):
+        first = Borrowing.objects.filter(entry=OuterRef("pk")).order_by("order", "id")
+        qs = qs.annotate(
+            sort_language=Lower(Subquery(first.values("language__name")[:1])),
+            sort_borrow_kind=Subquery(first.values("kind")[:1]),
+        )
+    if key == "origin_type":
+        qs = qs.annotate(sort_origin=Case(
+            When(_has_borrowing(Borrowing.Kind.BORROWING), then=Value(0)),
+            When(_has_borrowing(Borrowing.Kind.CALQUE), then=Value(1)),
+            When(_has_links(), then=Value(2)),
+            When(~Q(etymology=""), then=Value(3)),
+            default=Value(4),
+            output_field=IntegerField(),
+        ))
+    primary, tiebreak = SORTS[key]
+    # empty values (no gender, no date …) always go last
+    ordering = [F(n).desc(nulls_last=True) if descending else F(n).asc(nulls_last=True) for n in primary]
+    return qs.order_by(*ordering, *tiebreak)
+
+
+@router.get("/entries", response=EntryPage)
+def list_entries(request, f: Query[EntryFilters]):
+    limit = max(1, min(f.limit, 200))
+    offset = max(0, f.offset)
+    qs = filtered_entries(request, f)
+    count = qs.count()
+    ids = list(qs.values_list("pk", flat=True)[offset: offset + limit])
+    entries = {e.pk: e for e in entry_queryset().filter(pk__in=ids)}
+    numbers = homonym_numbers({e.headword for e in entries.values()})
+    tags = {t.pk: t for t in Tag.objects.all()}
+    editor = is_editor(request)
+    items = []
+    for pk in ids:
+        row = serialize_row(entries[pk], numbers, tags)
+        if not editor:
+            row["needs_review"] = False
+        items.append(row)
+    return {"count": count, "offset": offset, "items": items}
+
+
+@router.get("/entries/random", response=EntryLink)
+def random_entry(request):
+    entry = entry_queryset().filter(kind=Entry.Kind.WORD).order_by("?").first()
+    if entry is None:
+        raise HttpError(404, "The dictionary is empty.")
+    return link_summary(entry, homonym_numbers({entry.headword}))
+
+
+def next_free_id() -> int:
+    last = Entry.objects.order_by("-pk").values_list("pk", flat=True).first()
+    return (last or 0) + 1
+
+
+@router.get("/entries/id-check", response=EntryIdCheck, auth=editor_auth)
+def check_entry_id(request, id: int | None = None):
+    """Whether a new entry can have this number (#id)."""
+    if id is not None and not 1 <= id <= 2_000_000_000:
+        return {"id": id, "available": False, "taken_by": None, "next_free": next_free_id()}
+    taken = Entry.objects.filter(pk=id).values_list("headword", flat=True).first() if id else None
+    return {"id": id, "available": bool(id and id >= 1 and taken is None), "taken_by": taken,
+            "next_free": next_free_id()}
+
+
+@router.get("/entries/{entry_id}", response=EntryOut)
+def get_entry(request, entry_id: int):
+    entry = get_object_or_404(entry_queryset(), pk=entry_id)
+    return serialize_entry(entry, editor=is_editor(request))
+
+
+@router.get("/lookup", response=list[EntryLink])
+def lookup(request, q: str = "", limit: int = 15):
+    """Quick headword search, e.g. for picking etymology links."""
+    needle = normalise(q[:120]).strip("-")
+    if not needle:
+        return []
+    qs = (Entry.objects.filter(search_headword__startswith=needle)
+          .order_by(Length("headword"), "id")[: max(1, min(limit, 50))])
+    entries = list(entry_queryset().filter(pk__in=[e.pk for e in qs]).order_by(Length("headword"), "id"))
+    numbers = homonym_numbers({e.headword for e in entries})
+    return [link_summary(e, numbers) for e in entries]
+
+
+@router.get("/stats")
+def stats(request):
+    """Counts for the overview page, including the history of coinage dates."""
+    words = Entry.objects.filter(kind=Entry.Kind.WORD)
+    first = words.values_list("period_order", flat=True)
+    by_order = Counter(first)
+    periods = list(Period.objects.all())
+    months = (words.exclude(date_added=None).annotate(month=TruncMonth("date_added"))
+              .values("month").annotate(n=Count("id")).order_by("month"))
+    senses = (Gloss.objects.exclude(date_added=None).annotate(month=TruncMonth("date_added"))
+              .values("month").annotate(n=Count("id")).order_by("month"))
+    return {
+        "entries": words.count(),
+        "affixes": Entry.objects.filter(kind=Entry.Kind.AFFIX).count(),
+        "glosses": Gloss.objects.count(),
+        "examples": Gloss.objects.filter(examples__isnull=False).distinct().count(),
+        "by_period": [{"slug": p.slug, "count": by_order.get(p.order, 0)} for p in periods],
+        "by_pos": list(PartOfSpeech.objects.values("pos").annotate(n=Count("id")).order_by("-n")),
+        "words_per_month": [{"month": m["month"].strftime("%Y-%m"), "count": m["n"]} for m in months],
+        "senses_per_month": [{"month": m["month"].strftime("%Y-%m"), "count": m["n"]} for m in senses],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Editing (signed-in editors with a verified second factor only)
+# ---------------------------------------------------------------------------
+
+@router.post("/entries", response={201: EntryOut}, auth=editor_auth)
+def create_entry(request, data: EntryIn):
+    if data.id is not None:
+        taken = Entry.objects.filter(pk=data.id).values_list("headword", flat=True).first()
+        if taken is not None:
+            raise HttpError(409, f"#{data.id} is already taken by “{taken}”. Pick another number or leave it empty.")
+    try:
+        entry = save_entry(data, user=request.auth, new_id=data.id)
+    except IntegrityError as exc:  # another entry took the number at the same moment
+        raise HttpError(409, f"#{data.id} has just been taken. Pick another number.") from exc
+    wiktionary.check_later(wiktionary.entry_pages(entry))
+    return 201, serialize_entry(entry, editor=True)
+
+
+@router.put("/entries/{entry_id}", response=EntryOut, auth=editor_auth)
+def update_entry(request, entry_id: int, data: EntryIn):
+    entry = get_object_or_404(Entry, pk=entry_id)
+    entry = save_entry(data, user=request.auth, entry=entry)
+    wiktionary.check_later(wiktionary.entry_pages(entry))
+    return serialize_entry(entry, editor=True)
+
+
+@router.delete("/entries/{entry_id}", response={204: None}, auth=editor_auth)
+def remove_entry(request, entry_id: int):
+    delete_entry(get_object_or_404(Entry, pk=entry_id), user=request.auth)
+    return 204, None
+
+
+@router.get("/entries/{entry_id}/revisions", response=list[RevisionOut], auth=editor_auth)
+def revisions(request, entry_id: int):
+    return [
+        {"id": r.id, "action": r.action, "user": r.user.get_username() if r.user else None,
+         "created_at": r.created_at}
+        for r in Revision.objects.filter(entry_id=entry_id).select_related("user")[:50]
+    ]
+
+
+class SuggestIn(Schema):
+    text: str = Field(max_length=5000)
+    exclude_id: int | None = Field(default=None, ge=1, le=2_000_000_000)
+
+
+@router.post("/etymology/suggest", response=list[EntryLink], auth=editor_auth)
+def suggest(request, data: SuggestIn):
+    found = suggest_links(data.text, data.exclude_id)
+    entries = {e.pk: e for e in entry_queryset().filter(pk__in=[e.pk for e in found])}
+    numbers = homonym_numbers({e.headword for e in found})
+    return [link_summary(entries[e.pk], numbers) for e in found]
+
+
+@router.post("/tags", response={201: TagOut}, auth=editor_auth)
+def create_tag(request, data: TagIn):
+    name = data.name.strip().lower()
+    if Tag.objects.filter(name=name).exists():
+        raise HttpError(400, f"There is already a tag called “{name}”.")
+    tag = Tag.objects.create(name=name, emoji=data.emoji.strip())
+    return 201, {"id": tag.id, "name": tag.name, "emoji": tag.emoji, "gloss_count": 0}
+
+
+@router.put("/tags/{tag_id}", response=TagOut, auth=editor_auth)
+def update_tag(request, tag_id: int, data: TagIn):
+    tag = get_object_or_404(Tag, pk=tag_id)
+    name = data.name.strip().lower()
+    if Tag.objects.filter(name=name).exclude(pk=tag.pk).exists():
+        raise HttpError(400, f"There is already a tag called “{name}”.")
+    tag.name, tag.emoji = name, data.emoji.strip()
+    tag.save()
+    return {"id": tag.id, "name": tag.name, "emoji": tag.emoji, "gloss_count": tag.glosses.count()}
+
+
+@router.delete("/tags/{tag_id}", response={204: None}, auth=editor_auth)
+def delete_tag(request, tag_id: int):
+    get_object_or_404(Tag, pk=tag_id).delete()
+    return 204, None
+
+
+@router.put("/labels/{label_id}", response=LabelOut, auth=editor_auth)
+def update_label(request, label_id: int, data: LabelIn):
+    label = get_object_or_404(Label, pk=label_id)
+    if data.kind not in Label.Kind.values:
+        raise HttpError(400, "Unknown label kind.")
+    label.kind = data.kind
+    label.save()
+    return label
+
+
+
+
+
+# ---------------------------------------------------------------------------
+# Borrowings: source languages
+# ---------------------------------------------------------------------------
+
+class EtymologyText(Schema):
+    text: str = Field(max_length=5000)
+
+
+@router.post("/etymology/languages", response=list[DetectedBorrowing], auth=editor_auth)
+def detect_languages(request, data: EtymologyText):
+    """Languages an etymology names as its source (“romani ćhaj”, “calque latin …”)."""
+    index = LanguageIndex()
+    return [
+        {"language_id": lang.id if lang else None, "language": lang.name if lang else key, "kind": kind}
+        for lang, key, kind in index.detect(data.text)
+    ]
+
+
+class WiktionaryPreviewIn(Schema):
+    text: str = Field(default="", max_length=5000)
+    check: bool = True
+
+
+class SynonymSuggestIn(Schema):
+    texts: list[Annotated[str, Field(max_length=1000)]] = Field(default=[], max_length=200)  # the glosses
+    kind: str = Field(default="word", max_length=20)
+    headword: str = Field(default="", max_length=120)
+    exclude_id: int | None = Field(default=None, ge=1, le=2_000_000_000)
+
+
+@router.post("/synonyms/suggest", response=list[EntryLink], auth=editor_auth)
+def suggest_synonyms(request, data: SynonymSuggestIn):
+    """Entries with a gloss that reads the same as one of these (for the editor)."""
+    from .synonyms import suggest
+
+    found = suggest(data.texts[:200], kind=data.kind, headword=data.headword.strip(), exclude_id=data.exclude_id)
+    entries = {e.pk: e for e in entry_queryset().filter(pk__in=[e.pk for e in found])}
+    numbers = homonym_numbers({e.headword for e in found})
+    return [link_summary(entries[e.pk], numbers) for e in found]
+
+
+@router.post("/etymology/wiktionary", response=list[WiktionaryPreview], auth=editor_auth)
+def wiktionary_preview(request, data: WiktionaryPreviewIn):
+    """Words in an etymology that link to Wiktionary, and whether each page exists; unchecked
+    pages are queued for the background check."""
+    return wiktionary.preview(data.text[:5000], check_now=data.check)
+
+
+def _check_language_later(lang: Language) -> None:
+    """A language's Wiktionary name or marks changed: its words' pages may be new ones."""
+    finder = wiktionary.Finder()
+    pages = []
+    for text in Entry.objects.exclude(etymology="").values_list("etymology", flat=True):
+        pages += [m.page for m in finder.find(text) if m.language.pk == lang.pk]
+    for c in Cognate.objects.filter(language=lang).select_related("language"):
+        page = wiktionary.wiktionary_page(c.language, c.form)
+        if page and not c.url:
+            pages.append(page[:2])
+    wiktionary.check_later(pages)
+
+
+def _language_out(lang: Language) -> dict:
+    counts = {
+        "entry_count": getattr(lang, "entry_count", None),
+        "cognate_count": getattr(lang, "cognate_count", None),
+    }
+    if counts["entry_count"] is None:
+        counts["entry_count"] = lang.borrowings.values("entry").distinct().count()
+    if counts["cognate_count"] is None:
+        counts["cognate_count"] = lang.cognates.values("entry").distinct().count()
+    return {"id": lang.id, "name": lang.name, "aliases": lang.aliases, "ignored": lang.ignored, **counts,
+            "wiktionary_name": lang.wiktionary_name, "link_name": wiktionary_name(lang),
+            "strip_marks": lang.strip_marks}
+
+
+@router.put("/languages/{language_id}", response=LanguageOut, auth=editor_auth)
+def rename_language(request, language_id: int, data: LanguageIn):
+    """Rename; the old name is kept as an alias so imports still recognise it."""
+    lang = get_object_or_404(Language, pk=language_id)
+    name = data.name.strip()
+    clash = LanguageIndex().get(name, create=False)
+    if clash and clash.pk != lang.pk:
+        raise HttpError(400, f"“{clash.name}” already exists: merge into it instead.")
+    if language_key(name) != language_key(lang.name):
+        lang.aliases = sorted({*lang.aliases, lang.name})
+    lang.aliases = [a for a in lang.aliases if language_key(a) != language_key(name)]
+    lang.name = name
+    if data.wiktionary_name is not None:
+        lang.wiktionary_name = data.wiktionary_name.strip()
+    if data.strip_marks is not None:
+        lang.strip_marks = data.strip_marks
+    lang.save()
+    _check_language_later(lang)
+    return _language_out(lang)
+
+
+@router.post("/languages/{language_id}/merge", response=LanguageOut, auth=editor_auth)
+def merge_language(request, language_id: int, data: LanguageMergeIn):
+    """Merge this language into another (agk → Ancient Greek): its words move over and its
+    names become aliases of the other, so future imports file them there too."""
+    lang = get_object_or_404(Language, pk=language_id)
+    into = get_object_or_404(Language, pk=data.into)
+    if into.pk == lang.pk:
+        raise HttpError(400, "Choose a different language to merge into.")
+    with transaction.atomic():
+        for b in lang.borrowings.all():
+            if not Borrowing.objects.filter(entry=b.entry_id, language=into, kind=b.kind).exists():
+                b.language = into
+                b.save(update_fields=["language"])
+        lang.cognates.update(language=into)
+        into.aliases = sorted({*into.aliases, lang.name, *lang.aliases} - {into.name})
+        into.ignored = into.ignored and lang.ignored
+        into.wiktionary_name = into.wiktionary_name or lang.wiktionary_name
+        into.strip_marks = into.strip_marks or lang.strip_marks
+        into.save()
+        lang.delete()
+    _check_language_later(into)
+    return _language_out(into)
+
+
+@router.post("/languages/{language_id}/ignore", response=LanguageOut, auth=editor_auth)
+def ignore_language(request, language_id: int):
+    """Not a source of borrowings: unlink its words; imports and detection skip it from now on."""
+    lang = get_object_or_404(Language, pk=language_id)
+    lang.borrowings.all().delete()
+    lang.ignored = True
+    lang.save(update_fields=["ignored"])
+    return _language_out(lang)
+
+
+@router.post("/languages/{language_id}/restore", response=LanguageOut, auth=editor_auth)
+def restore_language(request, language_id: int):
+    """Recognise an ignored language again and relink the words whose etymology names it."""
+    lang = get_object_or_404(Language, pk=language_id)
+    lang.ignored = False
+    lang.save(update_fields=["ignored"])
+    index = LanguageIndex()
+    keys = {language_key(n) for n in [lang.name, *lang.aliases]}
+    for entry in Entry.objects.exclude(etymology=""):
+        for order, (found, key, kind) in enumerate(index.detect(entry.etymology)):
+            if key in keys:
+                Borrowing.objects.get_or_create(entry=entry, language=lang, kind=kind, defaults={"order": order})
+    return _language_out(lang)

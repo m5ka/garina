@@ -1,0 +1,267 @@
+"""Text helpers: search normalisation and parsing of spreadsheet gloss lines."""
+
+import re
+import unicodedata
+from dataclasses import dataclass, field
+
+_SPECIAL = str.maketrans({"æ": "ae", "Æ": "ae", "ø": "o", "þ": "th", "ð": "d", "ß": "ss", "·": ""})
+
+
+def normalise(value: str) -> str:
+    """Lower-case and strip diacritics so that “bags” finds “bāgs”."""
+    value = (value or "").translate(_SPECIAL)
+    decomposed = unicodedata.normalize("NFKD", value)
+    stripped = "".join(c for c in decomposed if not unicodedata.combining(c))
+    return re.sub(r"\s+", " ", stripped).strip().lower()
+
+
+# ---------------------------------------------------------------------------
+# Headword forms (affix notation)
+# ---------------------------------------------------------------------------
+
+_COMMA_OUTSIDE_BRACES = re.compile(r",\s*(?![^{]*\})")
+
+
+def split_forms(cell: str) -> list[str]:
+    """“-is, -i\n-us, -u” → ["-is", "-i", "-us", "-u"]; commas inside {…} are kept."""
+    forms = []
+    for line in (cell or "").splitlines():
+        forms += [f.strip() for f in _COMMA_OUTSIDE_BRACES.split(line) if f.strip()]
+    return forms
+
+
+_GROUP = re.compile(r"\(([^()]*)\)|\{([^{}]*)\}")
+MAX_PARTIAL_FORMS = 64
+
+
+def expand_form(form: str, limit: int = 32) -> list[str]:
+    """Spell out affix notation: “-(i)kas” → -ikas, -kas; “-{t,d}am” → -tam, -dam.
+
+    The stem-joining dot (“-an·”) is dropped. Forms using placeholders such as “V̄” are
+    returned as they are. Groups are resolved one at a time, left to right, merging identical
+    partial results at each step, so the work stays small however many groups a form has; a
+    form with too many genuinely different spellings is returned unexpanded.
+    """
+    form = form.replace("·", "").strip()
+    if not form:
+        return []
+    pending = [form]
+    while True:
+        step: list[str] = []
+        expanded = False
+        for f in pending:
+            match = _GROUP.search(f)
+            if not match:
+                options = [f]
+            else:
+                expanded = True
+                head, tail = f[: match.start()], f[match.end():]
+                if match.group(1) is not None:
+                    choices = [match.group(1), ""]
+                else:
+                    choices = [o.strip() for o in match.group(2).split(",")]
+                options = [head + c + tail for c in choices]
+            for o in options:
+                if o not in step:
+                    step.append(o)
+        if len(step) > MAX_PARTIAL_FORMS:
+            return [form]
+        pending = step
+        if not expanded:
+            return pending[:limit]
+
+
+def headword_sort_key(headword: str) -> str:
+    """Accent-free and without affix hyphens: -tis sorts under t, eti- under e."""
+    first = (expand_form(headword) or [headword])[0]
+    return normalise(first).strip("- ") or normalise(headword)
+
+
+def headword_search_text(headword: str, forms=()) -> str:
+    """Everything a search should find the entry by: headword, other forms, their spellings."""
+    keys: list[str] = []
+    for form in [headword, *forms]:
+        for variant in [form, *expand_form(form)]:
+            key = normalise(variant)
+            if key and key not in keys:
+                keys.append(key)
+    return ", ".join(keys)  # separate items, so an exact other form ranks like an exact headword
+
+
+def _is_emoji_token(token: str) -> bool:
+    """An emoji token contains no letters and at least one non-ASCII symbol."""
+    if not token:
+        return False
+    has_symbol = False
+    for ch in token:
+        cat = unicodedata.category(ch)
+        if cat.startswith("L"):
+            return False
+        if ord(ch) > 127:
+            has_symbol = True
+    return has_symbol
+
+
+# --- Label vocabulary -------------------------------------------------------
+
+PERIOD_WORDS = {
+    "classical": "classical",
+    "biblical": "biblical",
+    "medieval": "medieval",
+    "mediaeval": "medieval",
+    "mediæval": "medieval",
+    "neo": "neo",
+}
+
+# Words in a gloss's leading “(…)” that describe a subject area. They become tags.
+TOPIC_WORDS = {
+    "alchemy", "anatomy", "astronomy", "biology", "botany", "buddhism", "calendar", "chemistry",
+    "computing", "cryptography", "cuisine", "cytology", "economics", "electricity", "geometry",
+    "grammar", "law", "linguistics", "literature", "mathematics", "medicine", "military", "music",
+    "nature", "optics", "philosophy", "photography", "physics", "politics", "psychology",
+    "religion", "science", "sexuality", "sociology", "transport", "virtualisation", "zoology",
+}
+
+LABEL_KINDS = {
+    "register": {
+        "poetic", "colloquial", "vulgar", "formal", "archaic", "dated", "somewhat dated", "rare",
+        "humorous", "honorific", "coll", "euphemistic", "idiomatic", "uncommon", "monastic",
+        "religious", "medical", "late", "hypocoristic", "onomastic",
+    },
+    "connotation": {"derogatory", "offensive", "often derogatory", "derisive", "negative"},
+    "grammar": {
+        "relative", "reflexive", "determiner", "interrogative", "pl only", "plural only", "plural",
+        "pl", "du", "dual", "sg", "attributive", "with possessive", "emphatic", "postposition",
+        "discourse", "only negative", "comp. corr.", "collective",
+    },
+    "variety": {
+        "glatesian", "glatesian hellenism", "glatēs", "eastern", "alternative", "dialectal",
+        "crosslinguistic", "wight", "gallic", "noric", "roman", "eastern trade",
+    },
+    "sense": {
+        "by extension", "figurative", "figuratively", "especially", "specifically", "of genitals",
+    },
+}
+
+
+def label_kind(name: str) -> str:
+    for kind, words in LABEL_KINDS.items():
+        if name in words:
+            return kind
+    if name.startswith(("of ", "made of")):
+        return "sense"
+    return "other"
+
+
+@dataclass
+class ParsedGloss:
+    emoji: str = ""
+    text: str = ""
+    note: str = ""
+    labels: list[str] = field(default_factory=list)
+    topics: list[str] = field(default_factory=list)
+    period: str | None = None  # explicit period slug from a (neo)/(medieval)/… label
+    depth: int = 0
+    children: list["ParsedGloss"] = field(default_factory=list)
+
+
+_LEADING_PAREN = re.compile(r"^\(([^()]*)\)\s*")
+_TRAILING_TOPIC = re.compile(r"\s*\(([^()]*)\)\s*$")
+
+
+def _split_label_parts(inner: str) -> list[str]:
+    return [p.strip() for p in re.split(r"[,;]", inner) if p.strip()]
+
+
+def parse_gloss_line(line: str) -> ParsedGloss:
+    stripped = line.rstrip()
+    indent = len(stripped) - len(stripped.lstrip())
+    body = stripped.strip()
+    g = ParsedGloss(depth=indent)
+
+    first, _, rest = body.partition(" ")
+    if _is_emoji_token(first):
+        g.emoji, body = first, rest.strip()
+
+    # Leading “(poetic, neo) …” labels.
+    m = _LEADING_PAREN.match(body)
+    if m and body[m.end():].strip():
+        parts = _split_label_parts(m.group(1))
+        # Only treat as labels if every part looks like a label/period/topic,
+        # otherwise it is part of the meaning, e.g. “(chewing) gum”.
+        known = [p for p in parts if p in PERIOD_WORDS or p in TOPIC_WORDS or label_kind(p) != "other"]
+        looks_like_labels = len(known) == len(parts) or len(parts) > 1 or _is_label_shaped(parts)
+        if looks_like_labels:
+            body = body[m.end():]
+            for part in parts:
+                if part in PERIOD_WORDS:
+                    g.period = PERIOD_WORDS[part]
+                elif part in TOPIC_WORDS:
+                    g.topics.append(part)
+                else:
+                    g.labels.append(part)
+
+    # Trailing “… (cryptography)” subject areas become tags.
+    t = _TRAILING_TOPIC.search(body)
+    if t and t.group(1).strip() in TOPIC_WORDS and body[: t.start()].strip():
+        g.topics.append(t.group(1).strip())
+        body = body[: t.start()]
+
+    g.text = body.strip()
+    return g
+
+
+# Leading parentheses that describe the word rather than being part of it.
+_LABEL_SHAPED = re.compile(
+    r"^(\d|post |pre |late |early |eastern|western|northern|southern|of |made of|especially|"
+    r"typically|by extension|with |only |often |somewhat )"
+)
+
+
+def _is_label_shaped(parts: list[str]) -> bool:
+    return all(_LABEL_SHAPED.match(p) for p in parts)
+
+
+def parse_gloss_cell(cell: str) -> list[ParsedGloss]:
+    """Parse a whole “meinam” cell into a tree of glosses.
+
+    Lines indented further than the previous gloss become its sub-senses; an
+    emoji-less line consisting only of “(…)” is appended to the previous gloss's note.
+    """
+    roots: list[ParsedGloss] = []
+    stack: list[ParsedGloss] = []
+    for raw in (cell or "").split("\n"):
+        if not raw.strip():
+            continue
+        g = parse_gloss_line(raw)
+        if not g.emoji and stack and (raw.strip().startswith("(") or raw[:1].isspace()) and not g.labels:
+            target = stack[-1]
+            target.note = f"{target.note}\n{raw.strip()}".strip()
+            continue
+        while stack and stack[-1].depth >= g.depth:
+            stack.pop()
+        if stack:
+            stack[-1].children.append(g)
+        else:
+            roots.append(g)
+        stack.append(g)
+    return roots
+
+
+def flatten(glosses: list[ParsedGloss]):
+    for g in glosses:
+        yield g
+        yield from flatten(g.children)
+
+
+def meaning_sort_key(text: str) -> str:
+    """“(egg) yolk” sorts under y, ignoring leading brackets, symbols and accents."""
+    key = normalise(text)
+    key = re.sub(r"^(\([^)]*\)\s*)+", "", key)
+    key = re.sub(r"^[^a-z0-9]+", "", key)
+    return key[:120]
+
+
+def gloss_key(text: str) -> str:
+    """Comparison key used to detect a gloss repeated in both sheets."""
+    return re.sub(r"[^\w]+", " ", normalise(text)).strip()

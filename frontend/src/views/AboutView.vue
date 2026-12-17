@@ -39,10 +39,13 @@ const total = computed(() => months.value.reduce((a, b) => a + b.count, 0))
   <div class="page">
     <h1 class="title">The Oderian dictionary</h1>
     <p class="lead">
-      Oderian is a constructed language with a long, recorded history. This dictionary collects its vocabulary
-      from Classical Oderian to the language of today. Every meaning carries the periods in which it is attested,
+      Oderian is a fictional language with a long, recorded history. This dictionary collects its vocabulary from the classical
+      period up to the revitalised language of today. Every meaning carries the periods in which it is attested,
       so you can see which words are ancient, which senses are new, and which have fallen out of use.
-      Read more about the language at <a href="https://wadgaris.org" rel="noopener">wadgaris.org</a>.
+    </p>
+    <p class="lead">
+      Read more about the language, and the people who spoke it, at
+      <a href="https://wadgaris.org" rel="noopener">wadgaris.org</a>.
     </p>
 
     <div v-if="stats" class="tiles">
@@ -68,7 +71,7 @@ const total = computed(() => months.value.reduce((a, b) => a + b.count, 0))
 
     <section v-if="months.length">
       <h2 class="cds--type-heading-03">How the lexicon grew</h2>
-      <p class="sub">Words coined per month, from the very first entry ({{ monthLabel(months[0].month) }}) to now: {{ total.toLocaleString('en-GB') }} dated words in all.</p>
+      <p class="sub">Words coined per month, from the first entry ({{ monthLabel(months[0].month) }}) to now: {{ total.toLocaleString('en-GB') }} dated words in all.</p>
       <div class="chart" role="img" :aria-label="`Bar chart of words coined per month, peaking at ${maxMonth} in one month`">
         <div v-for="m in months" :key="m.month" class="col" :title="`${monthLabel(m.month)}: ${m.count} words`">
           <span class="colbar" :style="{ height: (m.count / maxMonth) * 100 + '%' }"></span>

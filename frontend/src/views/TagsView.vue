@@ -1,6 +1,6 @@
 <script setup>
 import { askConfirm } from '../lib/confirm.js'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { api } from '../lib/api.js'
 import { store, loadMeta, toast } from '../lib/store.js'
 import CdsIcon from '../components/CdsIcon.vue'
@@ -46,6 +46,57 @@ const remove = async (t) => {
   run(() => api.delete(`/tags/${t.id}`), 'Topic deleted')
 }
 const setKind = (l, kind) => run(() => api.put(`/labels/${l.id}`, { kind }))
+
+// Adding a topic to many words: paste a list, preview what it matches, then add.
+const bulkTag = ref(null)
+const bulkText = ref('')
+const preview = ref(null)
+const done = ref(null)
+const busy = ref(false)
+const tagOptions = computed(() => tags.value.map((t) => ({ value: t.id, label: `${t.emoji} ${t.name}`.trim() })))
+const wordCount = computed(() => new Set(bulkText.value.split(/[\n,;\t]/).map((w) => w.trim()).filter((w) => w && !w.startsWith('#'))).size)
+// Meanings unticked in the preview (of homonyms and words with several meanings): left out.
+const unticked = ref(new Set())
+const toAdd = computed(() => (preview.value ? preview.value.meanings_to_tag - unticked.value.size : 0))
+const toggleMeaning = (id, on) => {
+  const next = new Set(unticked.value)
+  if (on) next.delete(id)
+  else next.add(id)
+  unticked.value = next
+}
+const setEntry = (row, on) => {
+  const next = new Set(unticked.value)
+  for (const m of row.meanings) if (!m.tagged) on ? next.delete(m.id) : next.add(m.id)
+  unticked.value = next
+}
+const entryState = (row) => {
+  const open = row.meanings.filter((m) => !m.tagged)
+  const off = open.filter((m) => unticked.value.has(m.id)).length
+  return { checked: off < open.length, indeterminate: off > 0 && off < open.length, disabled: !open.length }
+}
+watch([bulkTag, bulkText], () => { preview.value = null })
+async function bulk(apply) {
+  busy.value = true
+  try {
+    const skip = apply ? [...unticked.value] : []
+    const result = await api.post(`/tags/${bulkTag.value}/words`, { text: bulkText.value, apply, skip })
+    if (apply) {
+      done.value = result
+      preview.value = null
+      bulkText.value = ''
+      await loadMeta()
+      toast(`Topic added to ${result.meanings_to_tag} ${result.meanings_to_tag === 1 ? 'meaning' : 'meanings'}`)
+    } else {
+      done.value = null
+      unticked.value = new Set()
+      preview.value = result
+    }
+  } catch (e) {
+    toast(apply ? 'Not saved' : 'Could not check the list', { kind: 'error', subtitle: e.message })
+  } finally {
+    busy.value = false
+  }
+}
 </script>
 
 <template>
@@ -86,6 +137,74 @@ const setKind = (l, kind) => run(() => api.put(`/labels/${l.id}`, { kind }))
           </tr>
         </tbody>
       </table>
+    </section>
+
+    <section>
+      <h2 class="cds--type-heading-03">Add a topic to many words</h2>
+      <p class="hint">Paste headwords, one per line. Every meaning of each word gets the topic (sub-senses are left as they are). You see what matches before anything changes.</p>
+      <div class="bulk-form">
+        <AppDropdown v-model="bulkTag" label="Topic" :options="tagOptions" placeholder="Choose a topic" searchable />
+        <label class="cds--label" for="bulk-words">Words <span v-if="wordCount" class="count">({{ wordCount }})</span></label>
+        <textarea id="bulk-words" v-model="bulkText" class="cds--text-area bulk-text" rows="8" spellcheck="false" placeholder="aidrnjas&#10;marānā&#10;…"></textarea>
+        <div>
+          <button class="cds--btn cds--btn--tertiary cds--btn--sm" :disabled="!bulkTag || !wordCount || busy" @click="bulk(false)">Check the list</button>
+        </div>
+      </div>
+
+      <div v-if="preview" class="bulk-result" aria-live="polite">
+        <p>
+          <strong>{{ preview.words_found }}</strong> of {{ preview.words }} words found<template v-if="preview.entries !== preview.words_found"> ({{ preview.entries }} entries)</template>.
+          <template v-if="toAdd">
+            <strong>{{ toAdd }}</strong> {{ toAdd === 1 ? 'meaning' : 'meanings' }} will get “{{ preview.tag }}”<template v-if="unticked.size"> ({{ unticked.size }} unticked)</template>.
+          </template>
+          <template v-else>Nothing to add.</template>
+          <span v-if="preview.already_tagged"> {{ preview.already_tagged }} already {{ preview.already_tagged === 1 ? 'has' : 'have' }} it.</span>
+        </p>
+        <details v-if="preview.missing.length" open>
+          <summary>Not found ({{ preview.missing.length }}): left out</summary>
+          <p class="words">{{ preview.missing.join(', ') }}</p>
+        </details>
+        <details v-if="preview.ambiguous.length" open>
+          <summary>Several words match without accents ({{ preview.ambiguous.length }}): left out, write them with their accents</summary>
+          <p class="words">{{ preview.ambiguous.join(', ') }}</p>
+        </details>
+        <details v-if="preview.unaccented.length">
+          <summary>Matched ignoring accents or case ({{ preview.unaccented.length }})</summary>
+          <p class="words">{{ preview.unaccented.map((u) => `${u.word} → ${u.headword}`).join(', ') }}</p>
+        </details>
+        <div v-if="preview.to_confirm.length" class="confirm">
+          <p class="confirm-title">
+            Check these ({{ preview.to_confirm.length }}): homonyms, and words with more than one meaning. Untick any meaning that should not get the topic.
+          </p>
+          <ul class="confirm-list">
+            <li v-for="row in preview.to_confirm" :key="row.id">
+              <label class="entry-check">
+                <input type="checkbox" v-bind="entryState(row)" @change="setEntry(row, $event.target.checked)" />
+                <RouterLink :to="{ name: 'entry', params: { id: row.id } }" target="_blank">{{ row.headword }}</RouterLink>
+                <span v-if="row.homonym" class="badge">homonym</span>
+              </label>
+              <ul>
+                <li v-for="m in row.meanings" :key="m.id">
+                  <label>
+                    <input type="checkbox" :checked="m.tagged || !unticked.has(m.id)" :disabled="m.tagged" @change="toggleMeaning(m.id, $event.target.checked)" />
+                    {{ m.text }}<span v-if="m.tagged" class="already"> (already has it)</span>
+                  </label>
+                </li>
+              </ul>
+            </li>
+          </ul>
+        </div>
+        <div class="bulk-actions">
+          <button class="cds--btn cds--btn--primary cds--btn--sm" :disabled="!toAdd || busy" @click="bulk(true)">
+            Add “{{ preview.tag }}” to {{ toAdd }} {{ toAdd === 1 ? 'meaning' : 'meanings' }}
+          </button>
+          <button class="cds--btn cds--btn--ghost cds--btn--sm" @click="preview = null">Cancel</button>
+        </div>
+      </div>
+      <p v-else-if="done" class="bulk-result" aria-live="polite">
+        Added “{{ done.tag }}” to {{ done.meanings_to_tag }} {{ done.meanings_to_tag === 1 ? 'meaning' : 'meanings' }} in {{ done.entries_to_change }} {{ done.entries_to_change === 1 ? 'entry' : 'entries' }}.
+        <RouterLink :to="{ name: 'lexicon', query: { tag: bulkTag } }">Show all words with this topic</RouterLink>
+      </p>
     </section>
 
     <section>
@@ -154,6 +273,89 @@ h2 {
 .filter {
   margin-bottom: 0.5rem;
   max-width: 20rem;
+}
+.hint {
+  margin-bottom: 1rem;
+  color: var(--cds-text-secondary);
+  font-size: 0.875rem;
+}
+.bulk-form {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 32rem;
+}
+.bulk-form .cds--label {
+  margin-bottom: -0.5rem;
+}
+.bulk-text {
+  width: 100%;
+  font-family: var(--cds-code-01-font-family, monospace);
+}
+.count {
+  color: var(--cds-text-secondary);
+}
+.bulk-result {
+  margin-top: 1.25rem;
+  padding: 1rem;
+  border-left: 3px solid var(--cds-border-interactive);
+  background: var(--cds-layer-01);
+  font-size: 0.875rem;
+}
+.bulk-result details {
+  margin-top: 0.75rem;
+}
+.bulk-result summary {
+  cursor: pointer;
+}
+.words {
+  margin: 0.25rem 0 0 1rem;
+  color: var(--cds-text-secondary);
+}
+.confirm {
+  margin-top: 1rem;
+}
+.confirm-title {
+  font-weight: 600;
+}
+.confirm-list {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: 28rem;
+  overflow: auto;
+}
+.confirm-list > li {
+  padding: 0.4rem 0;
+  border-top: 1px solid var(--garina-grid-line);
+}
+.confirm-list ul {
+  margin: 0.25rem 0 0 1.75rem;
+  padding: 0;
+  list-style: none;
+}
+.confirm-list label {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  cursor: pointer;
+}
+.confirm-list input {
+  accent-color: var(--cds-interactive);
+}
+.badge {
+  font-size: 0.75rem;
+  padding: 0 0.35rem;
+  border-radius: 0.5rem;
+  background: var(--cds-layer-accent-01);
+  color: var(--cds-text-secondary);
+}
+.already {
+  color: var(--cds-text-secondary);
+}
+.bulk-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 1rem;
 }
 .gloss-label {
   text-decoration: none;

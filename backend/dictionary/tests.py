@@ -5,7 +5,7 @@ from django.test import TestCase, override_settings
 from django_otp.plugins.otp_totp.models import TOTPDevice
 
 from accounts.tests import current_code
-from dictionary.models import Entry, Example, Gloss, PartOfSpeech, Period, Tag
+from dictionary.models import Entry, Example, Gloss, PartOfSpeech, Period, Revision, Tag
 from dictionary.services import refresh_all_search, relink_etymologies
 from dictionary.text import expand_form, headword_sort_key, normalise, parse_gloss_cell, split_forms
 
@@ -892,3 +892,59 @@ class ImportGuardTests(TestCase):
         with self.assertRaisesMessage(CommandError, "--discard-app-edits"):
             call_command("import_sheets", classical="/nonexistent.csv", neo="/nonexistent.csv", replace=True)
         self.assertTrue(Entry.objects.filter(pk=entry.pk).exists())
+
+
+@override_settings(GARINA_REQUIRE_2FA=False)
+class BulkTagTests(SignedInEditor, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.tag = Tag.objects.create(name="name", emoji="🏷️")
+        self.a = self.make("marānā", "")
+        self.b = self.make("bāgs", "")
+        self.c1, self.c2 = self.make("lūnas", ""), self.make("lunas", "")
+        self.homonym = self.make("bāgs", "")
+
+    def post(self, text, apply):
+        return self.client.post(f"/api/tags/{self.tag.pk}/words", {"text": text, "apply": apply},
+                                content_type="application/json")
+
+    def test_preview_changes_nothing_then_apply_tags_and_records(self):
+        text = "marānā\n# a comment\nbags, nowhere\n\nluna\nlunas\nMarānā\n"
+        r = self.post(text, False)
+        self.assertEqual(r.status_code, 200, r.content)
+        p = r.json()
+        self.assertEqual(p["missing"], ["nowhere", "luna"])
+        self.assertEqual(p["homonyms"], ["bags"])
+        self.assertEqual(p["unaccented"], [{"word": "bags", "headword": "bāgs"}])
+        self.assertEqual(p["meanings_to_tag"], 4)  # marānā, both bāgs, lunas (exact, not lūnas)
+        self.assertEqual((p["words"], p["words_found"], p["entries"]), (6, 4, 4))  # Marānā repeats marānā; bags is 2 entries
+        self.assertEqual(self.tag.glosses.count(), 0)
+
+        before = self.client.get(f"/api/entries/{self.a['id']}").json()["updated_at"]
+        r = self.post(text, True)
+        self.assertEqual(r.json()["entries_to_change"], 4)
+        self.assertEqual(self.tag.glosses.count(), 4)
+        self.assertNotEqual(self.client.get(f"/api/entries/{self.a['id']}").json()["updated_at"], before)
+        self.assertEqual(Revision.objects.filter(entry_id=self.a["id"], action="updated").count(), 1)
+        # again: nothing new
+        self.assertEqual(self.post(text, True).json()["meanings_to_tag"], 0)
+
+    def test_unticked_meanings_are_skipped(self):
+        p = self.post("bāgs", False).json()
+        rows = p["to_confirm"]  # both homonyms offered
+        self.assertEqual([r["homonym"] for r in rows], [True, True])
+        skip = [rows[1]["meanings"][0]["id"]]
+        r = self.client.post(f"/api/tags/{self.tag.pk}/words", {"text": "bāgs", "apply": True, "skip": skip},
+                             content_type="application/json").json()
+        self.assertEqual((r["meanings_to_tag"], r["skipped"], r["entries_to_change"]), (1, 1, 1))
+        self.assertEqual(list(self.tag.glosses.values_list("pk", flat=True)), [rows[0]["meanings"][0]["id"]])
+
+    def test_ambiguous_without_accents_is_left_out(self):
+        p = self.post("lunás", False).json()  # matches neither exactly; lūnas and lunas both loosely
+        self.assertEqual(p["ambiguous"], ["lunás"])
+        self.assertEqual(p["meanings_to_tag"], 0)
+
+    def test_editors_only(self):
+        self.client.post("/api/auth/logout", content_type="application/json")
+        self.assertIn(self.post("marānā", True).status_code, (401, 403))
+        self.assertEqual(self.tag.glosses.count(), 0)

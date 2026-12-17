@@ -17,6 +17,7 @@ from accounts.security import editor_auth
 from accounts.security import is_editor as _is_editor
 
 from . import wiktionary
+from .bulk import MAX_WORDS, parse_word_list, tag_words
 from .borrowings import LanguageIndex, language_key
 from .cognates import wiktionary_name
 from .models import Borrowing, Cognate, Entry, Example, Gloss, Label, Language, PartOfSpeech, Period, Revision, Tag
@@ -514,6 +515,23 @@ def update_tag(request, tag_id: int, data: TagIn):
     tag.name, tag.emoji = name, data.emoji.strip()
     tag.save()
     return {"id": tag.id, "name": tag.name, "emoji": tag.emoji, "gloss_count": tag.glosses.count()}
+
+
+class TagWordsIn(Schema):
+    text: str = Field(max_length=200_000)  # the pasted list: one word per line
+    apply: bool = False  # False: only preview
+    skip: list[int] = Field(default=[], max_length=20_000)  # meanings unticked in the preview
+
+
+@router.post("/tags/{tag_id}/words", auth=editor_auth)
+def tag_many_words(request, tag_id: int, data: TagWordsIn):
+    tag = get_object_or_404(Tag, pk=tag_id)
+    words = parse_word_list(data.text)
+    if not words:
+        raise HttpError(400, "Paste some words first, one per line.")
+    if len(words) > MAX_WORDS or max(map(len, words)) > 120:
+        raise HttpError(400, f"At most {MAX_WORDS} words at a time, each up to 120 characters.")
+    return tag_words(tag, words, apply=data.apply, user=request.auth, skip=data.skip)
 
 
 @router.delete("/tags/{tag_id}", response={204: None}, auth=editor_auth)

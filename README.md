@@ -220,6 +220,11 @@ What the importer does:
   gloss that reads the same (ignoring case and spacing) are linked, except words spelled the same
   (homonyms) and a word with an affix. It only adds links, so a link removed by hand comes back if
   the glosses still match when it is run again.
+- **Topics for many words at once**: on the Topics page (editors), *Add a topic to many words* takes a
+  pasted list of headwords (one per line, up to 5000), shows what it matched (not found, matched
+  ignoring accents, homonyms, words with several meanings), then adds the topic to every top-level
+  meaning of those words, with a revision for each entry. It only adds; running it twice changes
+  nothing. The same from a terminal: `manage.py tag_words name words.txt [--dry-run]`.
 - **Wiktionary words in etymologies**: a word after a language name (“calque latin *professor*”,
   “cf. lat. *alcohol*”, “pgmc *\*sīlą*”) links to its Wiktionary page, using the same page names as
   cognates. Many such pages do not exist, so a word only becomes a link once Wiktionary has been

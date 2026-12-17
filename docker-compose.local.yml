@@ -1,5 +1,7 @@
 # Run the production stack on this machine: http://localhost:8080
 #   docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
+name: garina
+
 services:
   backend:
     environment:

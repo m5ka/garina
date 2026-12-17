@@ -20,4 +20,4 @@ COPY Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /app/dist /srv
 EXPOSE 80
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget -qO /dev/null http://127.0.0.1/api/health || exit 1
+  CMD wget -qO /dev/null http://127.0.0.1/ || exit 1

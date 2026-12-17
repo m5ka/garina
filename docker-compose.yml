@@ -1,7 +1,9 @@
 # Production stack. Used as-is by Coolify (no published ports: Coolify's proxy routes
 # the domain to the `web` service on port 80). To try it locally:
 #   docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
-name: garina
+#
+# Variables written ${LIKE_THIS} appear under Environment Variables in Coolify, where they can be
+# changed; plain values (GARINA_DEBUG, GARINA_REQUIRE_2FA) are fixed on purpose.
 
 services:
   backend:
@@ -14,13 +16,19 @@ services:
       GARINA_DEBUG: "0"
       # Editors need their authenticator app. Deliberately not overridable here.
       GARINA_REQUIRE_2FA: "1"
-      # Defaults to the domain Coolify assigns to the web service; override if needed.
+      # Default to the domain given to the `web` service in Coolify; set them to list several.
       GARINA_ALLOWED_HOSTS: ${GARINA_ALLOWED_HOSTS:-${SERVICE_FQDN_WEB:-localhost}}
       GARINA_CSRF_TRUSTED_ORIGINS: ${GARINA_CSRF_TRUSTED_ORIGINS:-${SERVICE_URL_WEB:-http://localhost}}
       GARINA_BEHIND_PROXY: "1"
       GARINA_HSTS_SECONDS: ${GARINA_HSTS_SECONDS:-2592000}
-      # Optional: otherwise a key is generated once and stored in the data volume.
-      GARINA_SECRET_KEY: ${GARINA_SECRET_KEY:-}
+      # Coolify generates a random key on the first deploy and keeps it (it can be seen and changed
+      # under Environment Variables). Without Coolify it is empty, and a key is generated once and
+      # kept in the data volume instead.
+      GARINA_SECRET_KEY: ${SERVICE_BASE64_64_SECRETKEY:-}
+      # 1 serves the Django admin at /admin/: only for a specific task, then turn it off again.
+      GARINA_ENABLE_ADMIN: ${GARINA_ENABLE_ADMIN:-0}
+      # Optional: an address or URL added to the generic user agent of requests to Wiktionary.
+      GARINA_WIKTIONARY_CONTACT: ${GARINA_WIKTIONARY_CONTACT:-}
     volumes:
       - garina-data:/data
     healthcheck:
@@ -36,13 +44,15 @@ services:
       target: prod
     restart: unless-stopped
     environment:
-      # Tells Coolify to route a domain to this service (port 80).
-      SERVICE_URL_WEB: ${SERVICE_URL_WEB:-}
+      # Tells Coolify to give this service a domain, routed to port 80 (the value is a path).
+      SERVICE_URL_WEB: /
     depends_on:
       backend:
         condition: service_healthy
+    # Checks Caddy itself, not the backend behind it: the proxy stops routing to an unhealthy
+    # container, so a busy or restarting backend must not take the whole site off the air.
     healthcheck:
-      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1/api/health"]
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1/"]
       interval: 30s
       timeout: 5s
       start_period: 10s

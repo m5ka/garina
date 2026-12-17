@@ -209,7 +209,9 @@ What the importer does:
   be followed by a form, not “+”, so the Oderian *en* in “en + -dini” isn't read as English.
   Recognised names are the list in `backend/dictionary/borrowings.py` plus every language and
   merged name in the database. Names are stored as written (*agk*). On the **Languages** page
-  (editors) you can rename them, merge them (*agk* → *Ancient Greek*) or ignore them (for example a
+  (editors) you can rename them, give them other names and abbreviations (*fr* for *French*:
+  words whose etymology already uses a newly added name are linked at once), merge them (*agk* →
+  *Ancient Greek*) or ignore them (for example a
   proto-language words are inherited from). `--replace` keeps languages, so renames, merges and
   ignores survive re-imports.
   `manage.py detect_borrowings` adds links to existing entries without re-importing.

@@ -59,11 +59,14 @@ class LanguageOut(Schema):
     wiktionary_name: str = ""  # as set; empty = the name, capitalised
     link_name: str = ""  # the name actually used in Wiktionary links
     strip_marks: bool = False
+    linked: int = 0  # after a save: words newly linked to it because of a name added
 
 
 class LanguageIn(Schema):
     name: str = Field(min_length=1, max_length=80)
     wiktionary_name: str | None = Field(default=None, max_length=80)  # None: unchanged
+    # other names and abbreviations (fr, frz.) it is recognised by; None: unchanged
+    aliases: list[Label] | None = Field(default=None, max_length=100)
     strip_marks: bool | None = None
 
 

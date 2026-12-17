@@ -1004,3 +1004,29 @@ class CompareLinkTests(SignedInEditor, TestCase):
         EtymologyLink.objects.update(derived=True)
         mark(apps, None)
         self.assertEqual(flags(), {"grgas": True, "-ān": True, "crgān": False})
+
+
+@override_settings(GARINA_REQUIRE_2FA=False)
+class LanguageAliasTests(SignedInEditor, TestCase):
+    def test_added_name_links_existing_words_and_clashes_are_refused(self):
+        from dictionary.models import Language
+
+        french = Language.objects.create(name="French")
+        Language.objects.create(name="Latin")
+        word = self.make("akrgēn", "calque fr oxygène; akras + -gēn")
+        self.make("frmān", "fr- + mān")  # the Oderian prefix, not French
+        put = lambda body: self.client.put(f"/api/languages/{french.pk}", {"name": "French", **body},
+                                           content_type="application/json")
+        r = put({"aliases": ["fr."]})
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual((r.json()["aliases"], r.json()["linked"]), (["fr"], 1))
+        self.assertEqual([(b["language"], b["kind"]) for b in self.client.get(f"/api/entries/{word['id']}").json()["borrowings"]],
+                         [("French", "calque")])
+        self.assertEqual(put({"aliases": ["fr"]}).json()["linked"], 0)  # nothing new
+        r = put({"aliases": ["fr", "latin"]})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("Latin", r.json()["detail"])
+        # renaming keeps the old name as another name
+        r = self.client.put(f"/api/languages/{french.pk}", {"name": "Français", "aliases": ["fr"]},
+                            content_type="application/json").json()
+        self.assertEqual(r["aliases"], ["French", "fr"])

@@ -9,7 +9,8 @@ import { titleName } from '../lib/wiktionary.js'
 const filter = ref('')
 const editing = ref(null) // language id being edited
 const draftName = ref('')
-const draft = reactive({ wiktionary_name: '', strip_marks: false })
+const draft = reactive({ wiktionary_name: '', strip_marks: false, aliases: [] })
+const newAlias = ref('')
 const mergeTarget = reactive({}) // language id → id to merge into
 
 // ignored (not a borrowing source) but with cognates: still listed, for its Wiktionary settings
@@ -41,12 +42,26 @@ function startRename(l) {
   draftName.value = l.name
   draft.wiktionary_name = l.wiktionary_name
   draft.strip_marks = l.strip_marks
+  draft.aliases = [...l.aliases]
+  newAlias.value = ''
 }
-const rename = (l) =>
-  run(async () => {
-    await api.put(`/languages/${l.id}`, { name: draftName.value, ...draft })
+// Other names and abbreviations the language is recognised by in etymologies (fr → French).
+function addAlias() {
+  const name = newAlias.value.trim().replace(/\.+$/, '')
+  if (name && !draft.aliases.some((a) => a.toLowerCase() === name.toLowerCase())) draft.aliases.push(name)
+  newAlias.value = ''
+}
+async function rename(l) {
+  addAlias() // a name typed but not yet added counts too
+  try {
+    const saved = await api.put(`/languages/${l.id}`, { name: draftName.value, ...draft })
     editing.value = null
-  }, 'Language saved')
+    await loadMeta()
+    toast('Language saved', saved.linked ? { subtitle: `${words(saved.linked)} using a new name now linked to ${saved.name}` } : {})
+  } catch (e) {
+    toast('Not saved', { kind: 'error', subtitle: e.message })
+  }
+}
 const words = (n) => `${n} ${n === 1 ? 'word' : 'words'}`
 async function merge(l) {
   const into = store.meta.languages.find((t) => t.id === Number(mergeTarget[l.id]))
@@ -94,11 +109,23 @@ const restore = (l) => run(() => api.post(`/languages/${l.id}/restore`), `${l.na
               <div class="edit-form" @keydown.esc="editing = null">
                 <label class="cds--label" :for="`ln-${l.id}`">Name</label>
                 <input :id="`ln-${l.id}`" v-model="draftName" class="cds--text-input" @keydown.enter="rename(l)" />
+                <span class="cds--label" :id="`la-${l.id}`">Other names and abbreviations</span>
+                <div class="alias-chips" role="group" :aria-labelledby="`la-${l.id}`">
+                  <span v-for="(a, i) in draft.aliases" :key="a" class="cds--tag cds--tag--md alias-chip">
+                    <span class="cds--tag__label">{{ a }}</span>
+                    <button type="button" class="alias-remove" :title="`Remove ${a}`" :aria-label="`Remove ${a}`" @click="draft.aliases.splice(i, 1)"><CdsIcon name="Close" /></button>
+                  </span>
+                  <span class="alias-add">
+                    <input v-model="newAlias" class="cds--text-input" placeholder="e.g. fr" :aria-label="`Add another name for ${draftName || l.name}`" @keydown.enter.prevent="addAlias" />
+                    <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm" :disabled="!newAlias.trim()" @click="addAlias"><CdsIcon name="Add" />&nbsp;Add</button>
+                  </span>
+                </div>
+                <p class="field-hint">Etymologies naming the language this way (“calque fr oxygène”) are linked to it, now and in future imports.</p>
                 <label class="cds--label" :for="`lw-${l.id}`">Wiktionary name</label>
                 <input :id="`lw-${l.id}`" v-model="draft.wiktionary_name" class="cds--text-input" :placeholder="titleName(draftName)" @keydown.enter="rename(l)" />
                 <label class="check">
                   <input v-model="draft.strip_marks" type="checkbox" />
-                  Leave length marks out of links (<em>mālum</em> → <em>malum</em>, as for Latin)
+                  <span>Leave length marks out of links (<em>mālum</em> → <em>malum</em>, as for Latin)</span>
                 </label>
                 <span class="edit-buttons">
                   <button class="cds--btn cds--btn--primary cds--btn--sm" :disabled="!draftName.trim()" @click="rename(l)">Save</button>
@@ -139,7 +166,7 @@ const restore = (l) => run(() => api.post(`/languages/${l.id}/restore`), `${l.na
             </div>
           </td>
           <td class="actions">
-            <button class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only" :title="`Rename ${l.name}, Wiktionary name`" @click="startRename(l)"><CdsIcon name="Edit" /></button>
+            <button class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only" :title="`Edit ${l.name}: name, other names, Wiktionary name`" @click="startRename(l)"><CdsIcon name="Edit" /></button>
             <button v-if="l.ignored" class="cds--btn cds--btn--ghost cds--btn--sm" :title="`Treat ${l.name} as a borrowing source again`" @click="restore(l)">Restore</button>
             <button v-else-if="l.entry_count" class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only" :title="`Ignore ${l.name}: not a source language`" @click="ignore(l)"><CdsIcon name="TrashCan" /></button>
           </td>
@@ -282,5 +309,45 @@ const restore = (l) => run(() => api.post(`/languages/${l.id}/restore`), `${l.na
   display: flex;
   gap: 0.25rem;
   margin-top: 0.5rem;
+}
+.alias-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+.alias-chip {
+  gap: 0.125rem;
+  padding-right: 0.125rem;
+  margin: 0;
+}
+.alias-remove {
+  display: inline-flex;
+  padding: 0.125rem;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.alias-remove:hover {
+  background: var(--cds-layer-hover-01, rgba(0, 0, 0, 0.08));
+}
+.alias-remove:focus-visible {
+  outline: 2px solid var(--cds-focus);
+}
+.alias-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.alias-add .cds--text-input {
+  width: 9rem;
+  height: 2rem;
+}
+.field-hint {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--cds-text-secondary);
 }
 </style>

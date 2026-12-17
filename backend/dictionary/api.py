@@ -18,7 +18,7 @@ from accounts.security import is_editor as _is_editor
 
 from . import wiktionary
 from .bulk import MAX_WORDS, parse_word_list, tag_words
-from .borrowings import LanguageIndex, language_key
+from .borrowings import LanguageIndex, detect, language_key
 from .cognates import wiktionary_name
 from .models import Borrowing, Cognate, Entry, EtymologyLink, Example, Gloss, Label, Language, PartOfSpeech, Period, Revision, Tag
 from .schemas import (
@@ -628,14 +628,44 @@ def _language_out(lang: Language) -> dict:
             "strip_marks": lang.strip_marks}
 
 
+def _link_names(lang: Language, keys: set[str]) -> int:
+    """Link the words whose etymology names the language by one of these names (language keys)
+    as borrowed or calqued from it. → how many words were newly linked."""
+    linked = 0
+    for entry_id, text in Entry.objects.exclude(etymology="").values_list("pk", "etymology"):
+        for order, (key, kind) in enumerate(detect(text, keys)):
+            _, made = Borrowing.objects.get_or_create(entry_id=entry_id, language=lang, kind=kind,
+                                                      defaults={"order": order})
+            linked += made
+    return linked
+
+
+def _clean_language_name(name: str) -> str:
+    return re.sub(r"\s+", " ", name or "").strip().rstrip(".").strip()
+
+
 @router.put("/languages/{language_id}", response=LanguageOut, auth=editor_auth)
 def rename_language(request, language_id: int, data: LanguageIn):
-    """Rename; the old name is kept as an alias so imports still recognise it."""
+    """Rename, and set the other names it is known by. The old name is kept as another name so
+    imports still recognise it; a name added links the words whose etymology uses it."""
     lang = get_object_or_404(Language, pk=language_id)
     name = data.name.strip()
-    clash = LanguageIndex().get(name, create=False)
+    index = LanguageIndex()
+    clash = index.get(name, create=False)
     if clash and clash.pk != lang.pk:
         raise HttpError(400, f"“{clash.name}” already exists: merge into it instead.")
+    before = {language_key(n) for n in [lang.name, *lang.aliases]}
+    if data.aliases is not None:
+        aliases = {}
+        for alias in map(_clean_language_name, data.aliases):
+            key = language_key(alias)
+            if not key or key == language_key(name):
+                continue
+            other = index.by_key.get(key)
+            if other and other.pk != lang.pk:
+                raise HttpError(400, f"“{alias}” is already a language (“{other.name}”): merge it into this one instead.")
+            aliases.setdefault(key, alias)
+        lang.aliases = sorted(aliases.values())
     if language_key(name) != language_key(lang.name):
         lang.aliases = sorted({*lang.aliases, lang.name})
     lang.aliases = [a for a in lang.aliases if language_key(a) != language_key(name)]
@@ -644,9 +674,12 @@ def rename_language(request, language_id: int, data: LanguageIn):
         lang.wiktionary_name = data.wiktionary_name.strip()
     if data.strip_marks is not None:
         lang.strip_marks = data.strip_marks
-    lang.save()
+    with transaction.atomic():
+        lang.save()
+        added = {language_key(n) for n in [lang.name, *lang.aliases]} - before
+        linked = _link_names(lang, added) if added and not lang.ignored else 0
     _check_language_later(lang)
-    return _language_out(lang)
+    return {**_language_out(lang), "linked": linked}
 
 
 @router.post("/languages/{language_id}/merge", response=LanguageOut, auth=editor_auth)

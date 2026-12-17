@@ -84,6 +84,13 @@ function clearSearch() {
   writeQuery({ q: '' })
   searchInput.value?.focus()
 }
+// Esc in the search box: the first press clears the search (and the list with it, at once),
+// the next leaves the box. Instead of the browser's own clearing of a search field.
+function onSearchEscape(e) {
+  e.preventDefault()
+  if (searchText.value || filters.q) clearSearch()
+  else searchInput.value?.blur()
+}
 
 let debounce
 watch(searchText, (v) => {
@@ -169,6 +176,7 @@ function closePanel() {
 }
 
 function onKey(e) {
+  if (e.defaultPrevented) return // handled where it happened (Esc in the search box)
   if (e.target.closest?.('.filter-panel, .sort-menu, .dd-menu')) return
   const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)
   if (e.key === '/' && !typing) {
@@ -345,6 +353,7 @@ watch([selectedId, listTitle], () => {
           autocomplete="off"
           spellcheck="false"
           placeholder="Search Oderian words or English meanings… (press / to focus)"
+          @keydown.esc="onSearchEscape"
         />
         <button
           v-if="searchText"

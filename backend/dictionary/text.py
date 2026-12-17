@@ -265,3 +265,52 @@ def meaning_sort_key(text: str) -> str:
 def gloss_key(text: str) -> str:
     """Comparison key used to detect a gloss repeated in both sheets."""
     return re.sub(r"[^\w]+", " ", normalise(text)).strip()
+
+
+# ---------------------------------------------------------------------------
+# Words mentioned in an etymology
+# ---------------------------------------------------------------------------
+
+# Oderian-looking word, optionally followed by a quoted gloss: talkā "collective effort"
+_ETY_WORD = re.compile(r'(?<![\w₁₂₃ʰʷ*])(-?[a-zāēīū]+-?)(?![\w₁₂₃ʰʷ(])(?:\s+"([^"]+)")?')
+# English/other-language words that also happen to be Oderian headwords.
+_ETY_STOPWORDS = {
+    "a", "an", "and", "as", "at", "by", "for", "from", "in", "is", "of", "on", "or", "the", "to",
+    "with", "via", "see", "cf", "calque", "latin", "greek", "english", "french", "german",
+    "gaulish", "gothic", "old", "late", "possibly", "probably", "perhaps", "back", "formed",
+    "influenced", "loan", "borrowed", "compound", "suffix", "prefix", "after", "also", "plus",
+    "compare", "contrast", "akin", "related", "cp",
+}
+# Words after one of these, in the same clause, are mentioned for comparison, not derived from:
+# “grgas + -ān, cf. crgān”. A clause ends at a semicolon, a bracket or a new line.
+_COMPARE_CUE = re.compile(
+    r"(?<![\w-])(?:cf|cp|compare|comp|see(?:\s+also)?|akin\s+to|related\s+to|contrast|vs)\b\.?", re.I
+)
+_CLAUSE_END = re.compile(r"[;()\[\]\n]")
+
+
+def etymology_mentions(text: str):
+    """(word, quoted gloss, derived) for each Oderian word mentioned in an etymology text.
+
+    derived is False when a comparison cue (cf., compare, see also …) comes before the word in
+    its clause: the entry is related, not formed from it.
+    """
+    text = text or ""
+    clause_start, compare_from = 0, None
+    cues = [(m.start(), m.end()) for m in _COMPARE_CUE.finditer(text)]
+    ends = [m.start() for m in _CLAUSE_END.finditer(text)]
+    for m in _ETY_WORD.finditer(text):
+        word, quoted = m.group(1), m.group(2) or ""
+        while ends and ends[0] < m.start():
+            clause_start = ends.pop(0) + 1
+            compare_from = None
+        while cues and cues[0][1] <= m.start():
+            start, _ = cues.pop(0)
+            if start >= clause_start:
+                compare_from = start
+        if word.lower() in _ETY_STOPWORDS:
+            continue
+        # Short plain words are usually English or reconstructions; short affixes (km-, -is) are fine.
+        if "-" not in word and len(word) < 3 and not re.search("[āēīū]", word):
+            continue
+        yield word, quoted, compare_from is None

@@ -226,6 +226,7 @@ class EntryLink(Schema):
     headword: str
     homonym: int | None
     gloss: str
+    derived: bool | None = None  # etymology links: False for a word only compared (“cf. crgān”)
 
 
 class SeeAlsoOut(Schema):
@@ -297,6 +298,8 @@ class EntryIn(Schema):
     forms: list[Short] = Field(default=[], max_length=50)
     etymology: str = Field(default="", max_length=5000)
     etymology_link_ids: list[Id] = Field(default=[], max_length=100)
+    # those of etymology_link_ids only mentioned for comparison (“cf. crgān”), not derived from
+    etymology_compare_ids: list[Id] = Field(default=[], max_length=100)
     synonym_ids: list[Id] | None = Field(default=None, max_length=200)  # None: leave the synonyms as they are
     borrowings: list[BorrowingIn] = Field(default=[], max_length=50)
     cognates: list[CognateIn] = Field(default=[], max_length=200)

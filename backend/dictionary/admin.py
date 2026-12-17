@@ -1,11 +1,19 @@
 from django.contrib import admin
 
-from .models import Entry, Example, Gloss, Label, PartOfSpeech, Period, Revision, SeeAlso, Tag
+from .models import Entry, EtymologyLink, Example, Gloss, Label, PartOfSpeech, Period, Revision, SeeAlso, Tag
 
 
 class PartOfSpeechInline(admin.TabularInline):
     model = PartOfSpeech
     extra = 0
+
+
+class EtymologyLinkInline(admin.TabularInline):
+    model = EtymologyLink
+    fk_name = "from_entry"
+    raw_id_fields = ("to_entry",)
+    extra = 0
+    verbose_name = "etymology link"
 
 
 class SeeAlsoInline(admin.TabularInline):
@@ -18,8 +26,7 @@ class EntryAdmin(admin.ModelAdmin):
     list_display = ("id", "headword", "date_added", "source", "needs_review")
     list_filter = ("source", "needs_review")
     search_fields = ("headword", "search_text")
-    inlines = [PartOfSpeechInline, SeeAlsoInline]
-    filter_horizontal = ("etymology_links",)
+    inlines = [PartOfSpeechInline, EtymologyLinkInline, SeeAlsoInline]
 
 
 @admin.register(Gloss)

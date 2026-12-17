@@ -1,3 +1,4 @@
+import importlib
 import json
 
 from django.contrib.auth import get_user_model
@@ -948,3 +949,58 @@ class BulkTagTests(SignedInEditor, TestCase):
         self.client.post("/api/auth/logout", content_type="application/json")
         self.assertIn(self.post("marānā", True).status_code, (401, 403))
         self.assertEqual(self.tag.glosses.count(), 0)
+
+
+class CompareMentionTests(TestCase):
+    def test_cues_mark_words_as_compared_until_the_clause_ends(self):
+        from dictionary.text import etymology_mentions
+
+        def compared(text):
+            return [w for w, _, derived in etymology_mentions(text) if not derived]
+
+        self.assertEqual(compared('grgas "jagged, fierce" + -ān, cf. crgān'), ["crgān"])
+        self.assertEqual(compared("cf. talkā; bāgs + -is"), ["talkā"])
+        self.assertEqual(compared("bāgs (compare crgān) + -is"), ["crgān"])
+        self.assertEqual(compared("see also nwaldas, marānā"), ["nwaldas", "marānā"])
+        self.assertEqual(compared("bāgs + -is\nCf crgān"), ["crgān"])
+        self.assertEqual(compared("akin to marānā; from bāgs"), ["marānā"])
+        self.assertEqual(compared("bāgs + -is"), [])
+
+
+@override_settings(GARINA_REQUIRE_2FA=False)
+class CompareLinkTests(SignedInEditor, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.grgas, self.an, self.crgan = self.make("grgas", ""), self.make("-ān", ""), self.make("crgān", "")
+
+    def test_suggestions_and_saving_keep_the_kind(self):
+        text = 'grgas "jagged" + -ān, cf. crgān'
+        r = self.client.post("/api/etymology/suggest", {"text": text}, content_type="application/json").json()
+        self.assertEqual({s["headword"]: s["derived"] for s in r}, {"grgas": True, "-ān": True, "crgān": False})
+
+        data = {"headword": "grgān", "etymology": text,
+                "etymology_link_ids": [s["id"] for s in r], "etymology_compare_ids": [self.crgan["id"]],
+                "parts_of_speech": [{"pos": "noun", "glosses": [{"text": "x", "first_period": "classical"}]}]}
+        made = self.client.post("/api/entries", data, content_type="application/json").json()
+        self.assertEqual({l["headword"]: l["derived"] for l in made["etymology_links"]},
+                         {"grgas": True, "-ān": True, "crgān": False})
+        # derived terms: only where it is formed from the word
+        get = lambda e: self.client.get(f"/api/entries/{e['id']}").json()
+        self.assertEqual([d["headword"] for d in get(self.grgas)["derivatives"]], ["grgān"])
+        self.assertEqual(get(self.crgan)["derivatives"], [])
+        self.assertEqual(self.ids(formed_with=self.crgan["id"]), [])
+        self.assertEqual(self.ids(formed_with=self.grgas["id"]), ["grgān"])
+
+    def test_relink_and_migration_mark_comparisons(self):
+        from django.apps import apps
+        from dictionary.models import EtymologyLink
+
+        mark = importlib.import_module("dictionary.migrations.0010_etymology_link_kind").mark_comparisons
+        entry = Entry.objects.create(headword="grgān", etymology="grgas + -ān, cf. crgān")
+        relink_etymologies()
+        flags = lambda: dict(EtymologyLink.objects.filter(from_entry=entry).values_list("to_entry__headword", "derived"))
+        self.assertEqual(flags(), {"grgas": True, "-ān": True, "crgān": False})
+        # links made before the flag existed were all "derived": the migration sorts them out
+        EtymologyLink.objects.update(derived=True)
+        mark(apps, None)
+        self.assertEqual(flags(), {"grgas": True, "-ān": True, "crgān": False})

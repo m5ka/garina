@@ -61,7 +61,7 @@ export function cognateTree(rows) {
 export function toForm(entry) {
   return {
     kind: entry.kind, headword: entry.headword, forms: entry.forms.join(', '),
-    etymology: entry.etymology, etymology_links: [...entry.etymology_links], synonyms: [...(entry.synonyms || [])],
+    etymology: entry.etymology, etymology_links: entry.etymology_links.map((l) => ({ ...l, derived: l.derived !== false })), synonyms: [...(entry.synonyms || [])],
     borrowings: entry.borrowings.map((b) => ({ _key: key(), language: b.language, kind: b.kind })),
     cognates: cognatesToForm(entry.cognates || []),
     see_also: (entry.see_also || []).map((l) => ({ _key: key(), label: l.label, url: l.url })),
@@ -99,6 +99,7 @@ export function toPayload(form, meta) {
     kind: form.kind, headword: form.headword.trim(), forms: splitForms(form.forms),
     etymology: form.etymology, notes: form.notes,
     etymology_link_ids: form.etymology_links.map((l) => l.id),
+    etymology_compare_ids: form.etymology_links.filter((l) => !l.derived).map((l) => l.id),
     synonym_ids: form.synonyms.map((l) => l.id),
     borrowings: form.borrowings.filter((b) => b.language.trim()).map((b) => ({ language: b.language.trim(), kind: b.kind })),
     // parents before children; a row without a form is left out (with anything under it)

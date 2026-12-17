@@ -498,7 +498,7 @@ class Command(BaseCommand):
             "source languages (rename and merge them on the Languages page)."
         )
         if s["affixes"]:
-            affix_links = Entry.etymology_links.through.objects.filter(to_entry__kind=Entry.Kind.AFFIX).count()
+            affix_links = Entry.etymology_links.through.objects.filter(to_entry__kind=Entry.Kind.AFFIX, derived=True).count()
             self.stdout.write(
                 f"Derivations: {s['affixes']} affixes, {s['affix_examples']} examples; "
                 f"{affix_links} words link to an affix, {s['ambiguous_affix_mentions']} affix mentions "

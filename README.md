@@ -181,6 +181,11 @@ What the importer does:
   (arnilaubam: mediæval word, “(neo)” sense), its tags go on the later sense only.
 - **Etymology links.** Oderian words in the etymology text are linked to their entries. A quoted
   meaning after a word, as in `talkā "collective effort"`, is used to pick the right homonym.
+  A link means the word is formed from that entry (it lists the word under its derived terms),
+  unless the entry is only mentioned for comparison: after *cf.*, *cf*, *cp.*, *compare*, *see*,
+  *see also*, *akin to*, *related to* or *contrast*, up to the next semicolon, bracket or line
+  break (“grgas + -ān, cf. crgān”). Such links stay links in the text, marked *cf.* in the editor,
+  where each link can be switched between *from* and *cf.*
 - **Dates.** *deinas* becomes the entry's coinage date. For new meanings it becomes the gloss's date.
 - **Needs review.** Anything the importer had to guess is flagged with an explanation. Editors can tick
   “Needs review” in the lexicon toolbar to work through them.

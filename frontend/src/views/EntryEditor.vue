@@ -145,8 +145,11 @@ function addGloss(p) {
   p.glosses.push(newGloss(last?.first_period))
 }
 
+// Each link is either a word this one is formed from (derived) or one only compared (“cf. crgān”).
 function addLink(link) {
-  if (!form.value.etymology_links.some((l) => l.id === link.id)) form.value.etymology_links.push(link)
+  if (!form.value.etymology_links.some((l) => l.id === link.id)) {
+    form.value.etymology_links.push({ ...link, derived: link.derived !== false })
+  }
 }
 // suggestions for language fields: found by any merged name too (“agk” → Ancient Greek)
 const languageOption = (l) => ({ value: l.name, label: l.name, also: l.aliases, hint: l.aliases.length ? `also ${l.aliases.join(', ')}` : '' })
@@ -571,11 +574,18 @@ function cancel() {
       <div class="links">
         <span class="cds--label">Linked entries</span>
         <div class="link-chips">
-          <button v-for="(l, i) in form.etymology_links" :key="l.id" type="button" class="cds--tag cds--tag--filter cds--tag--md link-chip" :title="`Remove link to ${l.headword}`" @click="form.etymology_links.splice(i, 1)">
+          <span v-for="(l, i) in form.etymology_links" :key="l.id" class="cds--tag cds--tag--md ety-chip" :class="{ compared: !l.derived }">
+            <button
+              type="button"
+              class="ety-kind"
+              :aria-label="`${l.headword}: ${l.derived ? 'formed from it' : 'only compared'}. Switch`"
+              :title="l.derived ? 'Formed from this word: listed under its derived terms. Click if it is only compared (cf.)' : 'Only compared (cf.): not a derivation. Click if this word is formed from it'"
+              @click="l.derived = !l.derived"
+            >{{ l.derived ? 'from' : 'cf.' }}</button>
             <span class="cds--tag__label"><strong>{{ l.headword }}{{ superscript(l.homonym) }}</strong> {{ l.gloss }}</span>
-            <CdsIcon name="Close" />
-          </button>
-          <span v-if="!form.etymology_links.length" class="none">None yet: linked words become links in the etymology and list this word under their “derived terms”.</span>
+            <button type="button" class="ety-remove" :title="`Remove link to ${l.headword}`" :aria-label="`Remove link to ${l.headword}`" @click="form.etymology_links.splice(i, 1)"><CdsIcon name="Close" /></button>
+          </span>
+          <span v-if="!form.etymology_links.length" class="none">None yet: linked words become links in the etymology. Those marked <em>from</em> list this word under their “derived terms”; those marked <em>cf.</em> are only compared.</span>
         </div>
         <div class="field-row">
           <AppCombobox class="wide" :search="findEntries" clear-on-pick aria-label="Find an entry to link" placeholder="Link another entry… type its spelling" @pick="(o) => addLink(o.entry)" />
@@ -871,8 +881,52 @@ function cancel() {
   gap: 0.25rem;
   max-width: 100%;
 }
-.link-chip strong {
+.link-chip strong,
+.ety-chip strong {
   font-family: var(--garina-serif);
+}
+.ety-chip {
+  gap: 0.25rem;
+  max-width: 100%;
+  padding-left: 0.125rem;
+  padding-right: 0.125rem;
+  background: var(--cds-tag-background-gray, var(--cds-layer-accent-01));
+  color: var(--cds-text-primary);
+}
+.ety-chip.compared .cds--tag__label {
+  color: var(--cds-text-secondary);
+}
+.ety-chip button {
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  border-radius: 0.75rem;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  &:hover {
+    background: var(--cds-layer-hover-01, rgba(0, 0, 0, 0.08));
+  }
+  &:focus-visible {
+    outline: 2px solid var(--cds-focus);
+    outline-offset: -2px;
+  }
+}
+.ety-kind {
+  min-width: 2.25rem;
+  justify-content: center;
+  padding: 0 0.4rem;
+  font-size: 0.75rem !important;
+  font-weight: 600 !important;
+  background: var(--cds-layer-01) !important;
+  border: 1px solid var(--cds-border-subtle-01) !important;
+}
+.compared .ety-kind {
+  font-style: italic;
+}
+.ety-remove {
+  padding: 0.125rem;
 }
 .wiki-preview {
   display: flex;

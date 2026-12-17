@@ -10,9 +10,10 @@ from django.utils import timezone
 from . import wiktionary
 from .borrowings import LanguageIndex, language_key
 from .cognates import cognate_link, safe_url, wiktionary_page
-from .models import Borrowing, Cognate, Entry, Example, Gloss, Label, PartOfSpeech, Period, Revision, SeeAlso, Tag
+from .models import Borrowing, Cognate, Entry, EtymologyLink, Example, Gloss, Label, PartOfSpeech, Period, Revision, SeeAlso, Tag
 from .text import (
-    expand_form, gloss_key, headword_search_text, headword_sort_key, meaning_sort_key, normalise,
+    etymology_mentions, expand_form, gloss_key, headword_search_text, headword_sort_key, meaning_sort_key,
+    normalise,
 )
 
 
@@ -41,28 +42,6 @@ def _ms(moment) -> int:
 # ---------------------------------------------------------------------------
 # Etymology links
 # ---------------------------------------------------------------------------
-
-# Oderian-looking word, optionally followed by a quoted gloss: talkā "collective effort"
-_WORD = re.compile(r'(?<![\w₁₂₃ʰʷ*])(-?[a-zāēīū]+-?)(?![\w₁₂₃ʰʷ(])(?:\s+"([^"]+)")?')
-# English/other-language words that also happen to be Oderian headwords.
-_STOPWORDS = {
-    "a", "an", "and", "as", "at", "by", "for", "from", "in", "is", "of", "on", "or", "the", "to",
-    "with", "via", "see", "cf", "calque", "latin", "greek", "english", "french", "german",
-    "gaulish", "gothic", "old", "late", "possibly", "probably", "perhaps", "back", "formed",
-    "influenced", "loan", "borrowed", "compound", "suffix", "prefix", "after", "also", "plus",
-}
-
-
-def _mentions(text: str):
-    """(word, quoted gloss) pairs mentioned in an etymology text."""
-    for word, quoted in _WORD.findall(text or ""):
-        if word in _STOPWORDS:
-            continue
-        # Short plain words are usually English or reconstructions; short affixes (km-, -is) are fine.
-        if "-" not in word and len(word) < 3 and not re.search("[āēīū]", word):
-            continue
-        yield word, quoted
-
 
 class LinkIndex:
     """Which entries a word or affix mentioned in an etymology can refer to.
@@ -180,14 +159,18 @@ class LinkIndex:
         return (words or candidates)[0], []
 
     def links_for(self, text: str, **context):
-        """→ (linked entry ids in order, {mentioned form: tied candidate ids})."""
-        found, ambiguous = [], {}
-        for word, quoted in _mentions(text):
+        """→ ({linked entry id: derived}, in order; {mentioned form: tied candidate ids}).
+
+        derived is False for a word only mentioned for comparison (“cf. crgān”): see
+        etymology_mentions. A word mentioned both ways counts as derived.
+        """
+        found, ambiguous = {}, {}
+        for word, quoted, derived in etymology_mentions(text):
             chosen, tied = self.resolve(word, quoted, **context)
             if tied:
                 ambiguous[word] = tied
-            elif chosen is not None and chosen not in found:
-                found.append(chosen)
+            elif chosen is not None:
+                found[chosen] = found.get(chosen, False) or derived
         return found, ambiguous
 
 
@@ -198,15 +181,21 @@ def _context(entry: Entry | None, index: LinkIndex) -> dict:
 
 
 def suggest_links(text: str, exclude_id: int | None = None) -> list[Entry]:
-    """Find entries mentioned in an etymology text (for the editor)."""
+    """Find entries mentioned in an etymology text (for the editor); each with .derived set."""
     index = LinkIndex()
     entry = Entry.objects.filter(pk=exclude_id).first() if exclude_id else None
-    ids, ambiguous = index.links_for(text, **_context(entry, index))
+    found, ambiguous = index.links_for(text, **_context(entry, index))
     # For an ambiguous affix, offer every candidate: the editor picks.
     for tied in ambiguous.values():
-        ids += [t for t in tied if t not in ids]
-    entries = Entry.objects.in_bulk(ids)
-    return [entries[i] for i in ids if i in entries]
+        for t in tied:
+            found.setdefault(t, True)
+    entries = Entry.objects.in_bulk(list(found))
+    result = []
+    for pk, derived in found.items():
+        if pk in entries:
+            entries[pk].derived = derived
+            result.append(entries[pk])
+    return result
 
 
 def relink_etymologies() -> tuple[int, dict[int, dict[str, list[int]]]]:
@@ -220,8 +209,8 @@ def relink_etymologies() -> tuple[int, dict[int, dict[str, list[int]]]]:
     rows, ambiguous = [], {}
     for pk, text in Entry.objects.values_list("pk", "etymology"):
         context = {"citing": pk, "period": index.period.get(pk), "grammar": index.grammar.get(pk, set())}
-        ids, tied = index.links_for(text, **context)
-        rows += [Through(from_entry_id=pk, to_entry_id=i) for i in ids]
+        found, tied = index.links_for(text, **context)
+        rows += [Through(from_entry_id=pk, to_entry_id=i, derived=d) for i, d in found.items()]
         if tied:
             ambiguous[pk] = tied
     Through.objects.bulk_create(rows, batch_size=1000)
@@ -386,7 +375,11 @@ def _serialize_cognates(entry: Entry) -> list[dict]:
 
 
 def serialize_entry(entry: Entry, *, editor: bool = False) -> dict:
-    related = list(entry.etymology_links.all()) + list(entry.derivatives.all()) + list(entry.synonyms.all())
+    # Links to words only compared (“cf. crgān”) are not derivations either way.
+    derived = dict(EtymologyLink.objects.filter(from_entry=entry).values_list("to_entry_id", "derived"))
+    formed_from_this = set(EtymologyLink.objects.filter(to_entry=entry, derived=True).values_list("from_entry_id", flat=True))
+    derivatives = [e for e in entry.derivatives.all() if e.id in formed_from_this]
+    related = list(entry.etymology_links.all()) + derivatives + list(entry.synonyms.all())
     homonyms = list(Entry.objects.filter(headword=entry.headword).exclude(pk=entry.pk))
     numbers = homonym_numbers({entry.headword} | {r.headword for r in related})
     related_ids = [e.id for e in related + homonyms]
@@ -399,10 +392,13 @@ def serialize_entry(entry: Entry, *, editor: bool = False) -> dict:
         "forms": entry.forms,
         "homonym": numbers.get(entry.id),
         "etymology": entry.etymology,
-        "etymology_links": [link_summary(linked[e.id], numbers) for e in entry.etymology_links.all()],
+        "etymology_links": [
+            {**link_summary(linked[e.id], numbers), "derived": derived.get(e.id, True)}
+            for e in entry.etymology_links.all()
+        ],
         "etymology_wiktionary": wiktionary.etymology_links(entry.etymology),
         "synonyms": _serialize_synonyms(entry, linked, numbers),
-        "derivatives": [link_summary(linked[e.id], numbers) for e in entry.derivatives.all()],
+        "derivatives": [link_summary(linked[e.id], numbers) for e in derivatives],
         "homonyms": [link_summary(linked[e.id], numbers) for e in homonyms],
         "borrowings": [
             {"language_id": b.language_id, "language": b.language.name, "kind": b.kind}
@@ -567,8 +563,13 @@ def save_entry(data, *, user, entry: Entry | None = None, new_id: int | None = N
         # never quietly turn an update into an insert (or the other way round)
         entry.save(force_insert=created, force_update=not created)
 
-        links = list(Entry.objects.filter(pk__in=data.etymology_link_ids).exclude(pk=entry.pk))
-        entry.etymology_links.set(links)
+        links = Entry.objects.filter(pk__in=data.etymology_link_ids).exclude(pk=entry.pk).values_list("pk", flat=True)
+        compared = set(data.etymology_compare_ids)
+        EtymologyLink.objects.filter(from_entry=entry).delete()
+        EtymologyLink.objects.bulk_create([
+            EtymologyLink(from_entry=entry, to_entry_id=pk, derived=pk not in compared)
+            for pk in sorted(links, key=data.etymology_link_ids.index)
+        ])
         if data.synonym_ids is not None:
             before = set(entry.synonyms.values_list("pk", flat=True))
             entry.synonyms.set(Entry.objects.filter(pk__in=data.synonym_ids).exclude(pk=entry.pk))

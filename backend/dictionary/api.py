@@ -20,7 +20,7 @@ from . import wiktionary
 from .bulk import MAX_WORDS, parse_word_list, tag_words
 from .borrowings import LanguageIndex, language_key
 from .cognates import wiktionary_name
-from .models import Borrowing, Cognate, Entry, Example, Gloss, Label, Language, PartOfSpeech, Period, Revision, Tag
+from .models import Borrowing, Cognate, Entry, EtymologyLink, Example, Gloss, Label, Language, PartOfSpeech, Period, Revision, Tag
 from .schemas import (
     DetectedBorrowing, EntryIdCheck, EntryIn, EntryLink, EntryOut, EntryPage, LabelIn, LabelOut, LanguageIn,
     LanguageMergeIn, LanguageOut, MetaOut, RevisionOut, TagIn, TagOut, WiktionaryPreview,
@@ -163,7 +163,7 @@ def _has_borrowing(kind=None):
 
 
 def _has_links():
-    return Exists(Entry.etymology_links.through.objects.filter(from_entry=OuterRef("pk")))
+    return Exists(EtymologyLink.objects.filter(from_entry=OuterRef("pk"), derived=True))
 
 
 def _origin_q(kind: str) -> Q:
@@ -249,7 +249,7 @@ def filtered_entries(request, f: EntryFilters):
     if f.date_to:
         qs = qs.filter(date_added__lte=f.date_to)
     if f.formed_with:
-        qs = qs.filter(etymology_links=f.formed_with)
+        qs = qs.filter(pk__in=EtymologyLink.objects.filter(to_entry=f.formed_with, derived=True).values("from_entry"))
     origin_types = [t for t in _list(f.etym_type) if t in ETYM_TYPES]
     if origin_types:
         either = Q()
@@ -325,7 +325,7 @@ def apply_sort(qs, sort: str):
         descending = not descending  # most meanings first
     elif key == "derived":
         qs = qs.annotate(sort_derived=Coalesce(Subquery(
-            Entry.etymology_links.through.objects.filter(to_entry=OuterRef("pk")).values("to_entry")
+            EtymologyLink.objects.filter(to_entry=OuterRef("pk"), derived=True).values("to_entry")
             .annotate(n=Count("id")).values("n")[:1], output_field=IntegerField()), 0))
         descending = not descending  # most derivatives first
     elif key == "cognates":
@@ -494,7 +494,7 @@ def suggest(request, data: SuggestIn):
     found = suggest_links(data.text, data.exclude_id)
     entries = {e.pk: e for e in entry_queryset().filter(pk__in=[e.pk for e in found])}
     numbers = homonym_numbers({e.headword for e in found})
-    return [link_summary(entries[e.pk], numbers) for e in found]
+    return [{**link_summary(entries[e.pk], numbers), "derived": e.derived} for e in found]
 
 
 @router.post("/tags", response={201: TagOut}, auth=editor_auth)

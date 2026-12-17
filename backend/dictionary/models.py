@@ -88,9 +88,10 @@ class Entry(models.Model):
     # (“-{t,d}{l,r}am”, “-(i)kas”) is expanded when matching etymologies.
     forms = models.JSONField(default=list, blank=True)
     etymology = models.TextField(blank=True)
-    # Entries this one derives from (shown as links in the etymology).
+    # Entries mentioned in the etymology (shown as links in it): mostly ones this word is formed
+    # from, but also words only compared (“cf. crgān”); see EtymologyLink.derived.
     etymology_links = models.ManyToManyField(
-        "self", symmetrical=False, blank=True, related_name="derivatives"
+        "self", symmetrical=False, blank=True, related_name="derivatives", through="EtymologyLink"
     )
     # Words with the same meaning. Symmetrical: linking A to B links B to A (and unlinking too).
     # `manage.py link_synonyms` links entries that share a gloss.
@@ -141,6 +142,26 @@ class Entry(models.Model):
                 search_headword=self.search_headword, search_text=self.search_text,
                 period_order=self.period_order, sort_meaning=self.sort_meaning,
             )
+
+
+class EtymologyLink(models.Model):
+    """An entry mentioned in another's etymology.
+
+    derived: the citing entry is formed from it (it appears under the linked entry's derived
+    terms and counts for “formed from Oderian words”). Otherwise the word is only mentioned for
+    comparison (“cf. crgān”, “see also …”): a link in the text, nothing more.
+    """
+
+    from_entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name="+")
+    to_entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name="+")
+    derived = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = "dictionary_entry_etymology_links"  # the table from before this model existed
+        unique_together = [("from_entry", "to_entry")]
+
+    def __str__(self):
+        return f"{self.from_entry_id} {'←' if self.derived else 'cf.'} {self.to_entry_id}"
 
 
 class PartOfSpeech(models.Model):

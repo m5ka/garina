@@ -20,7 +20,7 @@ from accounts.security import is_editor as _is_editor
 
 from . import wiktionary
 from .bulk import MAX_WORDS, match_words, parse_word_list, tag_words
-from .roots import fill_status, get_or_create_root, serialize_roots, start_fill
+from .roots import fill_status, root_clash, serialize_roots, starred, start_fill
 from .borrowings import LanguageIndex, detect, language_key
 from .cognates import wiktionary_name
 from .models import Borrowing, Cognate, Entry, EntryRoot, EtymologyLink, Example, Gloss, Label, Language, PartOfSpeech, Period, Revision, Root, Tag
@@ -777,22 +777,19 @@ def list_roots(request):
 
 @router.post("/roots", response={201: RootOut}, auth=editor_auth)
 def create_root(request, data: RootIn):
-    root, made = get_or_create_root(_ancestor(data.language_id), data.form, data.meaning)
-    if not made:
-        raise HttpError(400, f"“{root.form}” is already there.")
+    language = _ancestor(data.language_id)
+    if problem := root_clash(language, data.form, data.meaning):
+        raise HttpError(400, problem)
+    root = Root.objects.create(language=language, form=starred(data.form), meaning=data.meaning.strip())
     return 201, _root_out(root)
 
 
 @router.put("/roots/{root_id}", response=RootOut, auth=editor_auth)
 def update_root(request, root_id: int, data: RootIn):
-    from .text import root_key
-
     root = get_object_or_404(Root, pk=root_id)
-    form = data.form.strip() if data.form.strip().startswith("*") else "*" + data.form.strip()
-    clash = Root.objects.filter(language=root.language, key=root_key(form)).exclude(pk=root.pk).first()
-    if clash:
-        raise HttpError(400, f"“{clash.form}” already exists: merge into it instead.")
-    root.form, root.meaning = form, data.meaning.strip()
+    if problem := root_clash(root.language, data.form, data.meaning, exclude=root):
+        raise HttpError(400, problem + " To make them one root, merge them instead.")
+    root.form, root.meaning = starred(data.form), data.meaning.strip()
     root.save()
     return _root_out(root)
 

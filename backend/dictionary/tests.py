@@ -1141,3 +1141,30 @@ class RootApiTests(SignedInEditor, TestCase):
         self.assertEqual(set(Borrowing.objects.filter(kind="inherited").values_list("entry__headword", flat=True)),
                          {"swekrū", "wesus", "wastam"})
         self.assertTrue(Revision.objects.filter(entry=bare, action="updated").exists())
+
+
+@override_settings(GARINA_REQUIRE_2FA=False)
+class HomonymousRootTests(SignedInEditor, TestCase):
+    def post(self, form, meaning=""):
+        return self.client.post("/api/roots", {"form": form, "meaning": meaning}, content_type="application/json")
+
+    def test_roots_with_one_form_are_told_apart_by_meaning(self):
+        from dictionary.models import Language
+        from dictionary.roots import get_or_create_root
+
+        self.assertEqual(self.post("h₃ed-").status_code, 201)
+        r = self.post("h₃ed-", "to smell")  # the first has no meaning yet: ambiguous
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("without a meaning", r.json()["detail"])
+        bite = self.client.get("/api/roots").json()[0]
+        self.client.put(f"/api/roots/{bite['id']}", {"form": "*h₃ed-", "meaning": "to bite"}, content_type="application/json")
+        smell = self.post("*h₃éd-", "to smell")
+        self.assertEqual(smell.status_code, 201, smell.content)
+        self.assertEqual(self.post("h₃ed-", "smell").status_code, 400)  # the same meaning
+        self.assertEqual(self.post("h₃ed-").status_code, 400)  # a third needs a meaning
+        # Wiktionary's short meanings pick the right one; a new one makes a third
+        pie = Language.objects.get(ancestor=True)
+        self.assertEqual(get_or_create_root(pie, "*h₃ed-", "bite")[0].pk, bite["id"])
+        self.assertEqual(get_or_create_root(pie, "*h₃ed-", "smell")[0].pk, smell.json()["id"])
+        self.assertEqual(get_or_create_root(pie, "*h₃ed-", ""), (None, False))
+        self.assertTrue(get_or_create_root(pie, "*h₃ed-", "hate")[1])

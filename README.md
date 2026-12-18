@@ -241,7 +241,9 @@ What the importer does:
   in a chain (“pie *h̥₁gʷnis ← *h₁n̥gʷnís”).
 - **Roots**: an inherited word can be filed under the PIE roots it comes from (*\*h₂wes-*), in the
   editor or many at once on the Roots page (editors), and the word list filters by root. Spellings
-  differing only in stress accents are one root (an acute on a consonant, ḱ ǵ, is not stress).
+  differing only in stress accents are one root (an acute on a consonant, ḱ ǵ, is not stress);
+  roots that share a form (*\*h₃ed-* ‘to bite’, ‘to smell’) are told apart by their meaning: in the
+  editor, type the meaning after the form (“h₃ed- to smell”) to add the second one.
   *Find roots on Wiktionary* (Roots page, or `manage.py fill_roots [--dry-run]`) reads the
   reconstruction page of each inherited word without a root, which usually names the root, in
   the background (about one request per 50 words, paced; an interrupted run keeps what it found).

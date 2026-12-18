@@ -53,20 +53,79 @@ def serialize_roots(roots, counts: dict | None = None) -> list[dict]:
     return out
 
 
-def get_or_create_root(language, form: str, meaning: str = ""):
-    """The root with this spelling (accents aside), made if new; a meaning fills in an empty one."""
+def starred(form: str) -> str:
+    form = form.strip()
+    return form if form.startswith("*") else "*" + form
+
+
+def meaning_key(meaning: str) -> str:
+    """‘To bite’ → bite: what makes two meanings of a root the same."""
+    m = re.sub(r"[‘’'\"“”]", "", (meaning or "").lower())
+    m = re.sub(r"^to\s+", "", m.strip())
+    return " ".join(m.split())
+
+
+def root_clash(language, form: str, meaning: str = "", exclude=None) -> str | None:
+    """Why a root with this form and meaning can't be added (or renamed to), or None.
+
+    Several roots may share a form (*h₃ed- “to bite”, *h₃ed- “to smell”) if their meanings tell
+    them apart; so a second one needs a meaning, and so does the first."""
     from .models import Root
 
-    form = form.strip()
-    if not form.startswith("*"):
-        form = "*" + form
-    root = Root.objects.filter(language=language, key=root_key(form)).first()
-    if root is None:
-        return Root.objects.create(language=language, form=form, meaning=meaning.strip()[:200]), True
-    if meaning and not root.meaning:
-        root.meaning = meaning.strip()[:200]
+    form = starred(form)
+    same = Root.objects.filter(language=language, key=root_key(form))
+    if exclude is not None:
+        same = same.exclude(pk=exclude.pk)
+    same = list(same)
+    if not same:
+        return None
+    wanted = meaning_key(meaning)
+    for r in same:
+        if meaning_key(r.meaning) == wanted:
+            if wanted:
+                return f"{r.form} ‘{r.meaning}’ is already there."
+            return (f"{r.form} is already there. If this is another root with the same form, "
+                    "give it a meaning to tell the two apart.")
+    if not wanted:
+        return (f"{same[0].form} is already there. If this is another root with the same form, "
+                "give it a meaning to tell them apart.")
+    unlabelled = next((r for r in same if not r.meaning), None)
+    if unlabelled:
+        return (f"{unlabelled.form} is already there without a meaning: give it one first, "
+                "so the two roots with this form can be told apart.")
+    return None
+
+
+def get_or_create_root(language, form: str, meaning: str = ""):
+    """The root with this spelling (accents aside) and meaning, made if new (as from Wiktionary).
+
+    With one root of that form, a meaning that fits it (or none) picks it, and fills in its
+    meaning if it has none; a clearly different meaning makes a second root of the same form
+    (*h₃ed- “bite” and “smell”). Returns (None, False) when it can't tell which one is meant."""
+    from .models import Root
+
+    form, meaning = starred(form), meaning.strip()[:200]
+    same = list(Root.objects.filter(language=language, key=root_key(form)))
+    wanted = meaning_key(meaning)
+    if not same:
+        return Root.objects.create(language=language, form=form, meaning=meaning), True
+    exact = [r for r in same if meaning_key(r.meaning) == wanted]
+    if exact:
+        return exact[0], False
+    if not wanted:
+        return (same[0], False) if len(same) == 1 else (None, False)
+    loose = [r for r in same if r.meaning and (wanted in meaning_key(r.meaning) or meaning_key(r.meaning) in wanted)]
+    if len(loose) == 1:
+        return loose[0], False
+    unlabelled = [r for r in same if not r.meaning]
+    if len(same) == 1 and unlabelled:
+        root = unlabelled[0]
+        root.meaning = meaning
         root.save(update_fields=["meaning"])
-    return root, False
+        return root, False
+    if unlabelled or loose:
+        return None, False  # can't tell which
+    return Root.objects.create(language=language, form=form, meaning=meaning), True
 
 
 # ---------------------------------------------------------------------------
@@ -248,6 +307,8 @@ def fill_from_wiktionary(*, dry_run: bool = False, on_progress=None) -> dict:
                 return
             with transaction.atomic():
                 root, made = get_or_create_root(language, root_form, meaning)
+                if root is None:
+                    return
                 stats["new_roots"] += made
                 for entry_id in by_form.get(form, []):
                     EntryRoot.objects.get_or_create(entry_id=entry_id, root=root,

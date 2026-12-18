@@ -181,18 +181,29 @@ const rootKey = (s) => {
   }
   return out.join('').normalize('NFC').toLowerCase()
 }
+// what tells two meanings of one form apart (*h₃ed- ‘to bite’, ‘to smell’), as on the server
+const meaningKey = (m) => (m || '').toLowerCase().replace(/[‘’'"“”]/g, '').trim().replace(/^to\s+/, '').replace(/\s+/g, ' ')
 async function findRoots(q) {
-  const key = rootKey(q)
+  // “h₃ed- to smell”: a form, then optionally its meaning (to add a second root of that form)
+  const [typedForm, ...rest] = q.trim().split(/\s+/)
+  const typedMeaning = rest.join(' ').replace(/^[‘'"“]|[’'"”]$/g, '')
+  const key = rootKey(typedForm || '')
   if (!key) return []
   const taken = new Set(form.value.roots.map((r) => r.id))
-  const roots = (store.meta.roots || []).filter((r) => !taken.has(r.id))
-  const found = roots.filter((r) => rootKey(r.form).includes(key) || r.meaning.toLowerCase().includes(q.trim().toLowerCase()))
+  const all = store.meta.roots || []
+  const roots = all.filter((r) => !taken.has(r.id))
+  const found = roots.filter((r) => typedMeaning
+    ? rootKey(r.form).includes(key) && meaningKey(r.meaning).includes(meaningKey(typedMeaning))
+    : rootKey(r.form).includes(key) || r.meaning.toLowerCase().includes(q.trim().toLowerCase()))
     .sort((a, b) => (rootKey(a.form).startsWith(key) ? 0 : 1) - (rootKey(b.form).startsWith(key) ? 0 : 1) || a.form.localeCompare(b.form))
     .slice(0, 12)
     .map((r) => ({ value: r.id, label: r.form, hint: r.meaning, root: r }))
-  if (!roots.some((r) => rootKey(r.form) === key) && !form.value.roots.some((r) => rootKey(r.form) === key)) {
-    const written = q.trim().startsWith('*') ? q.trim() : `*${q.trim()}`
-    found.push({ value: `new:${key}`, label: `Add ${written} as a new root`, create: written })
+  const sameForm = all.filter((r) => rootKey(r.form) === key)
+  const written = typedForm.startsWith('*') ? typedForm : `*${typedForm}`
+  if (!sameForm.length) {
+    found.push({ value: `new:${key}`, label: `Add ${written}${typedMeaning ? ` ‘${typedMeaning}’` : ''} as a new root`, create: written, meaning: typedMeaning })
+  } else if (typedMeaning && !sameForm.some((r) => !r.meaning || meaningKey(r.meaning) === meaningKey(typedMeaning))) {
+    found.push({ value: `new:${key}:${typedMeaning}`, label: `Add another ${written}, ‘${typedMeaning}’`, create: written, meaning: typedMeaning })
   }
   return found
 }
@@ -200,7 +211,7 @@ async function addRoot(option) {
   let root = option.root
   if (option.create) {
     try {
-      root = await api.post('/roots', { form: option.create })
+      root = await api.post('/roots', { form: option.create, meaning: option.meaning || '' })
       await loadMeta()
     } catch (e) {
       toast('Could not add the root', { kind: 'error', subtitle: e.message })
@@ -660,7 +671,7 @@ function cancel() {
           </span>
           <span v-if="!form.roots.length" class="none">None: an inherited word can be filed under the PIE root it comes from (*h₂wes-), to find all words from that root.</span>
         </div>
-        <AppCombobox class="wide" :search="findRoots" clear-on-pick aria-label="Find a root" placeholder="Add a root… type it, e.g. h₂wes-" @pick="addRoot" />
+        <AppCombobox class="wide" :search="findRoots" clear-on-pick aria-label="Find a root" placeholder="Add a root… e.g. h₂wes-, or h₃ed- to smell" @pick="addRoot" />
       </div>
     </section>
 

@@ -333,7 +333,8 @@ class Borrowing(models.Model):
 class Root(models.Model):
     """A root in an ancestor language (PIE *h₂wes- “to dwell”) that inherited words come from.
 
-    ``key`` identifies it whatever the accents: *h₂wés- and h₂wes- are the same root.
+    ``key`` identifies it whatever the accents: *h₂wés- and h₂wes- are the same root. Roots that
+    sound the same (*h₃ed- “to bite”, *h₃ed- “to smell”) are told apart by their meaning.
     """
 
     language = models.ForeignKey(Language, on_delete=models.CASCADE, related_name="roots")
@@ -343,7 +344,7 @@ class Root(models.Model):
 
     class Meta:
         ordering = ["key"]
-        constraints = [models.UniqueConstraint(fields=["language", "key"], name="unique_root")]
+        constraints = [models.UniqueConstraint(fields=["language", "key", "meaning"], name="unique_root")]
 
     def save(self, *args, **kwargs):
         from .text import root_key

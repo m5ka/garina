@@ -114,7 +114,7 @@ class LanguageIndex:
             keys = {language_key(name) for name in [lang.name, *lang.aliases]}
             for key in keys:
                 self.by_key.setdefault(key, lang)
-            if lang.sources or lang.ignored or not lang.relatives:
+            if lang.sources or lang.ignored or lang.ancestor or not lang.relatives:
                 self.known |= keys
 
     def get(self, name: str, create: bool = True):
@@ -134,11 +134,19 @@ class LanguageIndex:
 
     def detect(self, text: str):
         """→ [(Language or None if not created yet, key, kind)], skipping ignored languages.
-        Creates nothing."""
+        Words from an ancestor language (PIE) are “inherited”, also after a doubtful “?” or
+        “←” (“? pie *wreh₃kʷos”). Creates nothing."""
+        found = detect(text, self.known)
+        ancestors = {k for k, lang in self.by_key.items() if lang.ancestor}
+        if ancestors:
+            doubtful = "\n".join(re.sub(r"^(?:[?←<]\s*)+", "", c) for c in _clauses(text) if c[:1] in "?←<")
+            found += [(k, kind) for k, kind in detect(doubtful, ancestors) if (k, kind) not in found]
         out = []
-        for key, kind in detect(text, self.known):
+        for key, kind in found:
             lang = self.by_key.get(key)
-            if lang is None or not lang.ignored:
+            if lang is not None and lang.ancestor:
+                kind = "inherited"
+            if (lang is None or not lang.ignored) and (lang, key, kind) not in out:
                 out.append((lang, key, kind))
         return out
 

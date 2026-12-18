@@ -59,6 +59,7 @@ class LanguageOut(Schema):
     wiktionary_name: str = ""  # as set; empty = the name, capitalised
     link_name: str = ""  # the name actually used in Wiktionary links
     strip_marks: bool = False
+    ancestor: bool = False
     linked: int = 0  # after a save: words newly linked to it because of a name added
 
 
@@ -67,6 +68,7 @@ class LanguageIn(Schema):
     wiktionary_name: str | None = Field(default=None, max_length=80)  # None: unchanged
     # other names and abbreviations (fr, frz.) it is recognised by; None: unchanged
     aliases: list[Label] | None = Field(default=None, max_length=100)
+    ancestor: bool | None = None  # an ancestor of Oderian (PIE): its words are inherited
     strip_marks: bool | None = None
 
 
@@ -82,7 +84,7 @@ class BorrowingOut(Schema):
 
 class BorrowingIn(Schema):
     language: str = Field(min_length=1, max_length=80)  # a name: existing (or merged alias) or new
-    kind: Literal["borrowing", "calque"] = "borrowing"
+    kind: Literal["borrowing", "calque", "inherited"] = "borrowing"
 
 
 class CognateOut(Schema):
@@ -123,6 +125,21 @@ class CognateIn(Schema):
     url: str = Field(default="", max_length=500)
 
 
+class RootOut(Schema):
+    id: int
+    form: str
+    meaning: str
+    language: str
+    url: str = ""
+    count: int = 0  # words filed under it
+
+
+class RootIn(Schema):
+    form: str = Field(min_length=1, max_length=80)
+    meaning: str = Field(default="", max_length=200)
+    language_id: int | None = Field(default=None, ge=1, le=2_000_000_000)  # default: the (first) ancestor
+
+
 class DetectedBorrowing(Schema):
     language_id: int | None  # None: not in the dictionary yet; created when the entry is saved
     language: str
@@ -144,6 +161,7 @@ class MetaOut(Schema):
     entry_count: int
     affix_count: int
     languages: list[LanguageOut]
+    roots: list[RootOut] = []
 
 
 # --- list rows -------------------------------------------------------------
@@ -257,6 +275,7 @@ class EntryOut(Schema):
     borrowings: list[BorrowingOut]
     cognates: list[CognateOut] = []
     see_also: list[SeeAlsoOut] = []
+    roots: list[RootOut] = []
     notes: str
     date_added: dt.date | None
     source: str
@@ -303,6 +322,7 @@ class EntryIn(Schema):
     etymology_link_ids: list[Id] = Field(default=[], max_length=100)
     # those of etymology_link_ids only mentioned for comparison (“cf. crgān”), not derived from
     etymology_compare_ids: list[Id] = Field(default=[], max_length=100)
+    root_ids: list[Id] | None = Field(default=None, max_length=20)  # None: leave the roots as they are
     synonym_ids: list[Id] | None = Field(default=None, max_length=200)  # None: leave the synonyms as they are
     borrowings: list[BorrowingIn] = Field(default=[], max_length=50)
     cognates: list[CognateIn] = Field(default=[], max_length=200)

@@ -26,14 +26,10 @@ def parse_word_list(text: str) -> list[str]:
     return words
 
 
-def tag_words(tag: Tag, words: list[str], *, apply: bool, user=None, skip=()) -> dict:
-    """Find the words' entries and add the tag to each top-level meaning (sub-senses keep theirs).
-
-    Words are matched by exact headword first; failing that, ignoring accents and case if that
-    leaves one spelling. Homonyms are all tagged. With apply=False nothing changes: the result is the
-    preview, whose `to_confirm` lists the meanings of homonyms and of words with several meanings,
-    for the editor to untick; their ids go in `skip`. Only adds: running it again changes nothing.
-    """
+def match_words(words: list[str]) -> dict:
+    """Find the entries of pasted headwords: exactly, or ignoring accents and case if that leaves
+    one spelling (several: “ambiguous”, left out). Homonyms all match.
+    → {found: {word: [entry ids]}, unaccented: [{word, headword}], missing, ambiguous}"""
     exact, loose = defaultdict(list), defaultdict(set)
     for pk, headword in Entry.objects.values_list("pk", "headword"):
         exact[headword.strip()].append(pk)
@@ -48,12 +44,26 @@ def tag_words(tag: Tag, words: list[str], *, apply: bool, user=None, skip=()) ->
                 ambiguous.append(word)  # several accented spellings: don't guess
                 continue
             if spellings:
-                ids = exact[next(iter(spellings))]
-                unaccented.append(word)
+                spelling = next(iter(spellings))
+                ids = exact[spelling]
+                unaccented.append({"word": word, "headword": spelling})
         if ids:
             found[word] = ids
         else:
             missing.append(word)
+    return {"found": found, "unaccented": unaccented, "missing": missing, "ambiguous": ambiguous}
+
+
+def tag_words(tag: Tag, words: list[str], *, apply: bool, user=None, skip=()) -> dict:
+    """Find the words' entries and add the tag to each top-level meaning (sub-senses keep theirs).
+
+    Words are matched by exact headword first; failing that, ignoring accents and case if that
+    leaves one spelling. Homonyms are all tagged. With apply=False nothing changes: the result is the
+    preview, whose `to_confirm` lists the meanings of homonyms and of words with several meanings,
+    for the editor to untick; their ids go in `skip`. Only adds: running it again changes nothing.
+    """
+    match = match_words(words)
+    found, missing, ambiguous = match["found"], match["missing"], match["ambiguous"]
 
     entry_ids = {pk for ids in found.values() for pk in ids}
     glosses = list(
@@ -96,7 +106,7 @@ def tag_words(tag: Tag, words: list[str], *, apply: bool, user=None, skip=()) ->
         "skipped": len(skip & {g for g, _, _ in glosses} - tagged),
         "missing": missing,
         "ambiguous": ambiguous,
-        "unaccented": [{"word": w, "headword": headwords[found[w][0]]} for w in unaccented],
+        "unaccented": match["unaccented"],
         "homonyms": [w for w, ids in found.items() if len(ids) > 1],
         # Entries whose meanings are offered as checkboxes before applying.
         "to_confirm": sorted(

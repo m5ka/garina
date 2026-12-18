@@ -22,6 +22,7 @@ export const router = createRouter({
     },
     { path: '/new', name: 'new', component: () => import('./views/EntryEditor.vue'), beforeEnter: editorOnly, meta: { title: 'New entry' } },
     { path: '/tags', name: 'tags', component: () => import('./views/TagsView.vue'), beforeEnter: editorOnly, meta: { title: 'Tags & labels' } },
+    { path: '/roots', name: 'roots', component: () => import('./views/RootsView.vue'), beforeEnter: editorOnly, meta: { title: 'Roots' } },
     { path: '/languages', name: 'languages', component: () => import('./views/LanguagesView.vue'), beforeEnter: editorOnly, meta: { title: 'Languages' } },
     { path: '/about', name: 'about', component: () => import('./views/AboutView.vue'), meta: { title: 'About' } },
     { path: '/:pathMatch(.*)*', redirect: '/' },

@@ -12,10 +12,11 @@ const periodOptions = (meta) => meta.periods.map((p) => ({ value: p.slug, label:
 const byName = (a, b) => a.name.localeCompare(b.name)
 
 export const ORIGIN_TYPES = [
+  { value: 'inherited', label: 'Inherited', help: 'from Proto-Indo-European' },
   { value: 'borrowing', label: 'Borrowed', help: 'from another language' },
   { value: 'calque', label: 'Calqued', help: 'translated part by part' },
   { value: 'derived', label: 'Formed from Oderian words', help: 'the etymology links to other entries' },
-  { value: 'other', label: 'Other etymology', help: 'e.g. a PIE root, without links' },
+  { value: 'other', label: 'Other etymology', help: 'none of the above, e.g. imitative' },
   { value: 'none', label: 'No etymology yet' },
 ]
 
@@ -73,10 +74,16 @@ export function filterGroups(meta, { affixes = false, editor = false } = {}) {
       sections: [
         { type: 'multi', param: 'etym_type', label: 'Kind of origin', options: ORIGIN_TYPES },
         {
-          type: 'multi', param: 'language', label: 'Borrowed or calqued from', searchable: true,
+          type: 'multi', param: 'language', label: 'Inherited, borrowed or calqued from', searchable: true,
           help: 'With “Borrowed” or “Calqued” ticked above, only that kind.',
           options: meta.languages.filter((l) => !l.ignored && l.entry_count).sort(byName)
             .map((l) => ({ value: String(l.id), label: l.name, count: l.entry_count })),
+        },
+        {
+          type: 'multi', param: 'root', label: 'From the root', searchable: true,
+          help: 'Inherited words filed under a root, e.g. *h₂wes-.',
+          options: (meta.roots || []).filter((r) => r.count)
+            .map((r) => ({ value: String(r.id), label: r.meaning ? `${r.form} ‘${r.meaning}’` : r.form, count: r.count })),
         },
         {
           type: 'multi', param: 'cognate', label: 'Has cognates in', searchable: true,
@@ -95,7 +102,10 @@ export function filterGroups(meta, { affixes = false, editor = false } = {}) {
   if (editor) {
     groups.push({
       key: 'editorial', label: 'Editorial', native: 'frmeditis', icon: 'WarningAlt',
-      sections: [{ type: 'check', param: 'review', label: 'Needs review' }],
+      sections: [
+        { type: 'check', param: 'review', label: 'Needs review' },
+        { type: 'check', param: 'no_root', label: 'Inherited, no root yet' },
+      ],
     })
   }
   return groups
@@ -117,7 +127,7 @@ export function sortOptions({ affixes = false, editor = false } = {}) {
     { field: 'date', group: 'History', label: 'Date coined', asc: 'Oldest first', desc: 'Newest first' },
     {
       field: 'origin_type', group: 'Etymology', label: 'Kind of origin',
-      asc: 'Borrowed, calqued, formed, other', desc: 'Other, formed, calqued, borrowed',
+      asc: 'Inherited, borrowed, calqued, formed, other', desc: 'Other, formed, calqued, borrowed, inherited',
     },
     { field: 'language', group: 'Etymology', label: 'Source language', asc: 'A → Z', desc: 'Z → A' },
     { field: 'derived', group: 'Etymology', label: 'Words formed from it', asc: 'Most first', desc: 'Fewest first' },
@@ -157,9 +167,9 @@ export function columns(meta, opts = {}) {
 export const FILTER_PARAMS = [
   'starts', 'ends', 'contains', 'pos', 'gender', 'transitivity', 'stem', 'meaning', 'tag', 'label',
   'examples', 'origin', 'period', 'later', 'obsolete', 'date_from', 'date_to', 'etym_type', 'language', 'cognate',
-  'borrow_kind', 'borrowed', 'formed_with', 'etymology', 'review',
+  'root', 'borrow_kind', 'borrowed', 'formed_with', 'etymology', 'review', 'no_root',
 ]
-export const BOOLEAN_PARAMS = new Set(['examples', 'later', 'obsolete', 'review', 'borrowed'])
+export const BOOLEAN_PARAMS = new Set(['examples', 'later', 'obsolete', 'review', 'borrowed', 'no_root'])
 
 /** Query parameters a section writes (a date range writes two). */
 export const sectionParams = (s) => (s.to ? [s.param, s.to] : [s.param])
@@ -194,6 +204,8 @@ export function describeFilter(param, value, groups, names = {}) {
     formed_with: () => `formed with ${names[value] || `#${value}`}`,
     language: () => `from ${list()}`,
     cognate: () => `cognates in ${list()}`,
+    root: () => `from ${list()}`,
+    no_root: () => 'inherited, no root yet',
     etym_type: () => list().toLowerCase(),
     etymology: () => `etymology contains “${value}”`,
     borrow_kind: () => (value === 'calque' ? 'calques only' : 'borrowings only'),

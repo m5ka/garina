@@ -155,7 +155,7 @@ function senseNumbers(pos) {
         <span v-if="pi < entry.parts_of_speech.length - 1" class="visually-hidden">Next part of speech</span>
       </section>
 
-      <section v-if="entry.etymology || entry.etymology_links.length || entry.borrowings.length" class="block">
+      <section v-if="entry.etymology || entry.etymology_links.length || entry.borrowings.length || entry.roots?.length" class="block">
         <h3 class="block-title">Etymology</h3>
         <p class="ety"><EtymologyText :text="entry.etymology" :links="entry.etymology_links" :external="entry.etymology_wiktionary" /></p>
         <p v-if="entry.borrowings.length" class="borrowings">
@@ -164,8 +164,16 @@ function senseNumbers(pos) {
             :key="`${b.language_id}-${b.kind}`"
             class="borrow-label"
             :to="{ name: 'lexicon', query: { language: b.language_id, etym_type: b.kind } }"
-            :title="`Other ${b.kind === 'calque' ? 'calques of' : 'words borrowed from'} ${b.language}`"
-          >{{ b.kind === 'calque' ? 'calque of' : 'borrowed from' }} <strong>{{ b.language }}</strong> →</RouterLink>
+            :title="`Other ${{ calque: 'calques of', inherited: 'words inherited from' }[b.kind] || 'words borrowed from'} ${b.language}`"
+          >{{ { calque: 'calque of', inherited: 'inherited from' }[b.kind] || 'borrowed from' }} <strong>{{ b.language }}</strong> →</RouterLink>
+        </p>
+        <p v-if="entry.roots?.length" class="roots">
+          <span class="roots-label">{{ entry.roots.length === 1 ? 'Root' : 'Roots' }}</span>
+          <span v-for="r in entry.roots" :key="r.id" class="root">
+            <RouterLink :to="{ name: 'lexicon', query: { root: r.id } }" :title="`All words from ${r.form}`" class="root-form">{{ r.form }}</RouterLink>
+            <span v-if="r.meaning" class="root-meaning">‘{{ r.meaning }}’</span>
+            <a v-if="r.url" :href="r.url" target="_blank" rel="noopener noreferrer" class="root-wiki" :title="`${r.form} on Wiktionary`"><CdsIcon name="Launch" /><span class="visually-hidden">{{ r.form }} on Wiktionary (opens in a new tab)</span></a>
+          </span>
         </p>
       </section>
 
@@ -475,5 +483,45 @@ function senseNumbers(pos) {
 }
 .borrow-label:focus-visible {
   outline: 2px solid var(--cds-focus);
+}
+.roots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+}
+.roots-label {
+  color: var(--cds-text-secondary);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.root {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+.root-form {
+  font-style: italic;
+  font-weight: 600;
+  text-decoration: none;
+  border-bottom: 1px dotted currentColor;
+}
+.root-form:hover {
+  border-bottom-style: solid;
+}
+.root-meaning {
+  color: var(--cds-text-secondary);
+}
+.root-wiki {
+  display: inline-flex;
+  align-self: center;
+  color: var(--cds-link-primary);
+}
+.root-wiki svg {
+  width: 0.75rem;
+  height: 0.75rem;
 }
 </style>

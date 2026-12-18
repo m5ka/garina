@@ -283,7 +283,7 @@ _ETY_STOPWORDS = {
     "with", "via", "see", "cf", "calque", "latin", "greek", "english", "french", "german",
     "gaulish", "gothic", "old", "late", "possibly", "probably", "perhaps", "back", "formed",
     "influenced", "loan", "borrowed", "compound", "suffix", "prefix", "after", "also", "plus",
-    "compare", "contrast", "akin", "related", "cp",
+    "compare", "contrast", "akin", "related", "cp", "pie",
 }
 # Words after one of these, in the same clause, are mentioned for comparison, not derived from:
 # “grgas + -ān, cf. crgān”. A clause ends at a semicolon, a bracket or a new line.
@@ -318,3 +318,75 @@ def etymology_mentions(text: str):
         if "-" not in word and len(word) < 3 and not re.search("[āēīū]", word):
             continue
         yield word, quoted, compare_from is None
+
+
+# ---------------------------------------------------------------------------
+# Reconstructed (PIE) forms
+# ---------------------------------------------------------------------------
+
+# Only PIE is written with these: laryngeals (h₁ h₂ h₃, H), aspiration and labialisation marks,
+# palatals and syllabic resonants (r̥ l̥ m̥ n̥). Oderian, Latin and the like never are.
+_PIE_MARK = re.compile(r"h[₁₂₃]|h\u0325[₁₂₃]|H|[ʰʷḱǵ]|[rlmn]\u0325")
+_ACCENTS = {"\u0301", "\u0300"}
+
+
+def looks_pie(form: str) -> bool:
+    form = form or ""
+    return bool(_PIE_MARK.search(unicodedata.normalize("NFC", form)) or _PIE_MARK.search(unicodedata.normalize("NFD", form)))
+
+
+_STRESSABLE = set("aeiouyAEIOUY")
+
+
+def root_key(form: str) -> str:
+    """*h₂wés- → h₂wes-: what makes two spellings of a root the same (stress accents, the
+    asterisk and case aside). An acute on a consonant is not stress but a palatal (ḱ, ǵ), and
+    length marks count too, so those stay."""
+    out, base = [], ""
+    for c in unicodedata.normalize("NFD", (form or "").strip().lstrip("*")):
+        if unicodedata.combining(c):
+            # stress on a vowel or on a syllabic resonant (ŕ̥: r, ring below, acute)
+            if c in _ACCENTS and (base in _STRESSABLE or (out and out[-1] == "\u0325")):
+                continue
+        else:
+            base = c
+        out.append(c)
+    return unicodedata.normalize("NFC", "".join(out)).lower()
+
+
+# A clause's words: runs of anything but spaces and the separators between forms. A slash
+# without spaces belongs to the form (*Hé/óliseh₂, *-r̥/n̥); one between spaces is its own word.
+_TOKEN = re.compile(r"[^\s+←<>,;~]+")
+_LEADING = {"?", "←", "<"}
+
+
+def add_pie_prefix(text: str) -> str:
+    """Write bare PIE forms the way other languages are: “swéḱruh₂” → “pie *swéḱruh₂”.
+
+    A clause (between semicolons and line breaks) that starts with a PIE-looking form, perhaps
+    after “?”, gets “pie” in front and an asterisk on each PIE-looking form in it:
+    “h̥₁gʷnis ← h₁n̥gʷnís” → “pie *h̥₁gʷnis ← *h₁n̥gʷnís”; “h₂éh₂th₂el- + -ām” →
+    “pie *h₂éh₂th₂el- + -ām”. Clauses that start with anything else (a language name, an
+    Oderian word, “imitative”, an already starred form) are left alone.
+    """
+    parts = re.split(r"([;\n])", text or "")
+    for i in range(0, len(parts), 2):
+        clause = parts[i]
+        tokens = list(_TOKEN.finditer(clause))
+        first = next((t for t in tokens if t.group() not in _LEADING), None)
+        if first is None or not looks_pie(first.group()):
+            continue
+        out, last = [], 0
+        for t in tokens:
+            if t.start() < first.start():
+                continue
+            out.append(clause[last:t.start()])
+            if t is first:
+                out.append("pie ")
+            # “(*wis(s)léh₂)”: the asterisk goes after an opening bracket, and only once
+            opening = re.match(r"\(*", t.group()).group()
+            word = t.group()[len(opening):]
+            out.append(opening + ("*" + word if looks_pie(word) and not word.startswith("*") else word))
+            last = t.end()
+        parts[i] = "".join(out) + clause[last:]
+    return "".join(parts)

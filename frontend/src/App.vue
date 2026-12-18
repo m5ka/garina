@@ -41,6 +41,7 @@ async function randomWord() {
       <cds-header-nav-item href="/about" :is-active="(route.name === 'about') || null" @click="go($event, '/about')">About</cds-header-nav-item>
       <cds-header-nav-item v-if="store.session.editor" href="/tags" :is-active="(route.name === 'tags') || null" title="Only for editors" @click="go($event, '/tags')">Tags &amp; labels<CdsIcon name="Lock" class="editor-lock" /></cds-header-nav-item>
       <cds-header-nav-item v-if="store.session.editor" href="/languages" :is-active="(route.name === 'languages') || null" title="Only for editors" @click="go($event, '/languages')">Languages<CdsIcon name="Lock" class="editor-lock" /></cds-header-nav-item>
+      <cds-header-nav-item v-if="store.session.editor" href="/roots" :is-active="(route.name === 'roots') || null" title="Only for editors" @click="go($event, '/roots')">Roots<CdsIcon name="Lock" class="editor-lock" /></cds-header-nav-item>
     </cds-header-nav>
     <!-- Small screens: Carbon hides the header links and shows them in this menu instead. -->
     <cds-side-nav ref="sideNav" aria-label="Menu" collapse-mode="responsive" is-not-persistent>
@@ -49,6 +50,7 @@ async function randomWord() {
         <cds-side-nav-link href="/about" :active="(route.name === 'about') || null" @click="go($event, '/about')">About</cds-side-nav-link>
         <cds-side-nav-link v-if="store.session.editor" href="/tags" :active="(route.name === 'tags') || null" title="Only for editors" @click="go($event, '/tags')">Tags &amp; labels<CdsIcon name="Lock" class="editor-lock" /></cds-side-nav-link>
         <cds-side-nav-link v-if="store.session.editor" href="/languages" :active="(route.name === 'languages') || null" title="Only for editors" @click="go($event, '/languages')">Languages<CdsIcon name="Lock" class="editor-lock" /></cds-side-nav-link>
+        <cds-side-nav-link v-if="store.session.editor" href="/roots" :active="(route.name === 'roots') || null" title="Only for editors" @click="go($event, '/roots')">Roots<CdsIcon name="Lock" class="editor-lock" /></cds-side-nav-link>
       </cds-side-nav-items>
     </cds-side-nav>
     <div class="cds--header__global">

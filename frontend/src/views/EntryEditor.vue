@@ -167,6 +167,49 @@ const entrySearch = (taken) => async (q) => {
 const findEntries = entrySearch(() => form.value.etymology_links)
 const findSynonyms = entrySearch(() => form.value.synonyms)
 
+// --- roots (PIE *h₂wes-): matched ignoring accents and the asterisk, as on the server
+const rootKey = (s) => {
+  // stress accents on vowels (and on syllabic r̥ l̥ m̥ n̥) don't count; an acute on a consonant is a
+  // palatal (ḱ ǵ) and does, like length marks
+  const out = []
+  let base = ''
+  for (const c of s.trim().replace(/^\*+/, '').normalize('NFD')) {
+    if (/\p{M}/u.test(c)) {
+      if ((c === '\u0301' || c === '\u0300') && (/[aeiouy]/i.test(base) || out[out.length - 1] === '\u0325')) continue
+    } else base = c
+    out.push(c)
+  }
+  return out.join('').normalize('NFC').toLowerCase()
+}
+async function findRoots(q) {
+  const key = rootKey(q)
+  if (!key) return []
+  const taken = new Set(form.value.roots.map((r) => r.id))
+  const roots = (store.meta.roots || []).filter((r) => !taken.has(r.id))
+  const found = roots.filter((r) => rootKey(r.form).includes(key) || r.meaning.toLowerCase().includes(q.trim().toLowerCase()))
+    .sort((a, b) => (rootKey(a.form).startsWith(key) ? 0 : 1) - (rootKey(b.form).startsWith(key) ? 0 : 1) || a.form.localeCompare(b.form))
+    .slice(0, 12)
+    .map((r) => ({ value: r.id, label: r.form, hint: r.meaning, root: r }))
+  if (!roots.some((r) => rootKey(r.form) === key) && !form.value.roots.some((r) => rootKey(r.form) === key)) {
+    const written = q.trim().startsWith('*') ? q.trim() : `*${q.trim()}`
+    found.push({ value: `new:${key}`, label: `Add ${written} as a new root`, create: written })
+  }
+  return found
+}
+async function addRoot(option) {
+  let root = option.root
+  if (option.create) {
+    try {
+      root = await api.post('/roots', { form: option.create })
+      await loadMeta()
+    } catch (e) {
+      toast('Could not add the root', { kind: 'error', subtitle: e.message })
+      return
+    }
+  }
+  if (root && !form.value.roots.some((r) => r.id === root.id)) form.value.roots.push(root)
+}
+
 // --- synonyms: linked both ways when saved
 function addSynonym(link) {
   if (!form.value.synonyms.some((l) => l.id === link.id)) form.value.synonyms.push(link)
@@ -595,9 +638,9 @@ function cancel() {
         </div>
       </div>
       <div class="links">
-        <span class="cds--label">Borrowed or calqued from</span>
+        <span class="cds--label">Inherited, borrowed or calqued from</span>
         <div v-for="(b, i) in form.borrowings" :key="b._key" class="borrow-row">
-          <AppDropdown v-model="b.kind" class="borrow-kind" :aria-label="`Kind of borrowing ${i + 1}`" :options="[{ value: 'borrowing', label: 'Borrowed from' }, { value: 'calque', label: 'Calque of' }]" />
+          <AppDropdown v-model="b.kind" class="borrow-kind" :aria-label="`Kind of borrowing ${i + 1}`" :options="[{ value: 'inherited', label: 'Inherited from' }, { value: 'borrowing', label: 'Borrowed from' }, { value: 'calque', label: 'Calque of' }]" />
           <AppCombobox v-model="b.language" class="borrow-lang" :options="sourceLanguages" :new-hint="newLanguage" :aria-label="`Language ${i + 1}`" placeholder="language, e.g. latin" />
           <button type="button" class="cds--btn cds--btn--ghost cds--btn--icon-only cds--btn--md" :aria-label="`Remove ${b.language || 'language'}`" @click="form.borrowings.splice(i, 1)"><CdsIcon name="Close" /></button>
         </div>
@@ -607,6 +650,17 @@ function cancel() {
           <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm" :disabled="!form.etymology" @click="detectLanguages">Detect in etymology</button>
         </div>
         <div class="cds--form__helper-text">A new name creates the language; it can be renamed or merged on the Languages page.</div>
+      </div>
+      <div class="links">
+        <span class="cds--label">Roots</span>
+        <div class="link-chips">
+          <span v-for="(r, i) in form.roots" :key="r.id" class="cds--tag cds--tag--md ety-chip">
+            <span class="cds--tag__label"><em class="root-form">{{ r.form }}</em> {{ r.meaning }}</span>
+            <button type="button" class="ety-remove" :title="`Remove ${r.form}`" :aria-label="`Remove root ${r.form}`" @click="form.roots.splice(i, 1)"><CdsIcon name="Close" /></button>
+          </span>
+          <span v-if="!form.roots.length" class="none">None: an inherited word can be filed under the PIE root it comes from (*h₂wes-), to find all words from that root.</span>
+        </div>
+        <AppCombobox class="wide" :search="findRoots" clear-on-pick aria-label="Find a root" placeholder="Add a root… type it, e.g. h₂wes-" @pick="addRoot" />
       </div>
     </section>
 
@@ -927,6 +981,10 @@ function cancel() {
 }
 .ety-remove {
   padding: 0.125rem;
+}
+.root-form {
+  font-family: var(--garina-serif);
+  font-weight: 600;
 }
 .wiki-preview {
   display: flex;

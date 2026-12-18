@@ -9,7 +9,7 @@ import { titleName } from '../lib/wiktionary.js'
 const filter = ref('')
 const editing = ref(null) // language id being edited
 const draftName = ref('')
-const draft = reactive({ wiktionary_name: '', strip_marks: false, aliases: [] })
+const draft = reactive({ wiktionary_name: '', strip_marks: false, aliases: [], ancestor: false })
 const newAlias = ref('')
 const mergeTarget = reactive({}) // language id → id to merge into
 
@@ -43,6 +43,7 @@ function startRename(l) {
   draft.wiktionary_name = l.wiktionary_name
   draft.strip_marks = l.strip_marks
   draft.aliases = [...l.aliases]
+  draft.ancestor = l.ancestor
   newAlias.value = ''
 }
 // Other names and abbreviations the language is recognised by in etymologies (fr → French).
@@ -101,7 +102,7 @@ const restore = (l) => run(() => api.post(`/languages/${l.id}/restore`), `${l.na
 
     <input v-model="filter" class="cds--text-input filter" placeholder="Filter languages…" aria-label="Filter languages" />
     <table class="sheet">
-      <thead><tr><th>language</th><th class="num" title="Words borrowed or calqued from it">borrowed</th><th class="num" title="Words with a cognate in it">cognates</th><th>Wiktionary</th><th>merge into</th><th></th></tr></thead>
+      <thead><tr><th>language</th><th class="num" title="Words inherited, borrowed or calqued from it">words</th><th class="num" title="Words with a cognate in it">cognates</th><th>Wiktionary</th><th>merge into</th><th></th></tr></thead>
       <tbody>
         <tr v-for="l in active" :key="l.id">
           <td>
@@ -127,6 +128,10 @@ const restore = (l) => run(() => api.post(`/languages/${l.id}/restore`), `${l.na
                   <input v-model="draft.strip_marks" type="checkbox" />
                   <span>Leave length marks out of links (<em>mālum</em> → <em>malum</em>, as for Latin)</span>
                 </label>
+                <label class="check">
+                  <input v-model="draft.ancestor" type="checkbox" />
+                  <span>An ancestor of Oderian (like Proto-Indo-European): its words are <em>inherited</em>, not borrowed</span>
+                </label>
                 <span class="edit-buttons">
                   <button class="cds--btn cds--btn--primary cds--btn--sm" :disabled="!draftName.trim()" @click="rename(l)">Save</button>
                   <button class="cds--btn cds--btn--ghost cds--btn--sm" @click="editing = null">Cancel</button>
@@ -136,11 +141,12 @@ const restore = (l) => run(() => api.post(`/languages/${l.id}/restore`), `${l.na
             <template v-else>
               <span class="lang-name">{{ l.name }}</span>
               <span v-if="l.aliases.length" class="aliases">also {{ l.aliases.join(', ') }}</span>
+              <span v-if="l.ancestor" class="aliases" title="Words from it are inherited, not borrowed">ancestor: words are inherited</span>
               <span v-if="l.ignored" class="aliases" title="Imports and “Detect in etymology” don’t treat it as a borrowing source">not a borrowing source</span>
             </template>
           </td>
           <td class="num mono">
-            <RouterLink v-if="l.entry_count" :to="{ name: 'lexicon', query: { language: l.id } }" :title="`Words borrowed or calqued from ${l.name}`">{{ l.entry_count }}</RouterLink>
+            <RouterLink v-if="l.entry_count" :to="{ name: 'lexicon', query: { language: l.id } }" :title="`Words ${l.ancestor ? 'inherited' : 'borrowed or calqued'} from ${l.name}`">{{ l.entry_count }}</RouterLink>
             <span v-else class="zero">0</span>
           </td>
           <td class="num mono">

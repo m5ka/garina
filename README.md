@@ -232,6 +232,19 @@ What the importer does:
   ignoring accents, homonyms, words with several meanings), then adds the topic to every top-level
   meaning of those words, with a revision for each entry. It only adds; running it twice changes
   nothing. The same from a terminal: `manage.py tag_words name words.txt [--dry-run]`.
+- **Inherited words** come from an *ancestor* language: Proto-Indo-European, known as *pie* (set on
+  the Languages page). Their etymologies are written like borrowings, “pie *h₁n̥gʷnís”: the
+  importer (and a one-off migration for existing entries) turns a bare PIE form (“swéḱruh₂”,
+  recognised by its laryngeals, ʰ ʷ ḱ ǵ or syllabic r̥ l̥ m̥ n̥) into “pie *swéḱruh₂”, and the word is
+  recorded as *inherited from* PIE: not a borrowing, its own kind of origin in the filters. Each
+  form links to its Wiktionary reconstruction page once that is known to exist, also later forms
+  in a chain (“pie *h̥₁gʷnis ← *h₁n̥gʷnís”).
+- **Roots**: an inherited word can be filed under the PIE roots it comes from (*\*h₂wes-*), in the
+  editor or many at once on the Roots page (editors), and the word list filters by root. Spellings
+  differing only in stress accents are one root (an acute on a consonant, ḱ ǵ, is not stress).
+  *Find roots on Wiktionary* (Roots page, or `manage.py fill_roots [--dry-run]`) reads the
+  reconstruction page of each inherited word without a root, which usually names the root, in
+  the background (about one request per 50 words, paced; an interrupted run keeps what it found).
 - **Wiktionary words in etymologies**: a word after a language name (“calque latin *professor*”,
   “cf. lat. *alcohol*”, “pgmc *\*sīlą*”) links to its Wiktionary page, using the same page names as
   cognates. Many such pages do not exist, so a word only becomes a link once Wiktionary has been

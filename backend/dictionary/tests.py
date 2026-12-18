@@ -539,7 +539,10 @@ class CognateApiTests(SignedInEditor, TestCase):
         self.assertEqual((meta["Welsh"]["cognate_count"], meta["Welsh"]["entry_count"]), (1, 0))
         self.assertEqual(meta["Proto-Celtic"]["link_name"], "Proto-Celtic")
         # a language only known from cognates is not taken for a borrowing source
-        self.assertEqual(LanguageIndex().detect("PIE *h₂ébōl"), [])
+        self.assertEqual(LanguageIndex().detect("Welsh afal"), [])
+        # … but the ancestor is: its words are inherited
+        pie = Language.objects.get(ancestor=True)
+        self.assertEqual(LanguageIndex().detect("PIE *h₂ébōl"), [(pie, "pie", "inherited")])
         self.assertEqual(self.ids(borrowed=True), [])
 
         # Wiktionary name and length marks are set on the Languages page; merging moves cognates
@@ -1039,3 +1042,102 @@ class LanguageAliasTests(SignedInEditor, TestCase):
         r = self.client.put(f"/api/languages/{french.pk}", {"name": "Français", "aliases": ["fr"]},
                             content_type="application/json").json()
         self.assertEqual(r["aliases"], ["French", "fr"])
+
+
+class PieRewriteTests(TestCase):
+    def test_bare_pie_forms_get_the_language_and_an_asterisk(self):
+        from dictionary.text import add_pie_prefix as f
+
+        cases = {
+            "swéḱruh₂": "pie *swéḱruh₂",
+            "h̥₁gʷnis ← h₁n̥gʷnís": "pie *h̥₁gʷnis ← *h₁n̥gʷnís",
+            "h₁és-; bʰ(e)wh₂-": "pie *h₁és-; pie *bʰ(e)wh₂-",
+            "h₂éh₂th₂el- + -ām": "pie *h₂éh₂th₂el- + -ām",
+            "? (*wis(s)léh₂)": "? pie (*wis(s)léh₂)",
+            "Hé/óliseh₂ (substrate?)": "pie *Hé/óliseh₂ (substrate?)",
+            "*h₂wes-": "pie *h₂wes-",
+            # left alone: other languages, Oderian words, unstarred non-PIE starts
+            "pgmc *sīlą": "pgmc *sīlą",
+            "mari + -eh₂neh₂": "mari + -eh₂neh₂",
+            "*ersitei ← h₁erséye-": "*ersitei ← h₁erséye-",
+            "calque fr oxygène": "calque fr oxygène",
+            "pie *h₂wes-": "pie *h₂wes-",
+        }
+        for before, after in cases.items():
+            self.assertEqual(f(before), after, before)
+            self.assertEqual(f(after), after, after)  # running it again changes nothing
+
+    def test_root_key_ignores_accents_and_asterisk(self):
+        from dictionary.text import root_key
+
+        self.assertEqual(root_key("*h₂wés-"), root_key("h₂wes-"))
+        self.assertNotEqual(root_key("*ḱewh₁-"), root_key("*kewh₁-"))  # a palatal is another sound
+
+
+class RootParsingTests(TestCase):
+    def test_roots_are_read_from_wiktionary_templates(self):
+        from dictionary.roots import parse_root
+
+        self.assertEqual(parse_root("{{etymon|ine-pro|id=water|:af|*wed-<id:water>|*-r̥<id:mass nouns>|pos=word}}", "*wódr̥"),
+                         ("root", "*wed-", "water"))
+        self.assertEqual(parse_root("{{etymon|ine-pro|id=dwell|pos=root}}", "*h₂wes-"), ("root", "*h₂wes-", "dwell"))
+        self.assertEqual(parse_root("From {{suffix|ine-pro|*ǵenh₁-|*-tis|t1=to produce|pos2=x}}.", "*ǵénh₁tis"),
+                         ("root", "*ǵenh₁-", "to produce"))
+        self.assertEqual(parse_root("{{etymon|ine-pro|:af|*swéḱuros<id:father-in-law>|*-eh₂}}", "*sweḱrúh₂"),
+                         ("word", "*swéḱuros", ""))
+        self.assertIsNone(parse_root("{{etymon|ine-pro|id=father-in-law|pos=word}}", "*swéḱuros"))
+        self.assertIsNone(parse_root(None, "*x"))
+
+
+@override_settings(GARINA_REQUIRE_2FA=False)
+class RootApiTests(SignedInEditor, TestCase):
+    def setUp(self):
+        super().setUp()
+        from dictionary.models import Language
+
+        self.pie = Language.objects.get(ancestor=True)
+        self.word = self.make("wesus", "pie *h₂wésus")
+        self.other = self.make("wastam", "pie *h₂wéstu")
+
+    def test_inherited_roots_filters_and_merging(self):
+        word = self.client.get(f"/api/entries/{self.word['id']}").json()
+        self.assertEqual([(b["language"], b["kind"]) for b in word["borrowings"]], [])  # detection is the editor's choice
+        r = self.client.post("/api/roots", {"form": "h₂wes-", "meaning": "to dwell"}, content_type="application/json")
+        self.assertEqual(r.status_code, 201, r.content)
+        root = r.json()
+        self.assertEqual(root["form"], "*h₂wes-")
+        dup = self.client.post("/api/roots", {"form": "*h₂wés-"}, content_type="application/json")
+        self.assertEqual(dup.status_code, 400)  # the same root, accents aside
+
+        body = {"headword": "wesus", "etymology": "pie *h₂wésus", "base_updated_at": word["updated_at"],
+                "borrowings": [{"language": "pie", "kind": "borrowing"}], "root_ids": [root["id"]],
+                "parts_of_speech": [{"pos": "noun", "glosses": [{"text": "x", "first_period": "classical"}]}]}
+        saved = self.client.put(f"/api/entries/{self.word['id']}", body, content_type="application/json").json()
+        self.assertEqual([r["form"] for r in saved["roots"]], ["*h₂wes-"])
+        # PIE is an ancestor: whatever was chosen, the word is inherited
+        self.assertEqual([(b["language"], b["kind"]) for b in saved["borrowings"]], [("Proto-Indo-European", "inherited")])
+        self.assertEqual(self.ids(root=root["id"]), ["wesus"])
+        self.assertEqual(self.ids(etym_type="inherited"), ["wesus"])
+        self.assertEqual(self.ids(no_root=True), [])
+
+        # a second spelling, merged into the first
+        other = self.client.post("/api/roots", {"form": "*h₂ews-"}, content_type="application/json").json()
+        r = self.client.post(f"/api/roots/{other['id']}/words", {"text": "wastam\nnowhere", "apply": True},
+                             content_type="application/json").json()
+        self.assertEqual((r["to_add"], r["missing"]), (1, ["nowhere"]))
+        merged = self.client.post(f"/api/roots/{other['id']}/merge", {"into": root["id"]}, content_type="application/json").json()
+        self.assertEqual((merged["form"], merged["count"]), ("*h₂wes-", 2))
+        self.assertEqual(self.ids(root=root["id"]), ["wastam", "wesus"])
+
+    def test_pie_migration_rewrites_and_marks_inherited(self):
+        from django.apps import apps
+        from dictionary.models import Borrowing, Revision
+
+        rewrite = importlib.import_module("dictionary.migrations.0013_pie_etymologies").rewrite
+        bare = Entry.objects.create(headword="swekrū", etymology="swéḱruh₂")
+        rewrite(apps, None)
+        bare.refresh_from_db()
+        self.assertEqual(bare.etymology, "pie *swéḱruh₂")
+        self.assertEqual(set(Borrowing.objects.filter(kind="inherited").values_list("entry__headword", flat=True)),
+                         {"swekrū", "wesus", "wastam"})
+        self.assertTrue(Revision.objects.filter(entry=bare, action="updated").exists())

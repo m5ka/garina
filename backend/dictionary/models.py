@@ -288,9 +288,12 @@ class Language(models.Model):
 
     name = models.CharField(max_length=80, unique=True)
     aliases = models.JSONField(default=list, blank=True)
-    # “Not a borrowing source” (e.g. a proto-language words are inherited from): kept so that
-    # imports and detection skip it instead of creating it again.
+    # “Not a borrowing source”: kept so that imports and detection skip it instead of creating it
+    # again. (An ancestor is not a borrowing source either, but is not ignored: see below.)
     ignored = models.BooleanField(default=False)
+    # An ancestor of Oderian (Proto-Indo-European): its words are inherited, not borrowed. An
+    # etymology naming it (“pie *h₁n̥gʷnís”) links to Wiktionary and counts as inherited.
+    ancestor = models.BooleanField(default=False)
     # Its name in Wiktionary page titles and section anchors (“Proto-Celtic”, “Welsh”); empty = the
     # name, capitalised.
     wiktionary_name = models.CharField(max_length=80, blank=True)
@@ -310,6 +313,7 @@ class Borrowing(models.Model):
     class Kind(models.TextChoices):
         BORROWING = "borrowing", "borrowed from"
         CALQUE = "calque", "calque of"
+        INHERITED = "inherited", "inherited from"  # from an ancestor language (Language.ancestor)
 
     entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name="borrowings")
     language = models.ForeignKey(Language, on_delete=models.CASCADE, related_name="borrowings")
@@ -324,6 +328,46 @@ class Borrowing(models.Model):
 
     def __str__(self):
         return f"{self.entry} ← {self.language} ({self.kind})"
+
+
+class Root(models.Model):
+    """A root in an ancestor language (PIE *h₂wes- “to dwell”) that inherited words come from.
+
+    ``key`` identifies it whatever the accents: *h₂wés- and h₂wes- are the same root.
+    """
+
+    language = models.ForeignKey(Language, on_delete=models.CASCADE, related_name="roots")
+    form = models.CharField(max_length=80)  # as written, with its asterisk: *h₂wes-
+    key = models.CharField(max_length=80, editable=False)
+    meaning = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["key"]
+        constraints = [models.UniqueConstraint(fields=["language", "key"], name="unique_root")]
+
+    def save(self, *args, **kwargs):
+        from .text import root_key
+
+        self.key = root_key(self.form)
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.form
+
+
+class EntryRoot(models.Model):
+    class Source(models.TextChoices):
+        MANUAL = "manual", "added by an editor"
+        WIKTIONARY = "wiktionary", "found on Wiktionary"
+
+    entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name="root_links")
+    root = models.ForeignKey(Root, on_delete=models.CASCADE, related_name="entry_links")
+    source = models.CharField(max_length=12, choices=Source.choices, default=Source.MANUAL)
+    order = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["entry", "order", "id"]
+        constraints = [models.UniqueConstraint(fields=["entry", "root"], name="unique_entry_root")]
 
 
 class Cognate(models.Model):

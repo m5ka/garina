@@ -47,7 +47,26 @@ Page = tuple[str, str]  # (title, section)
 _QUOTED = re.compile(r'"[^"\n]*"|“[^”\n]*”')
 # A word: up to a space or punctuation that separates parts of an etymology.
 _WORD = re.compile(r"\*?[^\s;,+()\[\]{}\"“”<>=?/|~]+")
+# A reconstruction may have optional parts: *bʰ(e)wh₂-, *low(h₃)tos (its page: bʰewh₂-, lowh₃tos).
+_RECONSTRUCTION = re.compile(r"\*[^\s;,+\[\]{}\"“”<>=?/|~]+")
+
+
+def _word_at(text: str, start: int) -> str:
+    """The word starting at ``start`` (with a reconstruction's optional parts), or ''."""
+    m = (_RECONSTRUCTION if text.startswith("*", start) else _WORD).match(text, start)
+    if not m:
+        return ""
+    form = m.group().rstrip(_TRAILING)
+    while form.endswith(")") and form.count(")") > form.count("("):  # “(*wis(s)léh₂)”
+        form = form[:-1]
+    return form
+
+
+def _page_for(lang, form: str):
+    return wiktionary_page(lang, re.sub(r"[()]", "", form))
 _TRAILING = ".:!’'"
+# between reconstructions of one language: “*a ← *b”, “*a or *b”, “*a / *b”, “*a ~ *b”
+_CHAIN = re.compile(r"\s*(?:←|<|/|~|,|\bor\b)\s*(?=\*)")
 # Words after a language name that are not forms: “latin and greek”, “french via …”.
 _NOT_FORMS = {"and", "or", "cf", "via", "from", "of", "source", "origin", "word", "words", "form",
               "calque", "see", "influence", "name", "loan", "borrowing", "root", "with", "the", "a"}
@@ -111,16 +130,27 @@ class Finder:
             if not lang or not rest:
                 continue
             start = m.end() + rest.end()
-            word = _WORD.match(masked, start)
-            if not word:
+            form = _word_at(masked, start)
+            if not form:
                 continue
-            form = word.group().rstrip(_TRAILING)
-            if (not any(ch.isalpha() for ch in form) or any(ch.isdigit() for ch in form)
+            # (subscripts ₁₂₃ in laryngeals are not numbers)
+            if (not any(ch.isalpha() for ch in form) or re.search(r"[0-9]", form)
                     or form.lower() in _NOT_FORMS or language_key(form) in self.by_key):
                 continue
-            page = wiktionary_page(lang, form)
+            page = _page_for(lang, form)
             if page:
                 found.append(Mention(start, start + len(form), form, lang, *page))
+            # Reconstructions in a chain belong to the same language: “pie *h̥₁gʷnis ←
+            # *h₁n̥gʷnís”, “pgmc *x or *y”, “pie *a / *b”.
+            end = start + len(form)
+            while form.startswith("*"):
+                step = _CHAIN.match(masked, end)
+                form = _word_at(masked, step.end()) if step else ""
+                page = _page_for(lang, form) if form.startswith("*") and len(form) > 1 else None
+                if not page:
+                    break
+                found.append(Mention(step.end(), step.end() + len(form), form, lang, *page))
+                end = step.end() + len(form)
         return found
 
 

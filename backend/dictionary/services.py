@@ -10,7 +10,7 @@ from django.utils import timezone
 from . import wiktionary
 from .borrowings import LanguageIndex, language_key
 from .cognates import cognate_link, safe_url, wiktionary_page
-from .models import Borrowing, Cognate, Entry, EtymologyLink, Example, Gloss, Label, PartOfSpeech, Period, Revision, SeeAlso, Tag
+from .models import Borrowing, Cognate, Entry, EntryRoot, EtymologyLink, Example, Gloss, Label, PartOfSpeech, Period, Revision, Root, SeeAlso, Tag
 from .text import (
     etymology_mentions, expand_form, gloss_key, headword_search_text, headword_sort_key, meaning_sort_key,
     normalise,
@@ -374,6 +374,13 @@ def _serialize_cognates(entry: Entry) -> list[dict]:
     return out
 
 
+def _serialize_entry_roots(entry: Entry) -> list[dict]:
+    from .roots import serialize_roots
+
+    links = list(entry.root_links.select_related("root__language"))
+    return serialize_roots([link.root for link in links])
+
+
 def serialize_entry(entry: Entry, *, editor: bool = False) -> dict:
     # Links to words only compared (“cf. crgān”) are not derivations either way.
     derived = dict(EtymologyLink.objects.filter(from_entry=entry).values_list("to_entry_id", "derived"))
@@ -406,6 +413,7 @@ def serialize_entry(entry: Entry, *, editor: bool = False) -> dict:
         ],
         "cognates": _serialize_cognates(entry),
         "see_also": [{"label": s.label, "url": s.url} for s in entry.see_also.all()],
+        "roots": _serialize_entry_roots(entry),
         "notes": entry.notes,
         "date_added": entry.date_added,
         "source": entry.source,
@@ -589,7 +597,19 @@ def save_entry(data, *, user, entry: Entry | None = None, new_id: int | None = N
             if language.ignored:  # chosen deliberately: it is a source after all
                 language.ignored = False
                 language.save(update_fields=["ignored"])
-            Borrowing.objects.create(entry=entry, language=language, kind=b.kind, order=order)
+            # words come from an ancestor by inheritance, never by borrowing
+            kind = Borrowing.Kind.INHERITED if language.ancestor else b.kind
+            Borrowing.objects.create(entry=entry, language=language, kind=kind, order=order)
+
+        if data.root_ids is not None:
+            kept = {link.root_id: link for link in entry.root_links.all()}
+            wanted = list(dict.fromkeys(data.root_ids))
+            EntryRoot.objects.filter(entry=entry).exclude(root_id__in=wanted).delete()
+            for order, root_id in enumerate(wanted):
+                if root_id in kept:
+                    EntryRoot.objects.filter(pk=kept[root_id].pk).update(order=order)
+                elif Root.objects.filter(pk=root_id).exists():
+                    EntryRoot.objects.create(entry=entry, root_id=root_id, order=order)
 
         save_cognates(entry, data.cognates, languages)
         if data.see_also is not None:

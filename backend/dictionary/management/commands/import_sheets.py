@@ -24,7 +24,7 @@ from django.db import connection, transaction
 from dictionary.models import Entry, Example, Gloss, Label, Language, PartOfSpeech, Period, Revision, Tag
 from dictionary.borrowings import LanguageIndex
 from dictionary.services import refresh_all_search, relink_etymologies
-from dictionary.text import flatten, gloss_key, label_kind, normalise, parse_gloss_cell, split_forms
+from dictionary.text import add_pie_prefix, flatten, gloss_key, label_kind, normalise, parse_gloss_cell, split_forms
 
 POS_VALUES = {c.value for c in PartOfSpeech.Pos}
 GENDER_VALUES = {c.value for c in PartOfSpeech.Gender}
@@ -188,7 +188,7 @@ class Importer:
 
         for r in data:
             headword = r[col["sraumnnas"]].strip()
-            etymology = r[col["urāds"]]
+            etymology = add_pie_prefix(r[col["urāds"]])  # “swéḱruh₂” → “pie *swéḱruh₂”
             date_added = parse_date(r[col["deinas"]])
             parsed = parse_gloss_cell(r[col["meinam"]])
 
@@ -221,6 +221,7 @@ class Importer:
             if not r[0].strip():
                 continue
             derivation, role, inflexion, morph, usage, irregular, etymology, example = r
+            etymology = add_pie_prefix(etymology)
             lines = [line.strip() for line in derivation.splitlines() if line.strip()]
             roles = _cell_lines(role)
             grammar_lines = [_cell_lines(c) for c in (role, inflexion, morph)]
@@ -322,7 +323,7 @@ class Importer:
         for r in data:
             headword = r[word_col].strip()
             kind = r[col["neujam qē"]].strip()
-            etymology = r[col["uráds"]]
+            etymology = add_pie_prefix(r[col["uráds"]])
             date_added = parse_date(r[col["deinas"]])
             parsed = parse_gloss_cell(r[col["meinam"]])
             period = NEO_PERIODS.get(r[col["laiqam"]].strip())

@@ -23,7 +23,7 @@ export const newSeeAlso = () => ({ _key: key(), label: '', url: '' })
 export function blankEntry(kind = 'word') {
   return {
     id: '', // new entries only: a chosen number (#id); empty = the next free one
-    kind, headword: '', forms: '', etymology: '', etymology_links: [], synonyms: [], borrowings: [], cognates: [], see_also: [], notes: '',
+    kind, headword: '', forms: '', etymology: '', etymology_links: [], roots: [], synonyms: [], borrowings: [], cognates: [], see_also: [], notes: '',
     date_added: new Date().toISOString().slice(0, 10),
     needs_review: false, review_note: '', parts_of_speech: [newPos()],
   }
@@ -61,7 +61,8 @@ export function cognateTree(rows) {
 export function toForm(entry) {
   return {
     kind: entry.kind, headword: entry.headword, forms: entry.forms.join(', '),
-    etymology: entry.etymology, etymology_links: entry.etymology_links.map((l) => ({ ...l, derived: l.derived !== false })), synonyms: [...(entry.synonyms || [])],
+    etymology: entry.etymology, etymology_links: entry.etymology_links.map((l) => ({ ...l, derived: l.derived !== false })),
+    roots: [...(entry.roots || [])], synonyms: [...(entry.synonyms || [])],
     borrowings: entry.borrowings.map((b) => ({ _key: key(), language: b.language, kind: b.kind })),
     cognates: cognatesToForm(entry.cognates || []),
     see_also: (entry.see_also || []).map((l) => ({ _key: key(), label: l.label, url: l.url })),
@@ -100,6 +101,7 @@ export function toPayload(form, meta) {
     etymology: form.etymology, notes: form.notes,
     etymology_link_ids: form.etymology_links.map((l) => l.id),
     etymology_compare_ids: form.etymology_links.filter((l) => !l.derived).map((l) => l.id),
+    root_ids: form.roots.map((r) => r.id),
     synonym_ids: form.synonyms.map((l) => l.id),
     borrowings: form.borrowings.filter((b) => b.language.trim()).map((b) => ({ language: b.language.trim(), kind: b.kind })),
     // parents before children; a row without a form is left out (with anything under it)

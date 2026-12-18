@@ -8,7 +8,9 @@ from django.db.models import (
 )
 from django.db.models.functions import Coalesce, Length, Lower, NullIf, TruncMonth
 from django.db import IntegrityError, transaction
+from django.conf import settings
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from ninja import Query, Router, Schema
 from ninja.errors import HttpError
 from pydantic import Field
@@ -17,12 +19,13 @@ from accounts.security import editor_auth
 from accounts.security import is_editor as _is_editor
 
 from . import wiktionary
-from .bulk import MAX_WORDS, parse_word_list, tag_words
+from .bulk import MAX_WORDS, match_words, parse_word_list, tag_words
+from .roots import fill_status, get_or_create_root, serialize_roots, start_fill
 from .borrowings import LanguageIndex, detect, language_key
 from .cognates import wiktionary_name
-from .models import Borrowing, Cognate, Entry, EtymologyLink, Example, Gloss, Label, Language, PartOfSpeech, Period, Revision, Tag
+from .models import Borrowing, Cognate, Entry, EntryRoot, EtymologyLink, Example, Gloss, Label, Language, PartOfSpeech, Period, Revision, Root, Tag
 from .schemas import (
-    DetectedBorrowing, EntryIdCheck, EntryIn, EntryLink, EntryOut, EntryPage, LabelIn, LabelOut, LanguageIn,
+    DetectedBorrowing, EntryIdCheck, EntryIn, RootIn, RootOut, EntryLink, EntryOut, EntryPage, LabelIn, LabelOut, LanguageIn,
     LanguageMergeIn, LanguageOut, MetaOut, RevisionOut, TagIn, TagOut, WiktionaryPreview,
 )
 from .services import (
@@ -68,6 +71,7 @@ def meta(request):
         "verbal_pos": sorted(PartOfSpeech.VERBAL),
         "entry_count": Entry.objects.filter(kind=Entry.Kind.WORD).count(),
         "affix_count": Entry.objects.filter(kind=Entry.Kind.AFFIX).count(),
+        "roots": serialize_roots(Root.objects.select_related("language").annotate(word_count=Count("entry_links"))),
         "languages": [
             _language_out(lang)
             for lang in Language.objects.annotate(entry_count=Count("borrowings__entry", distinct=True),
@@ -113,10 +117,12 @@ class EntryFilters(Schema):
     borrow_kind: str = ""  # with language/borrowed: only "borrowing" or only "calque"
     borrowed: bool = False  # any borrowing or calque
     etymology: str = ""  # etymology text contains
-    # kind of origin, any of: derived (from other Oderian entries), borrowing, calque,
-    # other (an etymology without links) and none (no etymology at all)
+    # kind of origin, any of: inherited (from an ancestor: PIE), derived (from other Oderian
+    # entries), borrowing, calque, other (an etymology without links) and none (no etymology)
     etym_type: str = ""
     cognate: str = ""  # has a cognate in one of these language ids
+    root: str = ""  # comes from one of these root ids
+    no_root: bool = False  # editors: inherited, but filed under no root yet
     # "" = relevance when searching, otherwise alphabetical by headword
     sort: str = ""
     offset: int = Field(default=0, ge=-1_000_000_000, le=1_000_000_000)  # clamped below
@@ -133,7 +139,7 @@ def _first(model_qs, field):
 
 
 DEFAULT_SORT = "headword"
-ETYM_TYPES = ("borrowing", "calque", "derived", "other", "none")  # also the “kind of origin” sort order
+ETYM_TYPES = ("inherited", "borrowing", "calque", "derived", "other", "none")  # also the “kind of origin” sort order
 
 # sort key → (fields the direction applies to, tie-breakers that always ascend)
 SORTS = {
@@ -256,6 +262,11 @@ def filtered_entries(request, f: EntryFilters):
         for kind in origin_types:
             either |= _origin_q(kind)
         qs = qs.filter(either)
+    if f.root:
+        ids = [int(x) for x in _list(f.root) if x.isdigit()]
+        qs = qs.filter(pk__in=EntryRoot.objects.filter(root__in=ids).values("entry_id"))
+    if f.no_root and is_editor(request):
+        qs = qs.filter(_has_borrowing(Borrowing.Kind.INHERITED)).exclude(pk__in=EntryRoot.objects.values("entry_id"))
     if f.cognate:
         ids = [int(x) for x in _list(f.cognate) if x.isdigit()]
         qs = qs.filter(pk__in=Cognate.objects.filter(language__in=ids).values("entry_id"))
@@ -345,11 +356,12 @@ def apply_sort(qs, sort: str):
         )
     if key == "origin_type":
         qs = qs.annotate(sort_origin=Case(
-            When(_has_borrowing(Borrowing.Kind.BORROWING), then=Value(0)),
-            When(_has_borrowing(Borrowing.Kind.CALQUE), then=Value(1)),
-            When(_has_links(), then=Value(2)),
-            When(~Q(etymology=""), then=Value(3)),
-            default=Value(4),
+            When(_has_borrowing(Borrowing.Kind.INHERITED), then=Value(0)),
+            When(_has_borrowing(Borrowing.Kind.BORROWING), then=Value(1)),
+            When(_has_borrowing(Borrowing.Kind.CALQUE), then=Value(2)),
+            When(_has_links(), then=Value(3)),
+            When(~Q(etymology=""), then=Value(4)),
+            default=Value(5),
             output_field=IntegerField(),
         ))
     primary, tiebreak = SORTS[key]
@@ -625,7 +637,7 @@ def _language_out(lang: Language) -> dict:
         counts["cognate_count"] = lang.cognates.values("entry").distinct().count()
     return {"id": lang.id, "name": lang.name, "aliases": lang.aliases, "ignored": lang.ignored, **counts,
             "wiktionary_name": lang.wiktionary_name, "link_name": wiktionary_name(lang),
-            "strip_marks": lang.strip_marks}
+            "strip_marks": lang.strip_marks, "ancestor": lang.ancestor}
 
 
 def _link_names(lang: Language, keys: set[str]) -> int:
@@ -634,6 +646,8 @@ def _link_names(lang: Language, keys: set[str]) -> int:
     linked = 0
     for entry_id, text in Entry.objects.exclude(etymology="").values_list("pk", "etymology"):
         for order, (key, kind) in enumerate(detect(text, keys)):
+            if lang.ancestor:
+                kind = Borrowing.Kind.INHERITED
             _, made = Borrowing.objects.get_or_create(entry_id=entry_id, language=lang, kind=kind,
                                                       defaults={"order": order})
             linked += made
@@ -674,8 +688,17 @@ def rename_language(request, language_id: int, data: LanguageIn):
         lang.wiktionary_name = data.wiktionary_name.strip()
     if data.strip_marks is not None:
         lang.strip_marks = data.strip_marks
+    became_ancestor = data.ancestor is True and not lang.ancestor
+    if data.ancestor is not None:
+        lang.ancestor = data.ancestor
+        if lang.ancestor:
+            lang.ignored = False
     with transaction.atomic():
         lang.save()
+        if became_ancestor:  # its words were inherited all along
+            lang.borrowings.update(kind=Borrowing.Kind.INHERITED)
+        elif data.ancestor is False:
+            lang.borrowings.filter(kind=Borrowing.Kind.INHERITED).update(kind=Borrowing.Kind.BORROWING)
         added = {language_key(n) for n in [lang.name, *lang.aliases]} - before
         linked = _link_names(lang, added) if added and not lang.ignored else 0
     _check_language_later(lang)
@@ -729,3 +752,124 @@ def restore_language(request, language_id: int):
             if key in keys:
                 Borrowing.objects.get_or_create(entry=entry, language=lang, kind=kind, defaults={"order": order})
     return _language_out(lang)
+
+
+# ---------------------------------------------------------------------------
+# Roots (PIE *h₂wes-) of inherited words
+# ---------------------------------------------------------------------------
+
+def _root_out(root: Root) -> dict:
+    return serialize_roots([root])[0]
+
+
+def _ancestor(language_id: int | None) -> Language:
+    qs = Language.objects.filter(ancestor=True)
+    lang = qs.filter(pk=language_id).first() if language_id else qs.order_by("id").first()
+    if lang is None:
+        raise HttpError(400, "Mark a language as an ancestor on the Languages page first.")
+    return lang
+
+
+@router.get("/roots", response=list[RootOut])
+def list_roots(request):
+    return serialize_roots(Root.objects.select_related("language").annotate(word_count=Count("entry_links")))
+
+
+@router.post("/roots", response={201: RootOut}, auth=editor_auth)
+def create_root(request, data: RootIn):
+    root, made = get_or_create_root(_ancestor(data.language_id), data.form, data.meaning)
+    if not made:
+        raise HttpError(400, f"“{root.form}” is already there.")
+    return 201, _root_out(root)
+
+
+@router.put("/roots/{root_id}", response=RootOut, auth=editor_auth)
+def update_root(request, root_id: int, data: RootIn):
+    from .text import root_key
+
+    root = get_object_or_404(Root, pk=root_id)
+    form = data.form.strip() if data.form.strip().startswith("*") else "*" + data.form.strip()
+    clash = Root.objects.filter(language=root.language, key=root_key(form)).exclude(pk=root.pk).first()
+    if clash:
+        raise HttpError(400, f"“{clash.form}” already exists: merge into it instead.")
+    root.form, root.meaning = form, data.meaning.strip()
+    root.save()
+    return _root_out(root)
+
+
+class RootMergeIn(Schema):
+    into: int = Field(ge=1, le=2_000_000_000)
+
+
+@router.post("/roots/{root_id}/merge", response=RootOut, auth=editor_auth)
+def merge_root(request, root_id: int, data: RootMergeIn):
+    """Merge a root into another (two spellings of one root): its words move over."""
+    root = get_object_or_404(Root, pk=root_id)
+    into = get_object_or_404(Root, pk=data.into)
+    if into.pk == root.pk:
+        raise HttpError(400, "Choose a different root to merge into.")
+    with transaction.atomic():
+        already = set(into.entry_links.values_list("entry_id", flat=True))
+        root.entry_links.exclude(entry_id__in=already).update(root=into)
+        into.meaning = into.meaning or root.meaning
+        into.save(update_fields=["meaning"])
+        root.delete()
+    return _root_out(into)
+
+
+@router.delete("/roots/{root_id}", response={204: None}, auth=editor_auth)
+def delete_root(request, root_id: int):
+    get_object_or_404(Root, pk=root_id).delete()
+    return 204, None
+
+
+class RootWordsIn(Schema):
+    text: str = Field(max_length=200_000)  # one word per line
+    apply: bool = False  # False: only preview
+    skip: list[int] = Field(default=[], max_length=20_000)  # entry ids unticked in the preview
+
+
+@router.post("/roots/{root_id}/words", auth=editor_auth)
+def root_many_words(request, root_id: int, data: RootWordsIn):
+    """File many words under a root at once (pasted list; preview first, as for topics)."""
+    root = get_object_or_404(Root, pk=root_id)
+    words = parse_word_list(data.text)
+    if not words:
+        raise HttpError(400, "Paste some words first, one per line.")
+    if len(words) > MAX_WORDS or max(map(len, words)) > 120:
+        raise HttpError(400, f"At most {MAX_WORDS} words at a time, each up to 120 characters.")
+    match = match_words(words)
+    already = set(root.entry_links.values_list("entry_id", flat=True))
+    rows = [
+        {"id": e.pk, "headword": e.headword, "gloss": (e.sort_meaning or "")[:80],
+         "homonym": len(match["found"][w]) > 1, "already": e.pk in already}
+        for w, ids in match["found"].items() for e in Entry.objects.filter(pk__in=ids).order_by("id")
+    ]
+    rows = list({r["id"]: r for r in rows}.values())
+    todo = [r["id"] for r in rows if not r["already"] and r["id"] not in set(data.skip)]
+    if data.apply and todo:
+        with transaction.atomic():
+            for entry_id in todo:
+                order = EntryRoot.objects.filter(entry_id=entry_id).count()
+                EntryRoot.objects.get_or_create(entry_id=entry_id, root=root, defaults={"order": order})
+            Entry.objects.filter(pk__in=todo).update(updated_at=timezone.now())
+    return {"root": root.form, "applied": data.apply, "words": len(words), "entries": rows,
+            "to_add": len(todo), "missing": match["missing"], "ambiguous": match["ambiguous"],
+            "unaccented": match["unaccented"]}
+
+
+@router.get("/root-lookup", auth=editor_auth)
+def roots_fill_status(request):
+    from .roots import inherited_without_root
+
+    return {**fill_status(), "without_root": inherited_without_root().count()}
+
+
+@router.post("/root-lookup", auth=editor_auth)
+def roots_fill(request):
+    """Look up the roots of inherited words without one on Wiktionary, in the background."""
+    if not settings.GARINA_WIKTIONARY_ONLINE:
+        raise HttpError(400, "Requests to Wiktionary are turned off on this server.")
+    if not start_fill():
+        raise HttpError(409, "Already looking: wait for it to finish.")
+    return fill_status()

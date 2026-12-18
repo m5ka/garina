@@ -20,7 +20,7 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import timedelta
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
+from urllib.parse import unquote, urlencode
 from urllib.request import Request, urlopen
 
 from django.conf import settings
@@ -219,6 +219,25 @@ def user_agent() -> str:
     return "dictionary-link-checker/1.0" + (f" ({contact})" if contact else "")
 
 
+def asked_titles(query: dict, titles: list[str]) -> dict[str, list[str]]:
+    """{title in the answer: the asked titles it answers}. The API answers under the page's own
+    title: after normalising one (reported URL-encoded when the Unicode changed) or following a
+    redirect, and once for two asked titles that lead to one page (*h₂ógeh₂ redirects to *h₂ógr̥,
+    and both may be asked)."""
+    step = {}
+    for n in query.get("normalized", []) + query.get("redirects", []):
+        source = unquote(n["from"]) if n.get("fromencoded") else n["from"]
+        step[unicodedata.normalize("NFC", source)] = n["to"]
+    answers = {}
+    for asked in titles:
+        title, seen = unicodedata.normalize("NFC", asked), set()
+        while title in step and title not in seen:
+            seen.add(title)
+            title = step[title]
+        answers.setdefault(title, []).append(asked)
+    return answers
+
+
 def fetch(titles: list[str], section: str) -> dict[str, bool]:
     """Ask the API about up to 50 titles: does each page exist (with a section for ``section``)?"""
     params = {"action": "query", "format": "json", "formatversion": "2", "maxlag": "5",
@@ -240,14 +259,14 @@ def fetch(titles: list[str], section: str) -> dict[str, bool]:
     if "error" in data:
         raise Unavailable(f"Wiktionary: {data['error'].get('info', 'error')}", float(retry or 5))
     query = data.get("query", {})
-    renamed = {n["to"]: n["from"] for n in query.get("normalized", [])}
+    answers = asked_titles(query, titles)
     result = {}
     for page in query.get("pages", []):
-        title = renamed.get(page["title"], page["title"])
-        if page.get("missing") or page.get("invalid"):
-            result[title] = False
-        else:
-            result[title] = bool(page.get("categories")) if section else True
+        for title in answers.get(page["title"], []):
+            if page.get("missing") or page.get("invalid"):
+                result[title] = False
+            else:
+                result[title] = bool(page.get("categories")) if section else True
     # titles the API did not mention (should not happen) count as missing
     return {t: result.get(t, False) for t in titles}
 
@@ -350,11 +369,11 @@ def _enqueue(pages) -> None:
             _worker.start()
 
 
-def check_later(pages) -> None:
+def check_later(pages, *, limit: int = MAX_PER_CALL) -> None:
     """Queue unchecked pages for the background check once the current transaction commits."""
     if not settings.GARINA_WIKTIONARY_ONLINE:
         return
-    pages = to_check(pages)[:MAX_PER_CALL]
+    pages = to_check(pages)[:limit]
     if pages:
         transaction.on_commit(lambda: _enqueue(pages))
 

@@ -623,7 +623,7 @@ def _check_language_later(lang: Language) -> None:
         page = wiktionary.wiktionary_page(c.language, c.form)
         if page and not c.url:
             pages.append(page[:2])
-    wiktionary.check_later(pages)
+    wiktionary.check_later(pages, limit=wiktionary.MAX_QUEUED)  # a whole language, paced in the background
 
 
 def _language_out(lang: Language) -> dict:

@@ -1168,3 +1168,19 @@ class HomonymousRootTests(SignedInEditor, TestCase):
         self.assertEqual(get_or_create_root(pie, "*h₃ed-", "smell")[0].pk, smell.json()["id"])
         self.assertEqual(get_or_create_root(pie, "*h₃ed-", ""), (None, False))
         self.assertTrue(get_or_create_root(pie, "*h₃ed-", "hate")[1])
+
+
+class WiktionaryAnswerTests(TestCase):
+    def test_answers_reach_every_title_asked(self):
+        from dictionary.wiktionary import asked_titles
+
+        query = {
+            "normalized": [{"fromencoded": True, "from": "Reconstruction%3AProto-Indo-European%2Fh%E2%82%83ewg%CC%81-",
+                            "to": "Reconstruction:Proto-Indo-European/h₃ewǵ-"}],
+            "redirects": [{"from": "Reconstruction:Proto-Indo-European/h₂ógeh₂", "to": "Reconstruction:Proto-Indo-European/h₂ógr̥"}],
+        }
+        asked = ["Reconstruction:Proto-Indo-European/h₂ógr̥", "Reconstruction:Proto-Indo-European/h₂ógeh₂",
+                 "Reconstruction:Proto-Indo-European/h₃ewǵ-"]
+        answers = asked_titles(query, asked)
+        self.assertEqual(answers["Reconstruction:Proto-Indo-European/h₂ógr̥"], asked[:2])
+        self.assertEqual(answers["Reconstruction:Proto-Indo-European/h₃ewǵ-"], [asked[2]])

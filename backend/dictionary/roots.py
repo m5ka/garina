@@ -148,16 +148,14 @@ def fetch_wikitext(titles: list[str]) -> dict[str, str | None]:
     if "error" in data:
         raise wiktionary.Unavailable(f"Wiktionary: {data['error'].get('info', 'error')}")
     query = data.get("query", {})
-    renamed = {}
-    for step in query.get("normalized", []) + query.get("redirects", []):
-        renamed[step["to"]] = renamed.get(step["from"], step["from"])
+    answers = wiktionary.asked_titles(query, titles)
     texts = {}
     for page in query.get("pages", []):
-        title = renamed.get(page["title"], page["title"])
-        if page.get("missing") or page.get("invalid") or not page.get("revisions"):
-            texts[title] = None
-        else:
-            texts[title] = page["revisions"][0]["slots"]["main"]["content"]
+        text = None
+        if not (page.get("missing") or page.get("invalid")) and page.get("revisions"):
+            text = page["revisions"][0]["slots"]["main"]["content"]
+        for title in answers.get(page["title"], []):
+            texts[title] = text
     return {t: texts.get(t) for t in titles}
 
 

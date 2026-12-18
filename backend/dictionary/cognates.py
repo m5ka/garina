@@ -95,7 +95,8 @@ def wiktionary_page(language, form: str) -> tuple[str, str, str] | None:
     section; otherwise the word's page at the language's section (afal, Welsh → afal#Welsh).
     """
     lang = wiktionary_name(language)
-    word = re.sub(r"\s+", " ", form).strip()
+    # Wiktionary's titles are NFC (ḱ as one character, not k + accent)
+    word = unicodedata.normalize("NFC", re.sub(r"\s+", " ", form).strip())
     reconstructed = word.startswith("*") or lang.lower().startswith("proto-")
     word = _SCRIPT_MARKS.sub("", word.lstrip("*").strip())
     if language.strip_marks:

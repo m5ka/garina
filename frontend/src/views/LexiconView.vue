@@ -1,6 +1,6 @@
 <script setup>
 import { setTitle } from '../lib/title.js'
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../lib/api.js'
 import { store, tagById, labelKind, period } from '../lib/store.js'
@@ -10,6 +10,9 @@ import CdsIcon from '../components/CdsIcon.vue'
 import PeriodTimeline from '../components/PeriodTimeline.vue'
 import GlossText from '../components/GlossText.vue'
 import EntryDetail from '../components/EntryDetail.vue'
+// editing happens in the side pane, so the list keeps its place (on narrow screens the pane
+// takes the whole width)
+const EntryEditor = defineAsyncComponent(() => import('./EntryEditor.vue'))
 import ColumnMenu from '../components/ColumnMenu.vue'
 import FilterPanel from '../components/FilterPanel.vue'
 import SortMenu from '../components/SortMenu.vue'
@@ -78,6 +81,30 @@ watch(() => route.query, readQuery, { immediate: true })
 watch(filterKey, () => load(true), { immediate: true })
 watch(() => store.session.editor, () => load(true))
 
+// An entry was saved or deleted (in the pane): fetch the rows shown again, keeping the scroll.
+async function refresh() {
+  const seq = ++requestSeq
+  const params = { q: filters.q, kind: filters.kind || 'word', sort: filters.sort }
+  for (const k of FILTER_PARAMS) {
+    if (filters[k]) params[k] = BOOLEAN_PARAMS.has(k) ? 'true' : filters[k]
+  }
+  const want = Math.max(rows.value.length, PAGE)
+  try {
+    let items = []
+    let total = 0
+    while (items.length < want) {
+      const page = await api.get('/entries', { ...params, offset: items.length, limit: Math.min(200, want - items.length) })
+      if (seq !== requestSeq) return
+      items = items.concat(page.items)
+      total = page.count
+      if (!page.items.length) break
+    }
+    rows.value = items
+    count.value = total
+  } catch { /* the next scroll or filter loads again */ }
+}
+watch(() => store.listVersion, refresh)
+
 function clearSearch() {
   clearTimeout(debounce)
   searchText.value = ''
@@ -116,6 +143,7 @@ onBeforeUnmount(() => {
 
 // Selection & keyboard navigation, spreadsheet style.
 const selectedId = computed(() => (route.params.id ? Number(route.params.id) : null))
+const editing = computed(() => route.name === 'edit' || route.name === 'new')
 const activeIndex = ref(-1)
 watch([selectedId, rows], () => {
   const i = rows.value.findIndex((r) => r.id === selectedId.value)
@@ -185,6 +213,7 @@ function onKey(e) {
     return
   }
   if (openColumn.value) return
+  if (editing.value) return // keys belong to the form (leaving it is the editor's Cancel)
   if (e.key === 'Escape') {
     if (typing && document.activeElement === searchInput.value) {
       searchInput.value.blur()
@@ -329,12 +358,12 @@ const listTitle = computed(() => {
   return [filters.q && `“${filters.q}”`, sheet]
 })
 watch([selectedId, listTitle], () => {
-  if (!selectedId.value) setTitle(...listTitle.value)
+  if (!selectedId.value && !editing.value) setTitle(...listTitle.value)
 }, { immediate: true })
 </script>
 
 <template>
-  <div class="lexicon" :class="{ 'has-panel': selectedId }">
+  <div class="lexicon" :class="{ 'has-panel': selectedId || editing }">
     <section class="sheet" aria-label="Word list">
       <!-- Formula bar: name box + search -->
       <div class="formula-bar">
@@ -538,7 +567,10 @@ watch([selectedId, listTitle], () => {
       @all-filters="allFiltersFrom(openColumn)"
     />
 
-    <aside v-if="selectedId" class="panel" aria-label="Entry">
+    <aside v-if="editing" class="panel panel-edit" :aria-label="route.name === 'new' ? 'New entry' : 'Edit entry'">
+      <EntryEditor :key="`${route.name}/${route.params.id || ''}`" />
+    </aside>
+    <aside v-else-if="selectedId" class="panel" aria-label="Entry">
       <EntryDetail
         :id="selectedId"
         :query="route.query"
@@ -572,11 +604,18 @@ watch([selectedId, listTitle], () => {
 }
 .panel {
   flex: 0 0 min(44rem, 48vw);
+  transition: flex-basis 0.15s ease;
   position: relative;
   z-index: 4; /* above the grid's sticky headers, over the sheet's last pixel */
   border-left: 1px solid var(--cds-border-subtle-01);
   background: var(--cds-background);
   overflow-y: auto;
+}
+.panel-edit {
+  flex-basis: min(64rem, 62vw);
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel { transition: none; }
 }
 
 /* --- formula bar --- */

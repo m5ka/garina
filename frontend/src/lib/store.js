@@ -3,6 +3,7 @@ import { api } from './api.js'
 
 export const store = reactive({
   meta: null,
+  listVersion: 0, // bumped when an entry is saved or deleted: the word list refreshes in place
   session: { editor: false, username: null, step: null },
   theme: localStorage.getItem('garina-theme') || 'g10',
   signInOpen: false,

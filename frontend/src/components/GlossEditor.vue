@@ -88,7 +88,7 @@ const number = (i) => (props.depth === 0 ? String(i + 1) : `${props.prefix}${Str
         <input v-model="g.emoji" class="cds--text-input emoji" aria-label="Emoji" placeholder="🙂" maxlength="16" />
         <AppCombobox v-model="g.labelsText" class="labels" separator="," :options="labelOptions" aria-label="Labels (comma separated)" placeholder="labels" title="Usage labels such as poetic, vulgar, reflexive. Separate with commas." />
         <input v-model="g.text" class="cds--text-input text" aria-label="Meaning" placeholder="meaning, e.g. sun, daylight" required />
-        <AppDropdown v-model="g.first_period" class="period" aria-label="First attested" title="First attested in" :options="store.meta.periods.map((p) => ({ value: p.slug, label: `${p.emoji} ${p.name}` }))" />
+        <AppDropdown v-model="g.first_period" class="period period-first" aria-label="First attested" title="First attested in" :options="store.meta.periods.map((p) => ({ value: p.slug, label: `${p.emoji} ${p.name}` }))" />
         <AppDropdown v-model="g.last_period" class="period" aria-label="Last attested" title="Last attested in" :options="lastPeriodOptions(g)" />
         <div class="row-actions">
           <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only" :aria-expanded="!!g._open" :title="g._open ? 'Hide details' : 'Topics, examples, notes, sub-senses'" @click="g._open = !g._open">
@@ -262,13 +262,21 @@ const number = (i) => (props.depth === 0 ? String(i + 1) : `${props.prefix}${Str
   flex-direction: column;
   gap: 0.25rem;
 }
-@media (max-width: 900px) {
+/* follows the editor's width (it sits in the word list's side pane), not the window's:
+   the meaning on top, then number · emoji · labels, then the two periods under the labels */
+@container editor (max-width: 56rem) {
   .row {
     grid-template-columns: 2rem 3.25rem 1fr 1fr;
   }
   .row .text {
     grid-column: 1 / -1;
     order: -1;
+  }
+  .row .labels {
+    grid-column: 3 / -1;
+  }
+  .row .period-first {
+    grid-column: 3;
   }
   .row-actions {
     grid-column: 1 / -1;

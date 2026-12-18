@@ -67,7 +67,8 @@ async function load() {
   original.value = JSON.stringify(toPayload(form.value, store.meta))
   setTitle(isNew.value ? 'New entry' : `Edit ${form.value.headword}`)
 }
-watch(() => route.fullPath, load, { immediate: true })
+// not on every change of the query: that is the word list beside the form being filtered
+watch(() => `${route.name}/${route.params.id || ''}`, load, { immediate: true })
 
 const dirty = computed(() => form.value && JSON.stringify(toPayload(form.value, store.meta)) !== original.value)
 
@@ -416,6 +417,7 @@ async function save({ overwrite = false } = {}) {
     // compare against this very form: rows get fresh keys each time a form is built
     original.value = JSON.stringify(toPayload(form.value, store.meta))
     loadMeta() // tag counts, new labels
+    store.listVersion++
     toast(isNew.value ? `Added ${saved.headword}` : `Saved ${saved.headword}`)
     router.push({ name: 'entry', params: { id: saved.id } })
   } catch (e) {
@@ -452,6 +454,7 @@ async function remove() {
     confirmDelete.value = false
     toast(`Deleted ${form.value.headword}`)
     form.value = null
+    store.listVersion++
     router.push({ name: 'lexicon' })
   } catch (e) {
     error.value = e.message
@@ -811,13 +814,15 @@ function cancel() {
 
 <style scoped lang="scss">
 .editor {
+  /* it lives in the word list's side pane: its layout follows the pane's width, not the window's */
+  container: editor / inline-size;
   max-width: 76rem;
   margin: 0 auto;
-  padding: 1.5rem 1.5rem 6rem;
+  padding: 0 1.5rem 6rem;
 }
 .editor-head {
   position: sticky;
-  top: var(--garina-header-height);
+  top: 0; /* the pane scrolls */
   z-index: 20;
   display: flex;
   justify-content: space-between;
@@ -891,7 +896,7 @@ function cancel() {
   color: var(--cds-text-secondary);
   cursor: default;
 }
-@media (max-width: 800px) {
+@container editor (max-width: 640px) {
   .word-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1193,7 +1198,7 @@ a.wiki-form:hover {
 .bad-link {
   color: var(--cds-text-error);
 }
-@media (max-width: 800px) {
+@container editor (max-width: 640px) {
   .cognate-fields {
     flex-wrap: wrap;
   }

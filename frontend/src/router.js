@@ -17,10 +17,10 @@ export const router = createRouter({
     { path: '/', name: 'lexicon', component: LexiconView },
     { path: '/entry/:id(\\d+)', name: 'entry', component: LexiconView },
     {
-      path: '/entry/:id(\\d+)/edit', name: 'edit',
-      component: () => import('./views/EntryEditor.vue'), beforeEnter: editorOnly,
+      // the editor opens in the word list's side pane, so the list keeps its place
+      path: '/entry/:id(\\d+)/edit', name: 'edit', component: LexiconView, beforeEnter: editorOnly,
     },
-    { path: '/new', name: 'new', component: () => import('./views/EntryEditor.vue'), beforeEnter: editorOnly, meta: { title: 'New entry' } },
+    { path: '/new', name: 'new', component: LexiconView, beforeEnter: editorOnly, meta: { title: 'New entry' } },
     { path: '/tags', name: 'tags', component: () => import('./views/TagsView.vue'), beforeEnter: editorOnly, meta: { title: 'Tags & labels' } },
     { path: '/roots', name: 'roots', component: () => import('./views/RootsView.vue'), beforeEnter: editorOnly, meta: { title: 'Roots' } },
     { path: '/languages', name: 'languages', component: () => import('./views/LanguagesView.vue'), beforeEnter: editorOnly, meta: { title: 'Languages' } },
@@ -40,14 +40,22 @@ const remembered = () => {
   try { return JSON.parse(sessionStorage.getItem('garina:list-query')) || {} } catch { return {} }
 }
 let listQuery = remembered()
+const LIST_ROUTES = ['lexicon', 'entry', 'edit', 'new']
 router.beforeEach((to, from) => {
+  // the editor (in the list's pane) keeps the list as it is; a new affix adds kind=affix to it
+  if ((to.name === 'edit' || to.name === 'new') && !to.redirectedFrom) {
+    const base = LIST_ROUTES.includes(from.name) ? from.query : listQuery
+    const merged = { ...base, ...to.query }
+    if (Object.keys(merged).some((k) => !(k in to.query))) return { name: to.name, params: to.params, hash: to.hash, query: merged }
+    return
+  }
   if (hasQuery(to.query)) return
   let carried = null
   if (to.name === 'entry') {
     if (from.name === 'entry' && from.params.id === to.params.id) return
-    carried = from.name === 'entry' || from.name === 'lexicon' ? from.query : listQuery
-  } else if (to.name === 'lexicon' && from.name === 'new') {
-    carried = listQuery // cancelling a new entry
+    carried = LIST_ROUTES.includes(from.name) ? from.query : listQuery
+  } else if (to.name === 'lexicon' && (from.name === 'new' || from.name === 'edit')) {
+    carried = from.query // cancelling a new entry, or deleting one
   }
   if (hasQuery(carried)) return { name: to.name, params: to.params, hash: to.hash, query: carried }
 })
@@ -55,7 +63,7 @@ router.beforeEach((to, from) => {
 // Pages with a fixed title set it here. The word list, entries and the editor set their own
 // (they depend on the sheet, the search or the entry), so nothing stale is left behind.
 router.afterEach((to) => {
-  if (to.name === 'lexicon' || to.name === 'entry') {
+  if (to.name === 'lexicon' || to.name === 'entry' || to.name === 'edit') {
     listQuery = to.query
     try { sessionStorage.setItem('garina:list-query', JSON.stringify(listQuery)) } catch { /* private mode */ }
   }

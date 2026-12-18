@@ -1,0 +1,448 @@
+<script setup>
+// The picture library: every picture the dictionary uses, with its credit (author, licence,
+// source); import from Wikimedia Commons or upload, edit the details, see where each is used.
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { api } from '../lib/api.js'
+import { askConfirm } from '../lib/confirm.js'
+import { toast } from '../lib/store.js'
+import { superscript } from '../lib/format.js'
+import { renderInline } from '../lib/markdown.js'
+import { ACCEPT, LICENCES, importFromCommons, uploadPicture } from '../lib/pictures.js'
+import CdsIcon from '../components/CdsIcon.vue'
+import PictureCredit from '../components/PictureCredit.vue'
+import PictureViewer from '../components/PictureViewer.vue'
+
+const route = useRoute()
+const router = useRouter()
+const PAGE = 60
+
+const q = ref('')
+const show = ref('all') // all | unused | no_licence
+const items = ref([])
+const count = ref(0)
+const loading = ref(false)
+const editing = ref(null)
+const draft = reactive({ title: '', description: '', translation: '', author: '', licence: '', licence_url: '', source_url: '', attribution_required: true })
+const commonsUrl = ref('')
+const busy = ref('')
+const fileInput = ref(null)
+const viewing = ref(null)
+
+let seq = 0
+async function load(more = false) {
+  const mine = ++seq
+  loading.value = true
+  try {
+    const page = await api.get('/pictures', {
+      q: q.value.trim(), unused: show.value === 'unused', no_licence: show.value === 'no_licence',
+      offset: more ? items.value.length : 0, limit: PAGE,
+    })
+    if (mine !== seq) return
+    items.value = more ? items.value.concat(page.items) : page.items
+    count.value = page.count
+  } catch (e) {
+    toast('Could not load the pictures', { kind: 'error', subtitle: e.message })
+  } finally {
+    if (mine === seq) loading.value = false
+  }
+}
+let debounce
+watch(q, () => {
+  clearTimeout(debounce)
+  debounce = setTimeout(() => load(), 200)
+})
+watch(show, () => load())
+
+onMounted(async () => {
+  // /pictures?edit=12: from the editor's “edit details”
+  const id = Number(route.query.edit)
+  if (id) {
+    try {
+      const found = await api.get(`/pictures/${id}`)
+      items.value = [found]
+      count.value = 1
+      startEdit(found)
+      return
+    } catch { /* gone: the list instead */ }
+  }
+  load()
+})
+function showAll() {
+  router.replace({ query: {} })
+  editing.value = null
+  load()
+}
+
+function startEdit(p) {
+  editing.value = p.id
+  for (const k of Object.keys(draft)) draft[k] = p[k]
+}
+function chooseLicence(name) {
+  draft.licence = name
+  const preset = LICENCES.find((l) => l.name === name)
+  if (preset && (!draft.licence_url || LICENCES.some((l) => l.url === draft.licence_url))) draft.licence_url = preset.url
+}
+async function save(p) {
+  try {
+    const saved = await api.put(`/pictures/${p.id}`, { ...draft })
+    items.value = items.value.map((x) => (x.id === p.id ? saved : x))
+    editing.value = null
+    toast('Picture saved')
+  } catch (e) {
+    toast('Not saved', { kind: 'error', subtitle: e.message })
+  }
+}
+async function remove(p) {
+  const n = p.uses.length
+  const ok = await askConfirm({
+    label: 'Delete picture',
+    title: `Delete “${p.title || 'this picture'}”?`,
+    body: n ? `It is shown with ${n} ${n === 1 ? 'meaning' : 'meanings'}; it will be taken off ${n === 1 ? 'it' : 'them'}.` : 'No meaning uses it.',
+    confirmText: 'Delete',
+    danger: true,
+  })
+  if (!ok) return
+  try {
+    await api.delete(`/pictures/${p.id}`)
+    items.value = items.value.filter((x) => x.id !== p.id)
+    count.value -= 1
+    toast('Picture deleted')
+  } catch (e) {
+    toast('Not deleted', { kind: 'error', subtitle: e.message })
+  }
+}
+
+async function importCommons() {
+  busy.value = 'Importing from Wikimedia Commons…'
+  try {
+    const result = await importFromCommons(commonsUrl.value)
+    commonsUrl.value = ''
+    toast(result.new ? `Imported “${result.picture.title}”` : 'That file is already in the library', { kind: result.new ? 'success' : 'info' })
+    for (const w of result.warnings) toast('Check this picture', { kind: 'warning', subtitle: w })
+    items.value = [result.picture, ...items.value.filter((x) => x.id !== result.picture.id)]
+    if (result.new) count.value += 1
+  } catch (e) {
+    toast('Not imported', { kind: 'error', subtitle: e.message })
+  } finally {
+    busy.value = ''
+  }
+}
+async function upload(e) {
+  const files = [...e.target.files]
+  e.target.value = ''
+  for (const file of files) {
+    busy.value = `Uploading ${file.name}…`
+    try {
+      const picture = await uploadPicture(file)
+      items.value = [picture, ...items.value]
+      count.value += 1
+      startEdit(picture) // an upload has no credit yet
+    } catch (err) {
+      toast('Picture not added', { kind: 'error', subtitle: err.message })
+    }
+  }
+  busy.value = ''
+}
+
+const forViewer = computed(() => items.value.map((p) => ({ ...p, caption: p.description || p.title, translation: p.description ? p.translation : '' })))
+</script>
+
+<template>
+  <div class="page">
+    <h1 class="cds--type-heading-04">Pictures</h1>
+    <p class="lead">
+      The pictures meanings are illustrated with, and where each comes from. A picture is added to a meaning in the editor;
+      the same picture can illustrate several meanings.
+    </p>
+
+    <section class="add">
+      <form class="commons" @submit.prevent="importCommons">
+        <label class="cds--label" for="lib-commons">Import from Wikimedia Commons</label>
+        <div class="row">
+          <input id="lib-commons" v-model="commonsUrl" class="cds--text-input" placeholder="https://commons.wikimedia.org/wiki/File:…" autocomplete="off" />
+          <button type="submit" class="cds--btn cds--btn--primary cds--btn--md" :disabled="!commonsUrl.trim() || !!busy">Import</button>
+        </div>
+        <p class="hint">Paste a file page from Commons (or a Wikipedia picture's link). Its author, licence and source are filled in; the file is kept here, so visitors never contact Wikimedia.</p>
+      </form>
+      <div>
+        <span class="cds--label">Upload</span>
+        <button type="button" class="cds--btn cds--btn--tertiary cds--btn--md" :disabled="!!busy" @click="fileInput.click()"><CdsIcon name="Image" />&nbsp;From your computer</button>
+        <input ref="fileInput" type="file" :accept="ACCEPT" multiple hidden @change="upload" />
+      </div>
+    </section>
+    <p v-if="busy" class="busy" role="status">{{ busy }}</p>
+
+    <section>
+      <div class="tools">
+        <input v-model="q" class="cds--text-input filter" placeholder="Search by title, author, word or meaning…" aria-label="Search pictures" />
+        <div class="show" role="radiogroup" aria-label="Show">
+          <label v-for="o in [['all', 'All'], ['unused', 'Not used'], ['no_licence', 'No licence']]" :key="o[0]" class="chip" :class="{ on: show === o[0] }">
+            <input v-model="show" type="radio" :value="o[0]" class="visually-hidden" />{{ o[1] }}
+          </label>
+        </div>
+        <span class="count">{{ count }} {{ count === 1 ? 'picture' : 'pictures' }}</span>
+        <button v-if="route.query.edit" type="button" class="cds--btn cds--btn--ghost cds--btn--sm" @click="showAll">Show all pictures</button>
+      </div>
+
+      <ul class="list">
+        <li v-for="(p, i) in items" :key="p.id" class="item">
+          <button type="button" class="thumb" :title="'Open the picture'" @click="viewing = i">
+            <img :src="p.thumb" :width="p.thumb_width" :height="p.thumb_height" alt="" loading="lazy" />
+          </button>
+
+          <form v-if="editing === p.id" class="edit" @submit.prevent="save(p)" @keydown.esc="editing = null">
+            <label class="cds--label" :for="`pt-${p.id}`">Title</label>
+            <input :id="`pt-${p.id}`" v-model="draft.title" class="cds--text-input" maxlength="300" placeholder="What it shows, to find it again" />
+            <label class="cds--label" :for="`pd-${p.id}`">Description <span class="muted">(the caption, unless a meaning gives its own; **bold**, *italics*)</span></label>
+            <textarea :id="`pd-${p.id}`" v-model="draft.description" class="cds--text-area" rows="2" maxlength="1000" placeholder="e.g. raudas **abāl**"></textarea>
+            <label class="cds--label" :for="`pr-${p.id}`">Translation <span class="muted">(shown under the caption)</span></label>
+            <input :id="`pr-${p.id}`" v-model="draft.translation" class="cds--text-input" maxlength="1000" placeholder="e.g. red **apple**" />
+            <div class="two">
+              <div>
+                <label class="cds--label" :for="`pa-${p.id}`">Author</label>
+                <input :id="`pa-${p.id}`" v-model="draft.author" class="cds--text-input" maxlength="500" placeholder="e.g. Jane Doe" />
+              </div>
+              <div>
+                <label class="cds--label" :for="`pl-${p.id}`">Licence</label>
+                <input :id="`pl-${p.id}`" v-model="draft.licence" class="cds--text-input" maxlength="100" :list="`licences-${p.id}`" placeholder="e.g. CC BY-SA 4.0" @change="chooseLicence(draft.licence)" />
+                <datalist :id="`licences-${p.id}`"><option v-for="l in LICENCES" :key="l.name" :value="l.name" /></datalist>
+              </div>
+            </div>
+            <div class="two">
+              <div>
+                <label class="cds--label" :for="`pu-${p.id}`">Licence link</label>
+                <input :id="`pu-${p.id}`" v-model="draft.licence_url" type="url" class="cds--text-input" maxlength="500" placeholder="https://creativecommons.org/…" />
+              </div>
+              <div>
+                <label class="cds--label" :for="`ps-${p.id}`">Source</label>
+                <input :id="`ps-${p.id}`" v-model="draft.source_url" type="url" class="cds--text-input" maxlength="500" placeholder="https://… where it comes from" />
+              </div>
+            </div>
+            <label class="check"><input v-model="draft.attribution_required" type="checkbox" /> The licence asks for the author to be credited</label>
+            <div class="buttons">
+              <button type="submit" class="cds--btn cds--btn--primary cds--btn--sm">Save</button>
+              <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm" @click="editing = null">Cancel</button>
+            </div>
+          </form>
+
+          <div v-else class="info">
+            <p class="title">{{ p.title || 'Untitled' }}</p>
+            <!-- eslint-disable vue/no-v-html -- sanitised: bold and italics only -->
+            <p v-if="p.description" class="desc" v-html="renderInline(p.description)"></p>
+            <p v-if="p.translation" class="desc translation" v-html="renderInline(p.translation)"></p>
+            <!-- eslint-enable vue/no-v-html -->
+            <p class="credit"><PictureCredit :picture="p" warn /></p>
+            <p class="uses">
+              <template v-if="p.uses.length">
+                Shown with
+                <template v-for="(u, ui) in p.uses" :key="ui">
+                  <RouterLink :to="{ name: 'entry', params: { id: u.entry_id } }" :title="u.meaning">{{ u.headword }}<sup v-if="u.homonym">{{ superscript(u.homonym) }}</sup></RouterLink><span class="muted"> ‘{{ u.meaning }}’</span>{{ ui < p.uses.length - 1 ? ', ' : '' }}
+                </template>
+              </template>
+              <span v-else class="muted">Not used by any meaning.</span>
+            </p>
+          </div>
+
+          <div v-if="editing !== p.id" class="actions">
+            <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only" :title="`Edit “${p.title || 'picture'}”`" @click="startEdit(p)"><CdsIcon name="Edit" /></button>
+            <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only" :title="`Delete “${p.title || 'picture'}”`" @click="remove(p)"><CdsIcon name="TrashCan" /></button>
+          </div>
+        </li>
+      </ul>
+      <p v-if="!loading && !items.length" class="none">{{ q || show !== 'all' ? 'No pictures match.' : 'No pictures yet: import one from Wikimedia Commons or upload one above.' }}</p>
+      <button v-if="items.length < count && !route.query.edit" type="button" class="cds--btn cds--btn--ghost cds--btn--sm" :disabled="loading" @click="load(true)">Show more</button>
+    </section>
+
+    <PictureViewer v-if="viewing !== null" :pictures="forViewer" :start="viewing" @close="viewing = null" />
+  </div>
+</template>
+
+<style scoped>
+.page {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: 2rem 1.5rem 4rem;
+}
+.lead {
+  margin: 0.5rem 0 1.5rem;
+  color: var(--cds-text-secondary);
+}
+.add {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2rem;
+  align-items: start;
+  padding: 1rem;
+  background: var(--cds-layer-01);
+  margin-bottom: 0.5rem;
+}
+.add .cds--label {
+  display: block;
+}
+.row {
+  display: flex;
+  gap: 0.5rem;
+}
+.hint,
+.muted {
+  color: var(--cds-text-secondary);
+  font-size: 0.75rem;
+}
+.hint {
+  margin-top: 0.375rem;
+}
+.busy {
+  font-size: 0.875rem;
+  color: var(--cds-text-secondary);
+  margin-bottom: 0.5rem;
+}
+section + section {
+  margin-top: 2rem;
+}
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+.filter {
+  max-width: 22rem;
+}
+.show {
+  display: flex;
+  gap: 0.25rem;
+}
+.chip {
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--cds-border-subtle-01);
+  border-radius: 1rem;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.chip.on {
+  background: var(--cds-layer-selected-inverse, #161616);
+  color: var(--cds-text-inverse, #fff);
+  border-color: transparent;
+}
+.chip:focus-within {
+  outline: 2px solid var(--cds-focus);
+}
+.count {
+  margin-left: auto;
+  color: var(--cds-text-secondary);
+  font-size: 0.875rem;
+}
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.item {
+  display: grid;
+  grid-template-columns: 8rem 1fr auto;
+  gap: 1rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--cds-border-subtle-01);
+}
+.thumb {
+  display: grid;
+  place-items: center;
+  width: 8rem;
+  height: 6rem;
+  padding: 0;
+  border: 0;
+  background: var(--cds-layer-01);
+  cursor: zoom-in;
+}
+.thumb {
+  overflow: hidden;
+}
+.thumb img {
+  max-width: 8rem;
+  max-height: 6rem;
+  width: auto;
+  height: auto;
+}
+.info p + p {
+  margin-top: 0.25rem;
+}
+.title {
+  font-weight: 600;
+}
+.desc {
+  font-size: 0.875rem;
+  color: var(--cds-text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.desc.translation {
+  font-size: 0.75rem;
+  color: var(--cds-text-helper);
+}
+.credit,
+.uses {
+  font-size: 0.75rem;
+}
+.uses sup {
+  font-size: 0.6em;
+}
+.actions {
+  display: flex;
+  align-items: flex-start;
+}
+.edit {
+  display: grid;
+  gap: 0.375rem;
+  grid-column: 2 / 4;
+}
+.two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+.check {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  font-size: 0.875rem;
+  margin-top: 0.25rem;
+}
+.buttons {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.none {
+  color: var(--cds-text-secondary);
+  padding: 1rem 0;
+}
+@media (max-width: 640px) {
+  .add {
+    grid-template-columns: 1fr;
+  }
+  .item {
+    grid-template-columns: 5rem 1fr;
+  }
+  .thumb {
+    width: 5rem;
+    height: 4rem;
+  }
+  .thumb img {
+    max-width: 5rem;
+    max-height: 4rem;
+  }
+  .actions {
+    grid-column: 2;
+  }
+  .edit {
+    grid-column: 1 / -1;
+  }
+  .two {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

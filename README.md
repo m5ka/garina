@@ -232,6 +232,24 @@ What the importer does:
   ignoring accents, homonyms, words with several meanings), then adds the topic to every top-level
   meaning of those words, with a revision for each entry. It only adds; running it twice changes
   nothing. The same from a terminal: `manage.py tag_words name words.txt [--dry-run]`.
+- **Pictures** illustrate meanings (henbane: the plant). They live in a **picture library**
+  (Pictures page, editors), each with what is needed to credit it: title, description (the
+  default caption), author, licence, licence link and source. **Import from Wikimedia Commons**
+  by pasting a file page (or a Wikipedia picture's link): author, licence and source come from
+  Commons' file data, the file is downloaded once at 1600 px and hosted here, so visitors never
+  contact Wikimedia; files only on a Wikipedia (possibly non-free) are refused, and a file
+  imported twice is the same library picture. Or upload (JPEG, PNG, WebP, GIF; at most 10 MB,
+  big photos scaled down in the browser first) and fill in the credit. The server re-encodes
+  every picture as WebP (at most 1600 px, plus a thumbnail), dropping metadata such as a phone
+  photo's location. In the editor, a meaning's details (▸) take pictures from the library (or a
+  new import or upload, or a dropped or pasted file), each with an optional caption of its own (captions take **bold** and *italics*, and a
+  translation shown under them: “raudas **abāl**” / “red **apple**”);
+  one picture can illustrate several meanings. The word page shows an entry's pictures together,
+  floated beside the meanings (the first small, with caption and meaning number; the rest as
+  tiny thumbnails); a click opens them large with their credit. The library shows where each
+  picture is used, and finds unused ones and ones without a licence. Files live in `pictures/`
+  beside the database (the data volume in Docker; `GARINA_PICTURES_DIR` to move them) and are
+  not in the database backups: back up the volume, or that folder, to keep them.
 - **Inherited words** come from an *ancestor* language: Proto-Indo-European, known as *pie* (set on
   the Languages page). Their etymologies are written like borrowings, “pie *h₁n̥gʷnís”: the
   importer (and a one-off migration for existing entries) turns a bare PIE form (“swéḱruh₂”,

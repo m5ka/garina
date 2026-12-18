@@ -1,9 +1,13 @@
 <script setup>
 // Editable list of glosses (senses); used recursively for sub-senses.
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { askConfirm } from '../lib/confirm.js'
-import { store, tagById } from '../lib/store.js'
+import { store, tagById, toast } from '../lib/store.js'
+import { captionOf, imageFiles, uploadPicture } from '../lib/pictures.js'
 import CdsIcon from './CdsIcon.vue'
+import PictureCredit from './PictureCredit.vue'
+import PicturePicker from './PicturePicker.vue'
+import PictureViewer from './PictureViewer.vue'
 import { newGloss } from '../lib/editing.js'
 
 const props = defineProps({
@@ -57,6 +61,40 @@ async function remove(i) {
   }
   props.glosses.splice(i, 1)
 }
+// --- pictures, from the library (or dropped / pasted: uploaded into it at once); they belong to
+// the meaning when the entry is saved
+function attach(g, picture) {
+  if (!g.pictures.some((p) => p.id === picture.id)) {
+    g.pictures.push({ ...picture, caption: '', caption_translation: '', default_caption: picture.description, default_translation: picture.translation })
+  }
+}
+async function addPictures(g, files) {
+  if (!files.length) return
+  g._uploading = (g._uploading || 0) + files.length
+  for (const file of files) {
+    try {
+      attach(g, await uploadPicture(file))
+    } catch (e) {
+      toast('Picture not added', { kind: 'error', subtitle: e.message })
+    } finally {
+      g._uploading -= 1
+    }
+  }
+}
+function pastePictures(g, e) {
+  const files = imageFiles(e.clipboardData)
+  if (!files.length) return // ordinary text
+  e.preventDefault()
+  addPictures(g, files)
+}
+function movePicture(g, i, by) {
+  const [p] = g.pictures.splice(i, 1)
+  g.pictures.splice(i + by, 0, p)
+}
+const viewing = ref(null)
+const picking = ref(null) // the meaning a picture is being chosen for
+const withCaptions = (list) => list.map((p) => ({ ...p, ...captionOf(p) }))
+
 function addTag(g, id) {
   if (id && !g.tags.includes(id)) g.tags.push(id)
 }
@@ -140,6 +178,33 @@ const number = (i) => (props.depth === 0 ? String(i + 1) : `${props.prefix}${Str
           </div>
         </div>
 
+        <div class="pictures" :class="{ dropping: g._drop }" @dragover.prevent="g._drop = true" @dragleave="g._drop = false" @drop.prevent="g._drop = false; addPictures(g, imageFiles($event.dataTransfer))" @paste="pastePictures(g, $event)">
+          <span class="cds--label">Pictures</span>
+          <div v-for="(p, pi) in g.pictures" :key="p.id" class="picture-row">
+            <button type="button" class="picture-thumb" :title="'Open the picture'" @click="viewing = { pictures: withCaptions(g.pictures), start: pi }">
+              <img :src="p.thumb" :width="p.thumb_width" :height="p.thumb_height" alt="" />
+            </button>
+            <div class="picture-fields">
+              <input v-model="p.caption" class="cds--text-input" maxlength="500" :aria-label="`Caption of picture ${pi + 1}`" :placeholder="p.default_caption ? `Caption: ${p.default_caption}` : 'Caption, e.g. raudas **abāl**'" title="**bold**, *italics*. Empty: the picture’s own description is shown" />
+              <input v-model="p.caption_translation" class="cds--text-input translation-input" maxlength="500" :aria-label="`Translation of the caption of picture ${pi + 1}`" :placeholder="!p.caption && p.default_translation ? `Translation: ${p.default_translation}` : 'Translation, e.g. red **apple**'" title="Shown under the caption; **bold**, *italics*" />
+              <span class="picture-credit">
+                <strong>{{ p.title || 'Untitled' }}</strong>
+                <PictureCredit :picture="p" warn />
+                <a :href="`/pictures?edit=${p.id}`" target="_blank" rel="noopener" class="picture-edit" title="Licence, author and source are kept in the picture library (opens in a new tab)">edit details</a>
+              </span>
+            </div>
+            <div class="picture-actions">
+              <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only" title="Move up" :disabled="pi === 0" @click="movePicture(g, pi, -1)"><CdsIcon name="ArrowUp" /></button>
+              <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only" title="Move down" :disabled="pi === g.pictures.length - 1" @click="movePicture(g, pi, 1)"><CdsIcon name="ArrowDown" /></button>
+              <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only danger" title="Remove the picture" @click="g.pictures.splice(pi, 1)"><CdsIcon name="TrashCan" /></button>
+            </div>
+          </div>
+          <div class="picture-add">
+            <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm" :disabled="g.pictures.length >= 20" @click="picking = g"><CdsIcon name="Image" />&nbsp;Add a picture</button>
+            <span class="hint">{{ g._uploading ? 'Uploading…' : 'from the library, Wikimedia Commons or your computer; or drop or paste one here' }}</span>
+          </div>
+        </div>
+
         <div class="examples">
           <span class="cds--label">Example sentences</span>
           <div v-for="(ex, ei) in g.examples" :key="ex._key" class="example">
@@ -162,6 +227,8 @@ const number = (i) => (props.depth === 0 ? String(i + 1) : `${props.prefix}${Str
         </button>
       </div>
     </div>
+    <PictureViewer v-if="viewing" :pictures="viewing.pictures" :start="viewing.start" @close="viewing = null" />
+    <PicturePicker v-if="picking" :taken="picking.pictures.map((p) => p.id)" :suggest="picking.text.split(/[,;(]/)[0].trim()" @pick="(p) => attach(picking, p)" @close="picking = null" />
   </div>
 </template>
 
@@ -240,6 +307,78 @@ const number = (i) => (props.depth === 0 ? String(i + 1) : `${props.prefix}${Str
 }
 .add-tag {
   width: 11rem;
+}
+.pictures {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  margin: -0.25rem;
+  outline: 2px dashed transparent;
+}
+.pictures.dropping {
+  outline-color: var(--cds-focus);
+}
+.picture-row {
+  display: grid;
+  grid-template-columns: 5rem 1fr auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+.picture-thumb {
+  display: grid;
+  place-items: center;
+  width: 5rem;
+  height: 4rem;
+  padding: 0;
+  border: 0;
+  background: var(--cds-layer-02, var(--cds-layer-01));
+  cursor: zoom-in;
+}
+.picture-thumb {
+  overflow: hidden;
+}
+.picture-thumb img {
+  max-width: 5rem;
+  max-height: 4rem;
+  width: auto;
+  height: auto;
+}
+.picture-fields {
+  display: grid;
+  gap: 1px;
+}
+.translation-input {
+  height: 2rem !important;
+  font-size: 0.8125rem;
+}
+.picture-credit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+  padding: 0.25rem 0 0 1rem;
+  color: var(--cds-text-secondary);
+  font-size: 0.75rem;
+}
+.picture-credit strong {
+  font-weight: 600;
+  color: var(--cds-text-primary);
+}
+.picture-edit {
+  margin-left: auto;
+}
+.picture-actions {
+  display: flex;
+}
+.picture-add {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.picture-add .hint {
+  color: var(--cds-text-helper);
+  font-size: 0.75rem;
 }
 .examples {
   display: flex;

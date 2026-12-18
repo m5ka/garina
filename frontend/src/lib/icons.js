@@ -28,6 +28,7 @@ import Settings from '@carbon/icons/es/settings/16.js'
 import Checkmark from '@carbon/icons/es/checkmark/16.js'
 import Information from '@carbon/icons/es/information/16.js'
 import TextFont from '@carbon/icons/es/text--font/16.js'
+import Image from '@carbon/icons/es/image/16.js'
 import Book from '@carbon/icons/es/book/16.js'
 import Chat from '@carbon/icons/es/chat/16.js'
 import Tree from '@carbon/icons/es/tree-view/16.js'
@@ -40,5 +41,5 @@ export const icons = {
   Add, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Close, Edit, TrashCan, Launch, Locked, UserAvatar, Asleep,
   Light, Shuffle, ChartColumn, Search, Filter, Tag, WarningAlt, Link, Time, ChevronDown,
   ChevronRight, Copy, Settings, Checkmark, Information, TextFont, Book, Chat, Tree, ArrowsVertical,
-  SettingsAdjust, Lock, IndentMore, IndentLess,
+  SettingsAdjust, Lock, IndentMore, IndentLess, Image,
 }

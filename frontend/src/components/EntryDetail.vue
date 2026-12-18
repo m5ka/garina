@@ -2,7 +2,8 @@
 import CognateList from './CognateList.vue'
 import { setTitle } from '../lib/title.js'
 import { computed, ref, watch } from 'vue'
-import { renderMarkdown } from '../lib/markdown.js'
+import { renderInline, renderMarkdown } from '../lib/markdown.js'
+import { captionOf } from '../lib/pictures.js'
 import { api } from '../lib/api.js'
 import { store, period, toast } from '../lib/store.js'
 import { toRasnas } from '../lib/rasnas.js'
@@ -12,6 +13,7 @@ import PeriodTimeline from './PeriodTimeline.vue'
 import GlossItem from './GlossItem.vue'
 import EtymologyText from './EtymologyText.vue'
 import EntryLinkChip from './EntryLinkChip.vue'
+import PictureViewer from './PictureViewer.vue'
 
 // back / forward: null when there is nowhere to go, else the headword there ('' if not known yet)
 const props = defineProps({ id: Number, query: Object, back: String, forward: String })
@@ -48,6 +50,31 @@ const derived = computed(() => {
   return showAllDerived.value ? all : all.slice(0, DERIVED_PREVIEW)
 })
 const notesHtml = computed(() => renderMarkdown(entry.value?.notes))
+
+// Pictures belong to meanings, but are shown together, floated beside the meanings (as on
+// Wiktionary): the first one, small, and the others as a row of tiny thumbnails; each says
+// which meaning it shows when the entry has several.
+const pictures = computed(() => {
+  const out = []
+  const parts = entry.value?.parts_of_speech || []
+  const meanings = parts.reduce((n, p) => n + p.glosses.length, 0)
+  parts.forEach((pos) => {
+    const prefix = parts.length > 1 ? `${pos.pos || 'word'} ` : ''
+    pos.glosses.forEach((g, gi) => {
+      const walk = (gloss, label) => {
+        for (const p of gloss.pictures || []) {
+          out.push({ ...p, ...captionOf(p), sense: meanings > 1 || label.includes('.') ? `${prefix}${label}` : '', meaning: gloss.text })
+        }
+        gloss.subsenses.forEach((s, si) => walk(s, `${label}.${si + 1}`))
+      }
+      walk(g, String(gi + 1))
+    })
+  })
+  return out
+})
+const MORE_SHOWN = 3
+const plain = (s) => (s || '').replace(/[*_]+/g, '') // for alt text and tooltips
+const viewing = ref(null) // index of the picture opened
 /** “https://en.wikipedia.org/wiki/…” → “en.wikipedia.org” */
 function siteOf(url) {
   try {
@@ -109,7 +136,7 @@ function senseNumbers(pos) {
     <div v-if="error" class="pad error">{{ error }}</div>
     <div v-else-if="!entry" class="pad"><cds-skeleton-text heading></cds-skeleton-text><cds-skeleton-text paragraph lines="6"></cds-skeleton-text></div>
 
-    <article v-else class="pad">
+    <article v-else class="pad entry-body">
       <div v-if="entry.needs_review" class="cds--inline-notification cds--inline-notification--warning cds--inline-notification--low-contrast review" role="status">
         <div class="cds--inline-notification__details">
           <div class="cds--inline-notification__text-wrapper">
@@ -135,6 +162,26 @@ function senseNumbers(pos) {
           <span v-if="entry.last_period">· no longer in use after the {{ period(entry.last_period)?.name }} period</span>
         </p>
       </header>
+
+      <aside v-if="pictures.length" class="figure" aria-label="Pictures">
+        <button type="button" class="figure-main" title="Open the picture" @click="viewing = 0">
+          <img :src="pictures[0].thumb" :width="pictures[0].thumb_width" :height="pictures[0].thumb_height" :alt="plain(pictures[0].caption) || `Picture: ${pictures[0].meaning}`" />
+        </button>
+        <p v-if="pictures[0].caption || pictures[0].sense" class="figure-caption">
+          <span v-if="pictures[0].sense" class="figure-sense" :title="`Meaning ${pictures[0].sense}`">{{ pictures[0].sense }}</span>
+          <!-- eslint-disable-next-line vue/no-v-html -- sanitised: bold and italics only -->
+          <span v-html="renderInline(pictures[0].caption)"></span>
+        </p>
+        <!-- eslint-disable-next-line vue/no-v-html -- sanitised: bold and italics only -->
+        <p v-if="pictures[0].translation" class="figure-translation" v-html="renderInline(pictures[0].translation)"></p>
+        <div v-if="pictures.length > 1" class="figure-more">
+          <button v-for="(p, i) in pictures.slice(1, 1 + MORE_SHOWN)" :key="p.id" type="button" class="figure-small" :title="plain(p.caption) || 'Open the picture'" @click="viewing = i + 1">
+            <img :src="p.thumb" alt="" />
+            <span v-if="i === MORE_SHOWN - 1 && pictures.length > 1 + MORE_SHOWN" class="figure-count">+{{ pictures.length - MORE_SHOWN }}</span>
+          </button>
+        </div>
+      </aside>
+      <PictureViewer v-if="viewing !== null" :pictures="pictures" :start="viewing" @close="viewing = null" />
 
       <section v-for="(pos, pi) in entry.parts_of_speech" :key="pos.id" class="pos">
         <h2 class="pos-head">
@@ -317,6 +364,7 @@ function senseNumbers(pos) {
 }
 .pos-head {
   display: flex;
+  overflow: hidden; /* beside the pictures, its rule stops short of them */
   gap: 0.75rem;
   align-items: baseline;
   font-size: 1rem;
@@ -523,5 +571,116 @@ function senseNumbers(pos) {
 .root-wiki svg {
   width: 0.75rem;
   height: 0.75rem;
+}
+/* --- pictures: floated beside the meanings, small; opened large on a click --- */
+.entry-body {
+  container: entry / inline-size;
+}
+.figure {
+  float: right;
+  clear: right;
+  width: clamp(7rem, 28cqi, 11rem);
+  margin: 2rem 0 1rem 1.5rem;
+  font-size: 0.75rem;
+}
+.figure-main {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: var(--cds-layer-01);
+  cursor: zoom-in;
+}
+.figure-main img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 14rem;
+  object-fit: contain;
+}
+.figure-main:focus-visible,
+.figure-small:focus-visible {
+  outline: 2px solid var(--cds-focus);
+  outline-offset: 1px;
+}
+.figure-caption {
+  margin-top: 0.375rem;
+  color: var(--cds-text-secondary);
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.figure-translation {
+  margin-top: 0.125rem;
+  color: var(--cds-text-helper);
+  font-size: 0.6875rem;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+@container entry (max-width: 26rem) {
+  .figure-translation {
+    grid-column: 2;
+  }
+}
+.figure-sense {
+  margin-right: 0.25rem;
+  padding: 0 0.3rem;
+  border-radius: 0.5rem;
+  background: var(--cds-layer-accent-01);
+  color: var(--cds-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.figure-more {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+}
+.figure-small {
+  position: relative;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  background: var(--cds-layer-01);
+  cursor: zoom-in;
+  overflow: hidden;
+}
+.figure-small img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.figure-count {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(22 22 22 / 0.6);
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+/* a narrow pane: no float; the picture beside its caption, above the meanings */
+@container entry (max-width: 26rem) {
+  .figure {
+    float: none;
+    width: auto;
+    margin: 1.5rem 0 0;
+    display: grid;
+    grid-template-columns: 7rem 1fr;
+    gap: 0 0.75rem;
+    align-items: start;
+  }
+  .figure-caption {
+    margin-top: 0;
+  }
+  .figure-more {
+    grid-column: 1;
+  }
 }
 </style>

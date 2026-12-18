@@ -154,8 +154,12 @@ STORAGES = {
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-# No request the app makes is anywhere near this (Caddy also refuses bodies over 1 MB).
+# No request the app makes is anywhere near this (Caddy also refuses bodies over 1 MB, except
+# picture uploads, which are files and not counted here).
 DATA_UPLOAD_MAX_MEMORY_SIZE = 512 * 1024
+
+# Pictures for meanings: uploaded, re-encoded, kept beside the database (in the data volume).
+GARINA_PICTURES_DIR = Path(os.environ.get("GARINA_PICTURES_DIR") or Path(DATABASES["default"]["NAME"]).parent / "pictures")
 
 # --- Sessions & cookies ---------------------------------------------------
 SESSION_COOKIE_HTTPONLY = True

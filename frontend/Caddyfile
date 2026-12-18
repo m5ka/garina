@@ -22,8 +22,20 @@
 :80 {
 	encode zstd gzip
 
-	# No request the app makes comes anywhere near this.
-	request_body {
+	# No request the app makes comes anywhere near this, except a picture upload (resized in
+	# the browser first, so usually well under 2 MB; the server takes at most 10 MB).
+	@upload {
+		method POST
+		path /api/pictures
+	}
+	request_body @upload {
+		max_size 12MB
+	}
+	@other not {
+		method POST
+		path /api/pictures
+	}
+	request_body @other {
 		max_size 1MB
 	}
 

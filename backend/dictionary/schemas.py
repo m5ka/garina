@@ -205,6 +205,62 @@ class EntryPage(Schema):
 
 # --- entry detail ------------------------------------------------------------
 
+class PictureUse(Schema):
+    entry_id: int
+    headword: str
+    homonym: int | None = None
+    meaning: str
+
+
+class PictureOut(Schema):
+    """A picture of the library."""
+    id: int
+    url: str
+    thumb: str
+    width: int
+    height: int
+    thumb_width: int
+    thumb_height: int
+    title: str
+    description: str
+    translation: str = ""
+    author: str
+    licence: str
+    licence_url: str
+    source_url: str
+    attribution_required: bool
+    uses: list[PictureUse] | None = None
+
+
+class GlossPictureOut(PictureOut):
+    """A picture as a meaning shows it."""
+    caption: str  # its own caption for this meaning ('' : the picture's description)
+    caption_translation: str = ""
+    default_caption: str
+    default_translation: str = ""
+
+
+class PictureDetailsIn(Schema):
+    title: str = Field(default="", max_length=300)
+    description: str = Field(default="", max_length=1000)
+    translation: str = Field(default="", max_length=1000)
+    author: str = Field(default="", max_length=500)
+    licence: str = Field(default="", max_length=100)
+    licence_url: str = Field(default="", max_length=500)
+    source_url: str = Field(default="", max_length=500)
+    attribution_required: bool = True
+
+
+class CommonsIn(Schema):
+    url: str = Field(min_length=1, max_length=1000)
+
+
+class PictureIn(Schema):
+    id: Id
+    caption: str = Field(default="", max_length=500)
+    translation: str = Field(default="", max_length=500)
+
+
 class ExampleSchema(Schema):
     id: Id | None = None
     text: str = Field(max_length=2000)
@@ -229,6 +285,7 @@ class GlossOut(Schema):
     tags: list[int]
     date_added: dt.date | None
     examples: list[ExampleSchema]
+    pictures: list[GlossPictureOut] = []
     subsenses: list["GlossOut"]
 
 
@@ -299,6 +356,7 @@ class GlossIn(Schema):
     tags: list[Id] = Field(default=[], max_length=50)
     date_added: dt.date | None = None
     examples: list[ExampleSchema] = Field(default=[], max_length=50)
+    pictures: list[PictureIn] | None = Field(default=None, max_length=20)
     subsenses: list["GlossIn"] = Field(default=[], max_length=50)
 
 

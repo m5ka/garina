@@ -7,10 +7,11 @@ from django.db import transaction
 from django.db.models import Prefetch
 from django.utils import timezone
 
+from . import pictures as picture_files
 from . import wiktionary
 from .borrowings import LanguageIndex, language_key
 from .cognates import cognate_link, safe_url, wiktionary_page
-from .models import Borrowing, Cognate, Entry, EntryRoot, EtymologyLink, Example, Gloss, Label, PartOfSpeech, Period, Revision, Root, SeeAlso, Tag
+from .models import Borrowing, Cognate, Entry, EntryRoot, EtymologyLink, Example, Gloss, GlossPicture, Label, PartOfSpeech, Period, Picture, Revision, Root, SeeAlso, Tag
 from .text import (
     etymology_mentions, expand_form, gloss_key, headword_search_text, headword_sort_key, meaning_sort_key,
     normalise,
@@ -246,7 +247,8 @@ def refresh_all_search():
 
 def entry_queryset():
     gloss_qs = Gloss.objects.select_related("first_period", "last_period").prefetch_related(
-        "labels", "tags", "examples"
+        "labels", "tags", "examples",
+        Prefetch("picture_links", queryset=GlossPicture.objects.select_related("picture")),
     )
     return Entry.objects.prefetch_related(
         Prefetch("parts_of_speech", queryset=PartOfSpeech.objects.prefetch_related(
@@ -296,6 +298,7 @@ def _gloss_tree(glosses):
                     {"id": ex.id, "text": ex.text, "translation": ex.translation, "note": ex.note}
                     for ex in g.examples.all()
                 ],
+                "pictures": [picture_files.serialize_use(link) for link in g.picture_links.all()],
                 "subsenses": build(g.id),
             }
             for g in by_parent[parent_id]
@@ -620,6 +623,7 @@ def save_entry(data, *, user, entry: Entry | None = None, new_id: int | None = N
         old_examples = {e.id: e for e in Example.objects.filter(gloss__part_of_speech__entry=entry)}
         kept_pos, kept_glosses, kept_examples = set(), set(), set()
 
+
         def save_gloss(gdata, pos, parent, order):
             text = _clean(gdata.text)
             if not text:
@@ -667,6 +671,20 @@ def save_entry(data, *, user, entry: Entry | None = None, new_id: int | None = N
                 ex.note = exdata.note or ""
                 ex.save()
                 kept_examples.add(ex.id)
+
+            if gdata.pictures is not None:  # None: an older client, leave them as they are
+                wanted = [p for p in gdata.pictures]
+                known = set(Picture.objects.filter(pk__in=[p.id for p in wanted]).values_list("pk", flat=True))
+                links = {link.picture_id: link for link in g.picture_links.all()} if g.pk else {}
+                kept = set()
+                for i, pdata in enumerate(wanted):
+                    if pdata.id not in known or pdata.id in kept:
+                        continue
+                    kept.add(pdata.id)
+                    link = links.get(pdata.id) or GlossPicture(gloss=g, picture_id=pdata.id)
+                    link.order, link.caption, link.translation = i, _clean(pdata.caption), _clean(pdata.translation)
+                    link.save()
+                GlossPicture.objects.filter(gloss=g).exclude(picture_id__in=kept).delete()
 
             for i, sub in enumerate(gdata.subsenses):
                 save_gloss(sub, pos, g, i)

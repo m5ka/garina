@@ -11,13 +11,16 @@ from django.db import IntegrityError, transaction
 from django.conf import settings
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from ninja import Query, Router, Schema
+from django.http import FileResponse, Http404
+from ninja import File, Query, Router, Schema
+from ninja.files import UploadedFile
 from ninja.errors import HttpError
 from pydantic import Field
 
 from accounts.security import editor_auth
 from accounts.security import is_editor as _is_editor
 
+from . import pictures as picture_files
 from . import wiktionary
 from .bulk import MAX_WORDS, match_words, parse_word_list, tag_words
 from .roots import fill_status, root_clash, serialize_roots, starred, start_fill
@@ -26,7 +29,7 @@ from .cognates import wiktionary_name
 from .models import Borrowing, Cognate, Entry, EntryRoot, EtymologyLink, Example, Gloss, Label, Language, PartOfSpeech, Period, Revision, Root, Tag
 from .schemas import (
     DetectedBorrowing, EntryIdCheck, EntryIn, RootIn, RootOut, EntryLink, EntryOut, EntryPage, LabelIn, LabelOut, LanguageIn,
-    LanguageMergeIn, LanguageOut, MetaOut, RevisionOut, TagIn, TagOut, WiktionaryPreview,
+    CommonsIn, LanguageMergeIn, LanguageOut, MetaOut, PictureDetailsIn, PictureOut, RevisionOut, TagIn, TagOut, WiktionaryPreview,
 )
 from .services import (
     delete_entry, entry_queryset, homonym_numbers, link_summary, save_entry, serialize_entry,
@@ -870,3 +873,130 @@ def roots_fill(request):
     if not start_fill():
         raise HttpError(409, "Already looking: wait for it to finish.")
     return fill_status()
+
+
+# ---------------------------------------------------------------------------
+# The picture library (pictures for meanings)
+# ---------------------------------------------------------------------------
+
+def _picture_uses(pictures) -> dict[int, list[dict]]:
+    """{picture id: [{entry_id, headword, homonym, meaning}]}: where each picture is used."""
+    from .models import GlossPicture
+
+    links = list(GlossPicture.objects.filter(picture__in=pictures).select_related("gloss__part_of_speech__entry")
+                 .order_by("gloss__part_of_speech__entry__headword", "id"))
+    homonyms = homonym_numbers({link.gloss.part_of_speech.entry.headword for link in links})
+    uses: dict[int, list[dict]] = {}
+    for link in links:
+        entry = link.gloss.part_of_speech.entry
+        uses.setdefault(link.picture_id, []).append(
+            {"entry_id": entry.id, "headword": entry.headword, "homonym": homonyms.get(entry.id), "meaning": link.gloss.text[:120]})
+    return uses
+
+
+def _picture_out(picture) -> dict:
+    return picture_files.serialize(picture, uses=_picture_uses([picture]).get(picture.id, []))
+
+
+class PicturePage(Schema):
+    items: list[PictureOut]
+    count: int
+
+
+@router.get("/pictures", response=PicturePage, auth=editor_auth)
+def list_pictures(request, q: str = "", unused: bool = False, no_licence: bool = False, offset: int = 0, limit: int = 60):
+    from .models import Picture
+
+    qs = Picture.objects.all()
+    for word in q.split()[:8]:
+        qs = qs.filter(Q(title__icontains=word) | Q(description__icontains=word) | Q(author__icontains=word)
+                       | Q(uses__gloss__text__icontains=word) | Q(uses__gloss__part_of_speech__entry__headword__icontains=word))
+    if unused:
+        qs = qs.filter(uses__isnull=True)
+    if no_licence:
+        qs = qs.filter(licence="")
+    qs = qs.distinct()
+    offset, limit = max(0, offset), max(1, min(limit, 200))
+    items = list(qs[offset:offset + limit])
+    uses = _picture_uses(items)
+    return {"items": [picture_files.serialize(p, uses=uses.get(p.id, [])) for p in items], "count": qs.count()}
+
+
+@router.post("/pictures", response={201: PictureOut}, auth=editor_auth)
+def upload_picture(request, file: UploadedFile = File(...)):
+    """Upload a picture into the library (its title from the file name)."""
+    title = re.sub(r"[_-]+", " ", (file.name or "").rsplit(".", 1)[0]).strip()[:300]
+    try:
+        picture = picture_files.store_upload(file, user=request.auth, title=title)
+    except picture_files.PictureError as e:
+        raise HttpError(400, str(e)) from e
+    return 201, _picture_out(picture)
+
+
+class CommonsOut(Schema):
+    picture: PictureOut
+    new: bool
+    warnings: list[str]
+
+
+@router.post("/pictures/commons", response=CommonsOut, auth=editor_auth)
+def import_from_commons(request, data: CommonsIn):
+    """Import a file from Wikimedia Commons with its author, licence and source (the library's
+    copy if it was imported before)."""
+    from .commons import CommonsError, import_file
+
+    try:
+        picture, new, warnings = import_file(data.url, user=request.auth)
+    except (CommonsError, picture_files.PictureError) as e:
+        raise HttpError(400, str(e)) from e
+    return {"picture": _picture_out(picture), "new": new, "warnings": warnings}
+
+
+@router.get("/pictures/{picture_id}", response=PictureOut, auth=editor_auth)
+def get_picture(request, picture_id: int):
+    from .models import Picture
+
+    return _picture_out(get_object_or_404(Picture, pk=picture_id))
+
+
+@router.put("/pictures/{picture_id}", response=PictureOut, auth=editor_auth)
+def update_picture(request, picture_id: int, data: PictureDetailsIn):
+    from .models import Picture
+
+    picture = get_object_or_404(Picture, pk=picture_id)
+    for field in ("licence_url", "source_url"):
+        value = getattr(data, field).strip()
+        if value and not re.match(r"https?://\S+$", value):
+            raise HttpError(400, "Links must start with https:// (or http://).")
+    for field in picture_files.DETAILS:
+        value = getattr(data, field)
+        setattr(picture, field, value.strip() if field in ("description", "translation") else " ".join(value.split()))
+    picture.attribution_required = data.attribution_required
+    picture.save()
+    return _picture_out(picture)
+
+
+@router.delete("/pictures/{picture_id}", response={204: None}, auth=editor_auth)
+def delete_picture(request, picture_id: int):
+    """Delete a picture (and take it off the meanings using it)."""
+    from .models import Picture
+
+    picture_files.delete(get_object_or_404(Picture, pk=picture_id))
+    return 204, None
+
+
+_PICTURE_FILE = re.compile(r"([0-9a-f]{32})(-t)?\.webp")
+
+
+@router.get("/picture-files/{filename}", include_in_schema=False)
+def picture_file(request, filename: str):
+    match = _PICTURE_FILE.fullmatch(filename)
+    if not match:
+        raise Http404
+    path = picture_files.path_for(match[1], thumb=bool(match[2]))
+    if not path.is_file():
+        raise Http404
+    response = FileResponse(path.open("rb"), content_type="image/webp")
+    response["Cache-Control"] = "public, max-age=31536000, immutable"  # the name never changes
+    response["Content-Security-Policy"] = "default-src 'none'; sandbox"
+    return response

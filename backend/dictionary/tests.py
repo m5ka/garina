@@ -1184,3 +1184,125 @@ class WiktionaryAnswerTests(TestCase):
         answers = asked_titles(query, asked)
         self.assertEqual(answers["Reconstruction:Proto-Indo-European/h₂ógr̥"], asked[:2])
         self.assertEqual(answers["Reconstruction:Proto-Indo-European/h₃ewǵ-"], [asked[2]])
+
+
+@override_settings(GARINA_REQUIRE_2FA=False)
+class PictureTests(SignedInEditor, TestCase):
+    def setUp(self):
+        import tempfile
+
+        super().setUp()
+        self.folder = tempfile.TemporaryDirectory()
+        self.settings = override_settings(GARINA_PICTURES_DIR=self.folder.name)
+        self.settings.enable()
+
+    def tearDown(self):
+        self.settings.disable()
+        self.folder.cleanup()
+
+    def upload(self, data, name="p.jpg"):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        return self.client.post("/api/pictures", {"file": SimpleUploadedFile(name, data)})
+
+    def photo(self, size=(3000, 2000), fmt="JPEG", **save):
+        from io import BytesIO
+        from PIL import Image
+
+        out = BytesIO()
+        Image.new("RGB", size, (90, 140, 60)).save(out, fmt, **save)
+        return out.getvalue()
+
+    def save_with(self, entry, pictures):
+        entry = self.client.get(f"/api/entries/{entry['id']}").json()
+        gloss = entry["parts_of_speech"][0]["glosses"][0]
+        body = {"headword": entry["headword"], "base_updated_at": entry["updated_at"],
+                "parts_of_speech": [{"id": entry["parts_of_speech"][0]["id"], "pos": "noun", "glosses": [
+                    {"id": gloss["id"], "text": gloss["text"], "first_period": "classical", "pictures": pictures}]}]}
+        r = self.client.put(f"/api/entries/{entry['id']}", body, content_type="application/json")
+        self.assertEqual(r.status_code, 200, r.content)
+        return r.json()["parts_of_speech"][0]["glosses"][0]["pictures"]
+
+    def test_library_upload_use_and_delete(self):
+        from PIL import Image
+        from dictionary import pictures
+        from dictionary.models import Picture
+
+        exif = Image.Exif()
+        exif[0x010F] = "PhoneMaker"  # camera make: must not survive
+        r = self.upload(self.photo(exif=exif.tobytes()), "henbane_in-flower.jpg")
+        self.assertEqual(r.status_code, 201, r.content)
+        up = r.json()
+        self.assertEqual((up["width"], up["height"], up["title"]), (1600, 1067, "henbane in flower"))
+        self.assertEqual(max(up["thumb_width"], up["thumb_height"]), 480)
+        served = self.client.get(up["url"])
+        self.assertEqual((served.status_code, served["Content-Type"]), (200, "image/webp"))
+        stored = Image.open(pictures.path_for(Picture.objects.get().name))
+        self.assertEqual((stored.format, len(stored.getexif())), ("WEBP", 0))
+
+        details = {"title": "Henbane", "description": "Henbane in flower", "translation": "x", "author": "Jane Doe",
+                   "licence": "CC BY-SA 4.0", "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+                   "source_url": "https://commons.wikimedia.org/wiki/File:Henbane.jpg"}
+        self.assertEqual(self.client.put(f"/api/pictures/{up['id']}", {**details, "licence_url": "javascript:x"},
+                                         content_type="application/json").status_code, 400)
+        self.client.put(f"/api/pictures/{up['id']}", details, content_type="application/json")
+
+        # one picture, two meanings; a meaning's own caption, else the description
+        a, b = self.make("belās", ""), self.make("belenā", "")
+        first = self.save_with(a, [{"id": up["id"]}])[0]
+        self.assertEqual((first["default_caption"], first["default_translation"]), ("Henbane in flower", "x"))
+        shown = self.save_with(b, [{"id": up["id"], "caption": " raudas **abāl** ", "translation": "red **apple**"}, {"id": 999999}])
+        self.assertEqual([(p["caption"], p["caption_translation"], p["author"], p["licence"]) for p in shown],
+                         [("raudas **abāl**", "red **apple**", "Jane Doe", "CC BY-SA 4.0")])
+        listed = self.client.get("/api/pictures", {"q": "henbane"}).json()
+        self.assertEqual({u["headword"] for u in listed["items"][0]["uses"]}, {"belās", "belenā"})
+        self.assertEqual(self.client.get("/api/pictures", {"unused": True}).json()["count"], 0)
+
+        # off a meaning, it stays in the library; deleting it takes it off everywhere
+        self.assertEqual(self.save_with(a, []), [])
+        self.assertEqual(Picture.objects.count(), 1)
+        self.assertEqual(self.client.delete(f"/api/pictures/{up['id']}").status_code, 204)
+        self.assertEqual(self.client.get(f"/api/entries/{b['id']}").json()["parts_of_speech"][0]["glosses"][0]["pictures"], [])
+        self.assertEqual(self.client.get(up["url"]).status_code, 404)
+
+    def test_only_real_pictures_are_taken(self):
+        svg = b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
+        self.assertEqual(self.upload(svg, "x.svg").status_code, 400)
+        self.assertEqual(self.upload(b"GIF89a not really", "x.gif").status_code, 400)
+        self.assertEqual(self.upload(self.photo((40, 30), "PNG"), "x.png").status_code, 201)
+        self.assertEqual(self.client.get("/api/picture-files/../../db.sqlite3").status_code, 404)
+        self.client.post("/api/auth/logout", content_type="application/json")
+        self.assertIn(self.upload(self.photo((40, 30))).status_code, (401, 403))
+        self.assertIn(self.client.get("/api/pictures").status_code, (401, 403))
+
+    def test_commons_import_reads_the_credit(self):
+        from unittest import mock
+        from dictionary import commons
+
+        api = {"query": {"pages": [{"title": "File:Hyoscyamus niger.jpg", "imagerepository": "local", "imageinfo": [{
+            "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/H.jpg/1920px-H.jpg?utm_source=x",
+            "extmetadata": {
+                "Artist": {"value": '<a href="//commons.wikimedia.org/wiki/User:Jane">Jane&nbsp;Doe</a>'},
+                "LicenseShortName": {"value": "CC BY-SA 4.0"},
+                "LicenseUrl": {"value": "https://creativecommons.org/licenses/by-sa/4.0"},
+                "ImageDescription": {"value": "<div lang='en'>Henbane <b>in flower</b></div>"},
+                "Restrictions": {"value": "personality"},
+            }}]}]}}
+        photo = self.photo((2000, 1500))
+
+        def fake_get(url, *, limit=None):
+            return json.dumps(api).encode() if "api.php" in url else photo
+
+        with mock.patch.object(commons, "_get", side_effect=fake_get):
+            r = self.client.post("/api/pictures/commons", {"url": "https://en.wikipedia.org/wiki/Henbane#/media/File:Hyoscyamus_niger.jpg"},
+                                 content_type="application/json")
+            self.assertEqual(r.status_code, 200, r.content)
+            out = r.json()
+            again = self.client.post("/api/pictures/commons", {"url": "File:Hyoscyamus niger.jpg"}, content_type="application/json").json()
+        p = out["picture"]
+        self.assertEqual((p["author"], p["licence"], p["description"]), ("Jane Doe", "CC BY-SA 4.0", "Henbane in flower"))
+        self.assertEqual(p["source_url"], "https://commons.wikimedia.org/wiki/File:Hyoscyamus_niger.jpg")
+        self.assertTrue(out["new"] and out["warnings"])
+        self.assertEqual((again["new"], again["picture"]["id"]), (False, p["id"]))  # not imported twice
+        self.assertEqual(self.client.post("/api/pictures/commons", {"url": "https://example.com/x.jpg"},
+                                          content_type="application/json").status_code, 400)

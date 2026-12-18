@@ -31,3 +31,9 @@ const ALLOWED = {
 export function renderMarkdown(text) {
   return text ? DOMPurify.sanitize(marked.parse(text, { breaks: true }), ALLOWED) : ''
 }
+
+// One line of text with **bold** and *italics* only (picture captions): nothing else.
+const INLINE = { ALLOWED_TAGS: ['strong', 'em'], ALLOWED_ATTR: [] }
+export function renderInline(text) {
+  return text ? DOMPurify.sanitize(marked.parseInline(text), INLINE) : ''
+}

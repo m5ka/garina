@@ -40,6 +40,20 @@ export async function request(method, url, body, { signal } = {}) {
   return data
 }
 
+// a file upload (multipart): the browser sets the content type with its boundary
+export async function upload(url, formData) {
+  const res = await fetch(`/api${url}`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json', 'X-CSRFToken': csrfToken() },
+    body: formData,
+  })
+  const data = await res.json().catch(() => null)
+  if (res.status === 413) throw new ApiError(413, 'The picture is too large.')
+  if (!res.ok) throw new ApiError(res.status, messageFrom(data, res.status), data?.code || '')
+  return data
+}
+
 export const api = {
   get: (url, params) => {
     const qs = params

@@ -265,6 +265,52 @@ class Gloss(models.Model):
         return f"{self.emoji} {self.text}".strip()
 
 
+class Picture(models.Model):
+    """A picture in the dictionary's library, with what is needed to credit it.
+
+    Uploaded, or imported from Wikimedia Commons (author, licence and source filled in from
+    there). Meanings use pictures through ``GlossPicture``: one picture can illustrate several
+    meanings. The server keeps two re-encoded WebP files named after ``name`` (a random hex
+    string): the picture (at most 1600 px) and a thumbnail.
+    """
+
+    name = models.CharField(max_length=32, unique=True, editable=False)
+    width = models.PositiveIntegerField()
+    height = models.PositiveIntegerField()
+    thumb_width = models.PositiveIntegerField()
+    thumb_height = models.PositiveIntegerField()
+    title = models.CharField(max_length=300, blank=True, help_text="What it shows, for finding it again.")
+    description = models.CharField(max_length=1000, blank=True, help_text="The caption, unless a meaning gives its own. **bold**, *italics*.")
+    translation = models.CharField(max_length=1000, blank=True, help_text="The caption's translation, shown under it.")
+    author = models.CharField(max_length=500, blank=True)
+    licence = models.CharField(max_length=100, blank=True, help_text="e.g. CC BY-SA 4.0, public domain.")
+    licence_url = models.URLField(max_length=500, blank=True)
+    source_url = models.URLField(max_length=500, blank=True, db_index=True, help_text="Where it comes from (its Commons page).")
+    attribution_required = models.BooleanField(default=True)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+    uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["-uploaded_at", "-id"]
+
+    def __str__(self):
+        return self.title or self.name
+
+
+class GlossPicture(models.Model):
+    """A picture illustrating a meaning, in order, with an optional caption of its own."""
+
+    gloss = models.ForeignKey(Gloss, on_delete=models.CASCADE, related_name="picture_links")
+    picture = models.ForeignKey(Picture, on_delete=models.CASCADE, related_name="uses")
+    order = models.PositiveSmallIntegerField(default=0)
+    caption = models.CharField(max_length=500, blank=True)  # **bold**, *italics*
+    translation = models.CharField(max_length=500, blank=True)
+
+    class Meta:
+        ordering = ["order", "id"]
+        constraints = [models.UniqueConstraint(fields=["gloss", "picture"], name="unique_gloss_picture")]
+
+
 class Example(models.Model):
     gloss = models.ForeignKey(Gloss, on_delete=models.CASCADE, related_name="examples")
     order = models.PositiveSmallIntegerField(default=0)

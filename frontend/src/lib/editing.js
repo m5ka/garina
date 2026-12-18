@@ -10,7 +10,7 @@ export const DEFAULT_PERIOD = 'classical'
 export function newGloss(period = DEFAULT_PERIOD) {
   return {
     _key: key(), _open: false, id: null, emoji: '', text: '', labelsText: '', note: '', origin: '',
-    first_period: period, last_period: null, tags: [], date_added: '', examples: [], subsenses: [],
+    first_period: period, last_period: null, tags: [], date_added: '', examples: [], pictures: [], subsenses: [],
   }
 }
 
@@ -35,6 +35,7 @@ function glossToForm(g) {
     labelsText: g.labels.map((l) => l.name).join(', '), note: g.note, origin: g.origin,
     first_period: g.first_period, last_period: g.last_period, tags: [...g.tags], date_added: g.date_added || '',
     examples: g.examples.map((e) => ({ ...e, _key: key() })), subsenses: g.subsenses.map(glossToForm),
+    pictures: (g.pictures || []).map((p) => ({ ...p })),
   }
 }
 
@@ -91,6 +92,7 @@ function glossToPayload(g) {
     first_period: g.first_period, last_period: g.last_period || null, tags: g.tags,
     date_added: g.date_added || null,
     examples: g.examples.filter((e) => e.text.trim()).map(({ id, text, translation, note }) => ({ id: id ?? null, text, translation, note })),
+    pictures: (g.pictures || []).map(({ id, caption, caption_translation }) => ({ id, caption: (caption || '').trim(), translation: (caption_translation || '').trim() })),
     subsenses: g.subsenses.map(glossToPayload),
   }
 }

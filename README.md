@@ -232,6 +232,17 @@ What the importer does:
   ignoring accents, homonyms, words with several meanings), then adds the topic to every top-level
   meaning of those words, with a revision for each entry. It only adds; running it twice changes
   nothing. The same from a terminal: `manage.py tag_words name words.txt [--dry-run]`.
+- **Link previews**: a link to a word shared in Discord, WhatsApp, Slack, iMessage, Mastodon
+  and the like shows the word itself: its title, a description (meanings, grammar, period,
+  origin), the period's colour (Discord's embed bar) and a preview card drawn by the server
+  (headword, its Etruscan spelling, grammar, meanings, period, and the word's first picture).
+  Those apps don't run the page's scripts, so in production Caddy serves `page.html` (written
+  by the build: `index.html` with its `<title>` and `<meta>` tags as a template) and fills the
+  tags in from `/api/share/head…`; only the word's number, from Caddy's own match on
+  `/entry/<number>`, goes into that request. Cards are cached and their link changes when the
+  word does, so previews update. The card fonts (IBM Plex, Noto Sans Old Italic; SIL Open Font
+  License) are in `backend/dictionary/fonts`. With the backend unreachable the page falls back
+  to the general tags. The Vite dev server always shows the general ones.
 - **Pictures** illustrate meanings (henbane: the plant). They live in a **picture library**
   (Pictures page, editors), each with what is needed to credit it: title, description (the
   default caption), author, licence, licence link and source. **Import from Wikimedia Commons**

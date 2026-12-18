@@ -52,8 +52,30 @@
 	handle {
 		root * /srv
 		header /assets/* Cache-Control "public, max-age=31536000, immutable"
-		try_files {path} /index.html
+		# Pages of the app are page.html: index.html with its <title> and <meta> tags filled in
+		# for link previews (Discord, WhatsApp …) from the backend; a word's from its number.
+		@entry path_regexp entry ^/entry/([0-9]+)/?$
+		@app {
+			not path /assets/*
+			not file
+		}
+		rewrite @entry /page.html
+		rewrite / /page.html
+		rewrite @app /page.html
+		templates /page.html
 		file_server
+	}
+
+	# The backend unreachable: the page with its general tags (the app shows its own message).
+	handle_errors 5xx {
+		@page not path /api/* /admin /admin/* /static/* /assets/*
+		handle @page {
+			root * /srv
+			rewrite * /index.html
+			file_server {
+				status 200
+			}
+		}
 	}
 
 	header {

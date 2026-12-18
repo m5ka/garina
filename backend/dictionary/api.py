@@ -1000,3 +1000,66 @@ def picture_file(request, filename: str):
     response["Cache-Control"] = "public, max-age=31536000, immutable"  # the name never changes
     response["Content-Security-Policy"] = "default-src 'none'; sandbox"
     return response
+
+
+# ---------------------------------------------------------------------------
+# Link previews (Discord, WhatsApp, Slack …): included into the page by the web server
+# ---------------------------------------------------------------------------
+
+def _site_base(request) -> str:
+    # behind the proxy in production the site is always https
+    scheme = request.scheme if settings.DEBUG else "https"
+    return f"{scheme}://{request.get_host()}"
+
+
+@router.get("/share/head/entry/{entry_id}", include_in_schema=False)
+def share_head_entry(request, entry_id: int):
+    """<title> and <meta> tags for a word's page. Always answers (the site's tags for a word
+    that is gone), since the web server builds the page around it."""
+    from django.http import HttpResponse
+
+    from . import share
+
+    entry = entry_queryset().filter(pk=entry_id).first()
+    tags = share.head_tags(base=_site_base(request), entry=entry, data=serialize_entry(entry) if entry else None)
+    response = HttpResponse(tags, content_type="text/html; charset=utf-8")
+    response["Cache-Control"] = "no-cache"
+    return response
+
+
+@router.get("/share/head", include_in_schema=False)
+def share_head_site(request):
+    from django.http import HttpResponse
+
+    from . import share
+
+    response = HttpResponse(share.head_tags(base=_site_base(request)), content_type="text/html; charset=utf-8")
+    response["Cache-Control"] = "no-cache"
+    return response
+
+
+@router.get("/share/entry/{entry_id}/card", include_in_schema=False)
+def share_card_entry(request, entry_id: int):
+    from django.http import HttpResponse
+
+    from . import share
+
+    entry = get_object_or_404(entry_queryset(), pk=entry_id)
+    data, kind = share.cached_card(entry, serialize_entry(entry))
+    response = HttpResponse(data, content_type=kind)
+    response["Cache-Control"] = "public, max-age=86400"  # the link carries a version
+    return response
+
+
+@router.get("/share/card", include_in_schema=False)
+def share_card_site(request):
+    from django.core.cache import cache
+    from django.http import HttpResponse
+
+    from . import share
+
+    data, kind = cache.get("share-card:site:3") or share.card(None)
+    cache.set("share-card:site:3", (data, kind), 60 * 60 * 24 * 30)
+    response = HttpResponse(data, content_type=kind)
+    response["Cache-Control"] = "public, max-age=86400"
+    return response

@@ -1306,3 +1306,44 @@ class PictureTests(SignedInEditor, TestCase):
         self.assertEqual((again["new"], again["picture"]["id"]), (False, p["id"]))  # not imported twice
         self.assertEqual(self.client.post("/api/pictures/commons", {"url": "https://example.com/x.jpg"},
                                           content_type="application/json").status_code, 400)
+
+
+@override_settings(GARINA_REQUIRE_2FA=False)
+class ShareTests(SignedInEditor, TestCase):
+    def test_link_preview_tags_and_card(self):
+        from io import BytesIO
+        from PIL import Image
+
+        word = self.make("abāl", "pie *h₂ébōl")
+        self.client.post("/api/auth/logout", content_type="application/json")  # visitors' view
+        head = self.client.get(f"/api/share/head/entry/{word['id']}")
+        self.assertEqual(head.status_code, 200)
+        text = head.content.decode()
+        self.assertIn("<title>abāl · Oderian dictionary</title>", text)
+        self.assertIn('<meta property="og:title" content="abāl" />', text)
+        self.assertIn('og:description" content="abāl (noun) · Classical word, first attested', text)
+        self.assertIn(f"https://testserver/api/share/entry/{word['id']}/card?v=", text)
+        self.assertIn("from pie *h₂ébōl", text)
+        self.assertIn('name="theme-color" content="#8a3ffc"', text)
+
+        gone = self.client.get("/api/share/head/entry/999999")  # the site's tags, never an error
+        self.assertEqual(gone.status_code, 200)
+        self.assertIn("<title>Oderian dictionary</title>", gone.content.decode())
+
+        card = self.client.get(f"/api/share/entry/{word['id']}/card")
+        self.assertEqual((card.status_code, card["Content-Type"]), (200, "image/png"))
+        self.assertEqual(Image.open(BytesIO(card.content)).size, (1200, 630))
+        self.assertEqual(self.client.get("/api/share/card").status_code, 200)
+        self.assertEqual(self.client.get("/api/share/entry/999999/card").status_code, 404)
+
+    def test_text_is_escaped(self):
+        from dictionary.share import head_tags
+
+        data = {"headword": 'a"<b>', "homonym": 2, "first_period": None, "parts_of_speech": [], "borrowings": [], "etymology": ""}
+
+        class E:
+            id, updated_at = 5, __import__("django.utils.timezone", fromlist=["now"]).now()
+
+        tags = head_tags(base="https://x", entry=E, data=data)
+        self.assertIn('content="a&quot;&lt;b&gt;²"', tags)
+        self.assertNotIn("<b>", tags)

@@ -106,6 +106,8 @@ class EntryFilters(Schema):
     meaning: str = ""
     label: str = ""
     examples: bool = False
+    synonyms: bool = False  # linked to at least one synonym
+    homonyms: bool = False  # spelled the same as another entry
     tag: str = ""
     # chronology
     origin: str = ""  # first attested in one of these periods
@@ -217,6 +219,8 @@ def filtered_entries(request, f: EntryFilters):
         qs = qs.filter(_word_filter(f.ends, "endswith"))
     if f.contains:
         qs = qs.filter(_word_filter(f.contains, "contains"))
+    if f.homonyms:  # same spelling as another entry, as homonym_numbers counts them
+        qs = qs.filter(Exists(Entry.objects.filter(headword=OuterRef("headword")).exclude(pk=OuterRef("pk"))))
 
     # -- grammar
     if f.pos:
@@ -236,6 +240,8 @@ def filtered_entries(request, f: EntryFilters):
         qs = qs.filter(pk__in=entries_with(labels__in=label_ids))
     if f.examples:
         qs = qs.filter(pk__in=Example.objects.values("gloss__part_of_speech__entry_id"))
+    if f.synonyms:  # symmetrical, so every link has a row from each side
+        qs = qs.filter(pk__in=Entry.synonyms.through.objects.values("from_entry_id"))
     if f.tag:
         ids = [int(t) for t in _list(f.tag) if t.isdigit()]
         qs = qs.filter(pk__in=entries_with(tags__in=ids))

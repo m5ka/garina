@@ -748,8 +748,16 @@ class SynonymTests(SignedInEditor, TestCase):
         # a save without synonym_ids leaves them alone; an empty list unlinks both ways
         self.client.put(f"/api/entries/{a['id']}", full, content_type="application/json")
         self.assertEqual(len(self.get(b)["synonyms"]), 1)
+        def words(**params):
+            return sorted(i["headword"] for i in self.client.get("/api/entries", params).json()["items"])
+
+        self.assertEqual(words(synonyms=True), ["aqnā", "wintaqs"])
         self.client.put(f"/api/entries/{a['id']}", {**full, "synonym_ids": []}, content_type="application/json")
         self.assertEqual(self.get(b)["synonyms"], [])
+        self.assertEqual(words(synonyms=True), [])
+        # homonyms: spelled the same as another entry
+        self.entry("aqnā", "water")
+        self.assertEqual(words(homonyms=True), ["aqnā", "aqnā"])
 
     def test_command_and_suggestions(self):
         from io import StringIO

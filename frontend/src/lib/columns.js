@@ -32,6 +32,7 @@ export function filterGroups(meta, { affixes = false, editor = false } = {}) {
           help: 'Accents are ignored unless you type them: “ā” matches only long ā.',
         },
         { type: 'text', param: 'contains', label: 'Contains', placeholder: 'e.g. wad' },
+        { type: 'check', param: 'homonyms', label: 'Homonyms', help: 'Spelled the same as another entry, e.g. bergas¹ and bergas².' },
       ],
     },
     {
@@ -57,6 +58,7 @@ export function filterGroups(meta, { affixes = false, editor = false } = {}) {
           options: [...meta.labels].sort(byName).map((l) => ({ value: l.name, label: l.name })),
         },
         { type: 'check', param: 'examples', label: 'Has example sentences' },
+        { type: 'check', param: 'synonyms', label: 'Has synonyms' },
       ],
     },
     {
@@ -152,11 +154,11 @@ export function columns(meta, opts = {}) {
   return [
     col('id', '#', 'number', 'gutter', 'id'),
     // the word with its Etruscan spelling under it
-    col('word', 'urdā', affixes ? 'affix' : 'word', 'c-word', 'headword', ['starts', 'ends', 'contains']),
+    col('word', 'urdā', affixes ? 'affix' : 'word', 'c-word', 'headword', ['starts', 'ends', 'contains', 'homonyms']),
     // part of speech, gender or valency, and stem in one column: “n. m · a-stem”
     col('grammar', 'gnātis', affixes ? 'forms' : 'grammar', 'c-grammar', ['pos', 'gender', 'stem'],
       ['pos', 'gender', 'transitivity', 'stem']),
-    col('meaning', 'meinam', affixes ? 'usage' : 'meaning', 'c-meaning', 'meaning', ['meaning', 'label', 'examples']),
+    col('meaning', 'meinam', affixes ? 'usage' : 'meaning', 'c-meaning', 'meaning', ['meaning', 'label', 'examples', 'synonyms']),
     col('period', 'laiqam', 'period', 'c-period', 'period', ['origin', 'period', 'later', 'obsolete']),
     col('tags', 'genai', 'topics', 'c-tags', 'tags', ['tag']),
     col('date', 'deinas', 'coined', 'c-date', 'date', ['date_from']),
@@ -165,11 +167,11 @@ export function columns(meta, opts = {}) {
 
 /** Every filter parameter, in the order chips are shown. */
 export const FILTER_PARAMS = [
-  'starts', 'ends', 'contains', 'pos', 'gender', 'transitivity', 'stem', 'meaning', 'tag', 'label',
-  'examples', 'origin', 'period', 'later', 'obsolete', 'date_from', 'date_to', 'etym_type', 'language', 'cognate',
+  'starts', 'ends', 'contains', 'homonyms', 'pos', 'gender', 'transitivity', 'stem', 'meaning', 'tag', 'label',
+  'examples', 'synonyms', 'origin', 'period', 'later', 'obsolete', 'date_from', 'date_to', 'etym_type', 'language', 'cognate',
   'root', 'borrow_kind', 'borrowed', 'formed_with', 'etymology', 'review', 'no_root',
 ]
-export const BOOLEAN_PARAMS = new Set(['examples', 'later', 'obsolete', 'review', 'borrowed', 'no_root'])
+export const BOOLEAN_PARAMS = new Set(['examples', 'synonyms', 'homonyms', 'later', 'obsolete', 'review', 'borrowed', 'no_root'])
 
 /** Query parameters a section writes (a date range writes two). */
 export const sectionParams = (s) => (s.to ? [s.param, s.to] : [s.param])
@@ -193,6 +195,8 @@ export function describeFilter(param, value, groups, names = {}) {
     meaning: () => `meaning contains “${value}”`,
     label: () => `labelled ${list()}`,
     examples: () => 'has examples',
+    synonyms: () => 'has synonyms',
+    homonyms: () => 'homonyms',
     origin: () => `first attested: ${list()}`,
     period: () => `in use during ${labelFor(value)}`,
     later: () => 'gained later meanings',

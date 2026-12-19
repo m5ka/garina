@@ -139,7 +139,10 @@ function pickEntry(s, o) {
       <!-- on / off -->
       <label v-else-if="s.type === 'check'" class="option check" :class="{ on: query[s.param] === '1' }">
         <input type="checkbox" :checked="query[s.param] === '1'" @change="emit('update', { [s.param]: $event.target.checked ? '1' : '' })" />
-        <span class="option-label">{{ s.label }}</span>
+        <span class="option-label">
+          {{ s.label }}
+          <span v-if="s.help && !compact" class="option-help">{{ s.help }}</span>
+        </span>
       </label>
 
       <!-- from … to … -->

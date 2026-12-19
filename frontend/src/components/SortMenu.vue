@@ -227,7 +227,7 @@ onBeforeUnmount(() => close())
   position: fixed;
   z-index: 7000;
   width: min(31rem, calc(100vw - 1rem));
-  max-height: min(36rem, calc(100vh - 6rem));
+  max-height: min(36rem, calc(100dvh - 6rem));
   display: flex;
   flex-direction: column;
   background: var(--cds-layer-01);
@@ -274,7 +274,7 @@ onBeforeUnmount(() => close())
     right: 0;
     bottom: 0;
     width: 100%;
-    max-height: 80vh;
+    max-height: 80dvh;
     border-top: 0;
     box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.25);
     padding-bottom: env(safe-area-inset-bottom);

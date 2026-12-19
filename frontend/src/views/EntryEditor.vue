@@ -1072,7 +1072,7 @@ a.wiki-form:hover {
 .loading {
   display: grid;
   place-items: center;
-  height: 60vh;
+  height: 60dvh;
 }
 .borrow-row {
   display: flex;

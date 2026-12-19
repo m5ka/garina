@@ -135,12 +135,12 @@ cds-header-global-action.quiet:focus-within {
 }
 main {
   padding-top: var(--garina-header-height);
-  min-height: 100vh;
+  min-height: 100dvh;
 }
 .booting {
   display: grid;
   place-items: center;
-  height: 60vh;
+  height: 60dvh;
 }
 .toasts {
   position: fixed;

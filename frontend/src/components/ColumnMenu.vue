@@ -134,7 +134,7 @@ onBeforeUnmount(() => {
   position: fixed;
   z-index: 7000;
   width: 18rem;
-  max-height: min(34rem, calc(100vh - 5rem));
+  max-height: min(34rem, calc(100dvh - 5rem));
   overflow-y: auto;
   background: var(--cds-layer-01);
   color: var(--cds-text-primary);

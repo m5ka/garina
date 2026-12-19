@@ -130,7 +130,7 @@ function onKey(e) {
 <style scoped>
 .picker {
   width: min(52rem, 94vw);
-  max-height: 88vh;
+  max-height: 88dvh;
   padding: 0;
   border: 0;
   background: var(--cds-layer-01);

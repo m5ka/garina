@@ -589,7 +589,7 @@ watch([selectedId, listTitle], () => {
 <style scoped lang="scss">
 .lexicon {
   display: flex;
-  height: calc(100vh - var(--garina-header-height));
+  height: calc(100dvh - var(--garina-header-height));
   overflow: hidden;
 }
 .sheet {
@@ -1317,7 +1317,17 @@ tbody tr.selected .gutter {
 }
 @container sheet (max-width: 560px) {
   .c-period { display: none; }
-  .grid .c-meaning { min-width: 9rem; } /* beside the word on a phone, wrapping */
+  /* beside the word on a phone, wrapping: alternatives joined by slashes (“amantini/amantes”) and
+     long labels break too, so the table never grows wider than the screen */
+  .grid .c-meaning { min-width: 7rem; overflow-wrap: anywhere; }
+  .grid .c-meaning .gloss-label { white-space: normal; }
+  /* only the longest compounds (“cernumntkaimas”) break; their Etruscan line is cut short with “…” */
+  .grid .c-word { min-width: 7.5rem; overflow-wrap: anywhere; }
+  .grid .word-rasnas { width: 0; min-width: 100%; }
+}
+@container sheet (max-width: 359px) {
+  .grid .c-meaning { min-width: 5.5rem; }
+  .grid .c-word { min-width: 6.5rem; }
 }
 @media (max-width: 760px) {
   .name-box, .letters { display: none; }

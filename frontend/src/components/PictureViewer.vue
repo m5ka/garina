@@ -66,7 +66,7 @@ const hasCredit = computed(() => !!(current.value?.author || current.value?.lice
 <style scoped>
 .viewer {
   width: 100vw;
-  height: 100vh;
+  height: 100dvh;
   max-width: none;
   max-height: none;
   margin: 0;
@@ -94,7 +94,7 @@ const hasCredit = computed(() => !!(current.value?.author || current.value?.lice
 .image {
   display: block;
   max-width: min(100%, 1600px);
-  max-height: calc(100vh - 12rem);
+  max-height: calc(100dvh - 12rem);
   width: auto;
   height: auto;
   object-fit: contain;

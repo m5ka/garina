@@ -486,10 +486,10 @@ watch([selectedId, listTitle], () => {
               <th class="gutter mono" scope="row">{{ r.id }}</th>
               <td class="c-word">
                 <RouterLink :to="{ name: 'entry', params: { id: r.id }, query: route.query }" class="word" @click.stop="activeIndex = i">{{ r.headword }}<sup v-if="r.homonym">{{ superscript(r.homonym) }}</sup></RouterLink>
+                <span v-if="r.forms.length" class="other-forms" :title="`Also ${r.forms.join(', ')}`"><span aria-hidden="true">+{{ r.forms.length }}</span><span class="visually-hidden">, also {{ r.forms.join(', ') }}</span></span>
                 <span v-if="r.kind === 'affix' && !affixSheet" class="kind-tag">{{ affixType(r.headword) }}</span>
                 <CdsIcon v-if="r.needs_review" name="WarningAlt" class="review-icon" label="Needs review" />
                 <span class="rasnas word-rasnas" aria-hidden="true">{{ toRasnas(r.headword) }}</span>
-                <span v-if="r.forms.length" class="other-forms">{{ r.forms.join(', ') }}</span>
               </td>
               <td class="c-grammar">
                 <span v-for="(g, gi) in grammarLines(r)" :key="gi" class="gram-line"><span v-if="g.pos" class="gram-pos">{{ g.pos }}</span> <span class="gram-rest">{{ g.rest }}</span></span>
@@ -1124,11 +1124,22 @@ tbody tr.selected .gutter {
   font-size: 0.6875rem;
   color: var(--cds-text-secondary);
 }
+/* other forms collapse to a “+1” beside the headword; hover lists them, the entry spells them out */
 .other-forms {
-  display: block;
-  font-family: var(--garina-serif);
-  font-size: 0.8125rem;
+  margin-left: 0.25rem;
+  padding: 0 0.3125rem;
+  border: 1px solid var(--garina-grid-line);
+  border-radius: 0.75rem;
+  font-family: var(--garina-mono);
+  font-size: 0.6875rem;
   color: var(--cds-text-secondary);
+  vertical-align: 1px;
+  cursor: help;
+  white-space: nowrap;
+}
+.other-forms:hover {
+  border-color: var(--cds-border-strong-01);
+  color: var(--cds-text-primary);
 }
 .tab-gap {
   flex: 0 0 1px;

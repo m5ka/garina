@@ -39,13 +39,11 @@ const total = computed(() => months.value.reduce((a, b) => a + b.count, 0))
   <div class="page">
     <h1 class="title">The Oderian dictionary</h1>
     <p class="lead">
-      Oderian is a fictional language with a long, recorded history. This dictionary collects its vocabulary from the classical
-      period up to the revitalised language of today. Every meaning carries the periods in which it is attested,
-      so you can see which words are ancient, which senses are new, and which have fallen out of use.
-    </p>
-    <p class="lead">
-      Read more about the language, and the people who spoke it, at
-      <a href="https://wadgaris.org" rel="noopener">wadgaris.org</a>.
+      Oderian is a fictional western Indo-European language. It began in the 6th century BC as the koiné of a trading
+      culture on the Oder, where Celtic, Germanic and Balto-Slavic speakers met, and lived on in writing long after its
+      last native speakers. Read more about the
+      <a href="https://wadgaris.org/language/" rel="noopener">language</a> and its
+      <a href="https://wadgaris.org/history/" rel="noopener">history</a> at wadgaris.org.
     </p>
 
     <div v-if="stats" class="tiles">

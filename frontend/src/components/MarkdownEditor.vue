@@ -1,0 +1,445 @@
+<script setup>
+// The Markdown editor for wiki articles: CodeMirror with a toolbar, and popups at the cursor for
+// links to dictionary entries, articles and web pages, and for pictures of the library. They open
+// from the toolbar, with Ctrl+K, by typing “[[”, or from the note shown at an existing one.
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
+import { EditorSelection, EditorState } from '@codemirror/state'
+import { EditorView, drawSelection, keymap, placeholder as placeholderText } from '@codemirror/view'
+import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
+import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
+import { tags as t } from '@lezer/highlight'
+import { api } from '../lib/api.js'
+import { toast } from '../lib/store.js'
+import { superscript } from '../lib/format.js'
+import { linkAt, linkMarkdown, linkTarget, pictureId, pictureMarkdown, plainLinkText } from '../lib/mdlink.js'
+import { imageFiles, uploadPicture } from '../lib/pictures.js'
+import CdsIcon from './CdsIcon.vue'
+import LinkPopup from './LinkPopup.vue'
+import PicturePopup from './PicturePopup.vue'
+import PicturePicker from './PicturePicker.vue'
+
+const props = defineProps({
+  modelValue: { type: String, default: '' },
+  pictures: { type: Object, default: () => ({}) }, // library pictures by id, for those in the text
+  label: { type: String, default: 'Text' },
+  placeholder: { type: String, default: '' },
+})
+// picture: one was added from the library or uploaded
+const emit = defineEmits(['update:modelValue', 'picture'])
+
+const wrap = ref(null)
+const host = ref(null)
+const view = shallowRef(null)
+const popup = ref(null) // { type: 'link' | 'picture', from, to, … } being written or changed
+const note = ref(null) // the link or picture at the cursor (as from linkAt, with document positions)
+const at = ref({ left: 0, top: 0 }) // where the popup or note stands, in the wrapper
+const picking = ref(false)
+
+const highlight = HighlightStyle.define([
+  { tag: t.heading1, fontSize: '1.375em', fontWeight: '600' },
+  { tag: t.heading2, fontSize: '1.25em', fontWeight: '600' },
+  { tag: [t.heading3, t.heading4, t.heading5, t.heading6], fontSize: '1.1em', fontWeight: '600' },
+  { tag: t.strong, fontWeight: '600' },
+  { tag: t.emphasis, fontStyle: 'italic' },
+  { tag: t.strikethrough, textDecoration: 'line-through' },
+  { tag: t.link, color: 'var(--cds-link-primary)' },
+  { tag: t.url, color: 'var(--cds-text-helper)' },
+  { tag: t.monospace, fontFamily: 'var(--garina-mono)' },
+  { tag: t.quote, color: 'var(--cds-text-secondary)' },
+  { tag: [t.processingInstruction, t.contentSeparator], color: 'var(--cds-text-helper)' },
+])
+
+onMounted(() => {
+  view.value = new EditorView({
+    parent: host.value,
+    state: EditorState.create({
+      doc: props.modelValue,
+      extensions: [
+        history(),
+        drawSelection(), // the selection stays visible while a popup has the focus
+        EditorView.lineWrapping,
+        keymap.of([
+          { key: 'Mod-b', run: () => (surround('**'), true) },
+          { key: 'Mod-i', run: () => (surround('*'), true) },
+          { key: 'Mod-k', run: () => (openLink(), true), preventDefault: true },
+          ...defaultKeymap, ...historyKeymap,
+        ]),
+        markdown({ base: markdownLanguage, completeHTMLTags: false }),
+        syntaxHighlighting(highlight),
+        placeholderText(props.placeholder),
+        EditorView.contentAttributes.of({ 'aria-label': props.label, spellcheck: 'false' }),
+        EditorView.inputHandler.of(onInput),
+        EditorView.domEventHandlers({ paste: onFiles, drop: onFiles, blur: onBlur }),
+        EditorView.updateListener.of((u) => {
+          if (u.docChanged) emit('update:modelValue', u.state.doc.toString())
+          if (u.docChanged || u.selectionSet || u.focusChanged) requestAnimationFrame(updateNote)
+        }),
+      ],
+    }),
+  })
+  document.addEventListener('pointerdown', onOutside, true)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', onOutside, true)
+  view.value?.destroy()
+  view.value = null
+})
+watch(() => props.modelValue, (text) => {
+  const v = view.value
+  if (v && text !== v.state.doc.toString()) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: text } })
+})
+defineExpose({ focus: () => view.value?.focus() })
+
+// --- formatting
+
+function surround(mark) {
+  const v = view.value
+  const n = mark.length
+  v.dispatch(v.state.changeByRange((range) => {
+    const doc = v.state.doc
+    const has = doc.sliceString(range.from - n, range.from) === mark && doc.sliceString(range.to, range.to + n) === mark
+      // “*” is also the edge of “**”
+      && (n > 1 || doc.sliceString(range.from - 2, range.from) !== '**' || doc.sliceString(range.from - 3, range.from) === '***')
+    if (has) {
+      return {
+        changes: [{ from: range.from - n, to: range.from }, { from: range.to, to: range.to + n }],
+        range: EditorSelection.range(range.from - n, range.to - n),
+      }
+    }
+    return {
+      changes: [{ from: range.from, insert: mark }, { from: range.to, insert: mark }],
+      range: EditorSelection.range(range.from + n, range.to + n),
+    }
+  }))
+  v.focus()
+}
+
+const LINES = {
+  h2: { has: /^## /, mark: () => '## ' },
+  h3: { has: /^### /, mark: () => '### ' },
+  ul: { has: /^[-*+] /, mark: () => '- ' },
+  ol: { has: /^\d+[.)] /, mark: (i) => `${i + 1}. ` },
+  quote: { has: /^> ?/, mark: () => '> ' },
+}
+const ANY_MARK = /^(#{1,6} +|[-*+] |\d+[.)] |> ?)/
+/** Make the selected lines headings, a list or a quotation; if they all are already, undo that. */
+function lines(kind) {
+  const v = view.value
+  const { from, to } = v.state.selection.main
+  const picked = []
+  for (let n = v.state.doc.lineAt(from).number; n <= v.state.doc.lineAt(to).number; n++) picked.push(v.state.doc.line(n))
+  const filled = picked.length > 1 ? picked.filter((l) => l.text.trim()) : picked
+  const off = filled.length > 0 && filled.every((l) => LINES[kind].has.test(l.text))
+  const changes = filled.map((l, i) => ({
+    from: l.from, to: l.from + (ANY_MARK.exec(l.text)?.[0].length || 0), insert: off ? '' : LINES[kind].mark(i),
+  }))
+  const set = v.state.changes(changes)
+  v.dispatch({ changes: set, selection: { anchor: set.mapPos(from, 1), head: set.mapPos(to, 1) } })
+  v.focus()
+}
+
+// --- the note and the popups at the cursor
+
+function atPosition(pos, width) {
+  const v = view.value
+  const box = wrap.value?.getBoundingClientRect()
+  const c = v?.coordsAtPos(pos)
+  if (!box || !c) return at.value
+  return { left: Math.max(0, Math.min(c.left - box.left, box.width - width)), top: c.bottom - box.top + 6 }
+}
+
+function found() {
+  const { main } = view.value.state.selection
+  const line = view.value.state.doc.lineAt(main.from)
+  const link = linkAt(line.text, main.from - line.from)
+  if (!link || main.to > line.from + link.to) return null
+  return { ...link, from: line.from + link.from, to: line.from + link.to }
+}
+function updateNote() {
+  if (!view.value || popup.value) return
+  const link = view.value.hasFocus ? found() : null
+  note.value = link
+  if (link) at.value = atPosition(link.from, 320)
+}
+function onBlur(e) {
+  if (!wrap.value?.contains(e.relatedTarget)) note.value = null
+}
+
+// what existing links lead to, by address
+const names = reactive({})
+async function nameOf(href) {
+  const target = linkTarget(href)
+  if (target.kind === 'web' || href in names) return
+  names[href] = ''
+  try {
+    if (target.kind === 'entry') {
+      const e = await api.get(`/entries/${target.id}`)
+      const gloss = e.parts_of_speech[0]?.glosses[0]
+      names[href] = `${e.headword}${superscript(e.homonym)}${gloss ? ` ‘${gloss.text}’` : ''}`
+    } else {
+      names[href] = (await api.get(`/wiki/articles/${target.slug}`)).title
+    }
+  } catch (e) {
+    if (e.status === 404) names[href] = target.kind === 'entry' ? 'an entry that does not exist' : 'an article that does not exist yet'
+    else delete names[href]
+  }
+}
+watch(() => note.value?.href, (href) => { if (href && !note.value.picture) nameOf(href) })
+const noteText = computed(() => {
+  const n = note.value
+  if (!n) return ''
+  if (n.picture) return props.pictures[pictureId(n.href)]?.title || 'Picture'
+  return names[n.href] || n.href
+})
+
+async function show(next) {
+  note.value = null
+  popup.value = next
+  at.value = atPosition(next.from, Math.min(384, wrap.value.clientWidth))
+  await nextTick()
+  wrap.value?.querySelector('.md-popup')?.scrollIntoView({ block: 'nearest' })
+}
+function openLink(kind = 'entry') {
+  const existing = found()
+  if (existing?.picture) return openPicture(existing)
+  if (existing) return show({ type: 'link', ...existing, kind: linkTarget(existing.href).kind })
+  const { main } = view.value.state.selection
+  show({ type: 'link', from: main.from, to: main.to, kind, text: view.value.state.sliceDoc(main.from, main.to), href: '' })
+}
+function openPicture(link) {
+  show({ type: 'picture', ...link, id: pictureId(link.href) })
+}
+function edit() {
+  if (note.value.picture) openPicture(note.value)
+  else openLink()
+}
+function close() {
+  popup.value = null
+  view.value?.focus()
+}
+function onOutside(e) {
+  if (!popup.value || e.target.closest?.('.md-popup, [data-floating-layer]')) return
+  popup.value = null
+}
+/** Write over what the popup is about, and put the cursor after it. */
+function replace(text) {
+  const { from, to } = popup.value
+  popup.value = null
+  view.value.dispatch({ changes: { from, to, insert: text }, selection: { anchor: from + text.length }, scrollIntoView: true, userEvent: 'input' })
+  view.value.focus()
+}
+function insertLink({ text, href }) {
+  replace(linkMarkdown(text, href))
+}
+function unlink() {
+  replace(plainLinkText(popup.value.text))
+}
+
+// typing “[[” opens the link popup; what is chosen takes the brackets' place
+function onInput(v, from, to, text) {
+  if (text === '[' && from === to && v.state.sliceDoc(from - 1, from) === '[' && v.state.sliceDoc(from - 2, from - 1) !== '\\') {
+    setTimeout(() => show({ type: 'link', from: from - 1, to: from + 1, kind: 'entry', text: '', href: '' }))
+  }
+  return false
+}
+
+// --- pictures
+
+/** Put a picture on a line of its own, before the paragraph at the cursor. */
+function insertPicture(picture, { edit: thenEdit = true } = {}) {
+  emit('picture', picture)
+  const v = view.value
+  const line = v.state.doc.lineAt(v.state.selection.main.from)
+  const text = pictureMarkdown(picture.id)
+  const before = line.number > 1 && v.state.doc.line(line.number - 1).text.trim() ? '\n' : ''
+  v.dispatch({
+    changes: { from: line.from, insert: before + text + (line.text.trim() ? '\n\n' : '') },
+    selection: { anchor: line.from + before.length + text.length }, scrollIntoView: true, userEvent: 'input',
+  })
+  if (thenEdit) nextTick(() => { const link = found(); if (link) openPicture(link) })
+}
+function onPick(picture) {
+  picking.value = false
+  insertPicture(picture)
+}
+function onFiles(e) {
+  const files = imageFiles(e.clipboardData || e.dataTransfer)
+  if (!files.length) return false
+  e.preventDefault()
+  upload(files)
+  return true
+}
+const uploading = ref(false)
+async function upload(files) {
+  uploading.value = true
+  for (const file of files) {
+    try {
+      const picture = await uploadPicture(file)
+      if (view.value) insertPicture(picture, { edit: files.length === 1 })
+    } catch (err) {
+      toast('Picture not added', { kind: 'error', subtitle: err.message })
+    }
+  }
+  uploading.value = false
+}
+
+const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+'
+const TOOLS = [
+  { text: 'H2', title: 'Heading', run: () => lines('h2') },
+  { text: 'H3', title: 'Smaller heading', run: () => lines('h3') },
+  { icon: 'TextBold', title: `Bold (${mod}B)`, run: () => surround('**') },
+  { icon: 'TextItalic', title: `Italics (${mod}I)`, run: () => surround('*') },
+  { icon: 'ListBulleted', title: 'List', run: () => lines('ul') },
+  { icon: 'ListNumbered', title: 'Numbered list', run: () => lines('ol') },
+  { icon: 'Quotes', title: 'Quotation', run: () => lines('quote') },
+]
+const INSERTS = [
+  { icon: 'Book', text: 'Dictionary entry', title: `Link to a dictionary entry (${mod}K, or type [[)`, run: () => openLink('entry') },
+  { icon: 'Document', text: 'Article', title: 'Link to another article', run: () => openLink('article') },
+  { icon: 'Link', text: 'Web page', title: 'Link to a web page', run: () => openLink('web') },
+  { icon: 'Image', text: 'Picture', title: 'Add a picture from the library, or a new one', run: () => { picking.value = true } },
+]
+</script>
+
+<template>
+  <div class="md-editor">
+    <div class="tools" role="toolbar" aria-label="Formatting">
+      <!-- the text keeps its focus and selection while a tool is clicked -->
+      <button v-for="b in TOOLS" :key="b.title" type="button" class="tool" :title="b.title" :aria-label="b.title" @pointerdown.prevent @mousedown.prevent @click="b.run()">
+        <CdsIcon v-if="b.icon" :name="b.icon" /><strong v-else>{{ b.text }}</strong>
+      </button>
+      <span class="gap" aria-hidden="true"></span>
+      <button v-for="b in INSERTS" :key="b.title" type="button" class="tool named" :title="b.title" @pointerdown.prevent @mousedown.prevent @click="b.run()">
+        <CdsIcon :name="b.icon" /><span>{{ b.text }}</span>
+      </button>
+      <span v-if="uploading" class="uploading" role="status">Uploading…</span>
+      <slot name="tools" />
+    </div>
+    <div ref="wrap" class="wrap">
+      <div ref="host" class="host"></div>
+      <div v-if="note && !popup" class="note" :style="{ left: `${at.left}px`, top: `${at.top}px` }">
+        <CdsIcon :name="note.picture ? 'Image' : { entry: 'Book', article: 'Document', web: 'Link' }[linkTarget(note.href).kind]" />
+        <span class="note-text">{{ noteText }}</span>
+        <button type="button" @mousedown.prevent @click="edit">Edit</button>
+      </div>
+      <div v-if="popup" class="popup-place" :style="{ left: `${at.left}px`, top: `${at.top}px` }">
+        <LinkPopup
+          v-if="popup.type === 'link'" :key="`${popup.from}-${popup.kind}`"
+          :kind="popup.kind" :text="popup.text" :href="popup.href" :label="names[popup.href] || ''"
+          @insert="insertLink" @remove="unlink" @close="close"
+        />
+        <PicturePopup
+          v-else :picture="pictures[popup.id] || null" :caption="popup.text" :position="popup.title"
+          @update="({ caption, position }) => replace(pictureMarkdown(popup.id, caption, position))" @remove="replace('')" @close="close"
+        />
+      </div>
+    </div>
+    <PicturePicker v-if="picking" @pick="onPick" @close="picking = false" />
+  </div>
+</template>
+
+<style lang="scss">
+.md-editor {
+  border: 1px solid var(--cds-border-subtle-01);
+  border-bottom-color: var(--cds-border-strong-01);
+  background: var(--cds-field);
+
+  .tools {
+    position: sticky;
+    top: var(--md-tools-top, var(--garina-header-height));
+    z-index: 6;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 0.125rem;
+    background: var(--cds-layer-01);
+    border-bottom: 1px solid var(--cds-border-subtle-01);
+  }
+  .tool {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    min-width: 2rem;
+    height: 2rem;
+    padding: 0 0.5rem;
+    border: 0;
+    background: none;
+    color: var(--cds-text-primary);
+    font: inherit;
+    font-size: 0.8125rem;
+    cursor: pointer;
+  }
+  .tool:hover { background: var(--cds-layer-hover-01); }
+  .tool:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: -2px; }
+  .gap { width: 1px; height: 1.25rem; margin: 0 0.25rem; background: var(--cds-border-subtle-01); }
+  .uploading { padding: 0 0.5rem; font-size: 0.75rem; color: var(--cds-text-secondary); }
+
+  .wrap { position: relative; }
+  .cm-editor { min-height: 26rem; }
+  .cm-editor.cm-focused { outline: 2px solid var(--cds-focus); outline-offset: -2px; }
+  .cm-scroller { font-family: inherit; line-height: 1.65; min-height: 26rem; }
+  .cm-content { padding: 0.75rem 0; font-size: 1rem; caret-color: var(--cds-text-primary); }
+  .cm-line { padding: 0 1rem; }
+  .cm-cursor { border-left-color: var(--cds-text-primary); }
+  .cm-placeholder { color: var(--cds-text-placeholder, var(--cds-text-helper)); }
+  .cm-editor .cm-scroller .cm-selectionLayer .cm-selectionBackground { background: var(--garina-row-selected); }
+
+  .note {
+    position: absolute;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    max-width: 20rem;
+    padding: 0.125rem 0.25rem 0.125rem 0.625rem;
+    background: var(--cds-layer-01);
+    box-shadow: 0 1px 6px rgb(0 0 0 / 0.3);
+    font-size: 0.8125rem;
+  }
+  .note svg { flex: none; }
+  .note-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .note button {
+    padding: 0.25rem 0.5rem;
+    border: 0;
+    background: none;
+    color: var(--cds-link-primary);
+    font: inherit;
+    cursor: pointer;
+  }
+  .note button:hover { background: var(--cds-layer-hover-01); }
+  .popup-place { position: absolute; z-index: 7; width: min(24rem, 100%); }
+}
+.md-popup {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem 1rem;
+  scroll-margin: 12rem 0 1rem;
+  background: var(--cds-layer-01);
+  border-top: 2px solid var(--cds-focus);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.35);
+  font-size: 0.875rem;
+  --dd-bg: var(--cds-field-02, var(--cds-background));
+
+  .cds--text-input, .cds--text-area { background: var(--cds-field-02, var(--cds-background)); }
+  .cds--text-area { padding-inline: 1rem; }
+  .kinds { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+  .kinds label { padding: 0.25rem 0.625rem; border-radius: 1rem; background: var(--cds-layer-accent-01); font-size: 0.8125rem; cursor: pointer; }
+  .kinds label.on { background: var(--cds-background-inverse, #393939); color: var(--cds-text-inverse, #fff); }
+  .kinds label:focus-within { outline: 2px solid var(--cds-focus); outline-offset: 1px; }
+  .problem { color: var(--cds-text-error); }
+  .popup-hint { margin-top: 0.25rem; font-size: 0.75rem; color: var(--cds-text-helper); }
+  .popup-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
+  .open { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.8125rem; }
+  .open svg { width: 0.75rem; height: 0.75rem; }
+  .popup-buttons .open { margin-left: auto; }
+  .picture-row { display: flex; gap: 0.75rem; align-items: center; }
+  .picture-row img { width: 5rem; height: 4rem; object-fit: cover; }
+  .picture-row div { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+}
+@media (max-width: 640px) {
+  .md-editor .tool.named span { display: none; }
+}
+</style>

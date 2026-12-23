@@ -38,7 +38,8 @@ const remove = async (t) => {
   const ok = await askConfirm({
     label: 'Delete topic',
     title: `Delete the topic “${t.name}”?`,
-    body: `It will be removed from ${t.gloss_count} ${t.gloss_count === 1 ? 'meaning' : 'meanings'}.`,
+    body: `It will be removed from ${t.gloss_count} ${t.gloss_count === 1 ? 'meaning' : 'meanings'}`
+      + `${t.article_count ? ` and ${t.article_count} wiki ${t.article_count === 1 ? 'article' : 'articles'}` : ''}.`,
     confirmText: 'Delete',
     danger: true,
   })
@@ -102,7 +103,7 @@ async function bulk(apply) {
 <template>
   <div class="page">
     <h1 class="cds--type-heading-04">Topics &amp; labels</h1>
-    <p class="lead">Topics (genai) are assigned to individual meanings. Labels such as <em>poetic</em> are typed into a meaning's label field; here you can choose how each label is styled.</p>
+    <p class="lead">Topics (genai) are assigned to individual meanings, and are the categories of the wiki’s articles. Labels such as <em>poetic</em> are typed into a meaning's label field; here you can choose how each label is styled.</p>
 
     <section>
       <h2 class="cds--type-heading-03">Topics</h2>

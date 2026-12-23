@@ -1,0 +1,97 @@
+// A wiki article's Markdown → HTML, its table of contents and its pictures. The result is not
+// safe to show yet: renderArticle in markdown.js sanitises it. HTML written in an article is
+// shown as text (except <sup>, <sub> and <br>), so every other tag and class comes from here.
+import { Marked } from 'marked'
+import { pictureId } from './mdlink.js'
+import { slugify } from './slug.js'
+
+const escape = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+const escapeHtml = (s) => s.replace(/<!--[\s\S]*?-->/g, '')
+  .split(/(<\/?(?:sup|sub|br)\s*\/?>)/i).map((part, i) => (i % 2 ? part : escape(part))).join('')
+const PLACES = new Set(['left', 'wide'])
+
+/** Headings with their depth and number (1, 1.1, 1.2, 2 …), whatever levels were skipped. */
+function numbered(headings) {
+  const levels = []
+  const counts = []
+  return headings.map((h) => {
+    while (levels.length && levels.at(-1) >= h.level) levels.pop()
+    levels.push(h.level)
+    const depth = levels.length
+    counts.length = Math.min(counts.length, depth)
+    counts[depth - 1] = (counts[depth - 1] || 0) + 1
+    return { id: h.id, text: h.text, depth, number: counts.slice(0, depth).join('.') }
+  })
+}
+
+/**
+ * pictures: the library pictures by id. A picture not among them is left out, or with
+ * `showMissing` (the editor's preview) marked.
+ * → { html, toc: [{ id, text, depth, number }], pictures: [shown, in order] }
+ */
+export function articleHtml(text, { pictures = {}, showMissing = false } = {}) {
+  const headings = []
+  const ids = new Set()
+  const shown = []
+  const isPicture = (t) => t.type === 'image' && pictureId(t.href)
+  const isBlank = (t) => t.type === 'br' || (t.type === 'text' && !t.text.trim())
+
+  const renderer = {
+    heading({ tokens, depth }) {
+      const level = Math.max(2, depth) // the title is the page's h1
+      const plain = this.parser.parseInline(tokens, this.parser.textRenderer).replace(/<[^>]*>/g, '')
+        .replace(/&(amp|lt|gt|quot|#39);/g, (_, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[e]).trim()
+      // “h-”: so that no heading takes a name the page itself uses (#app, #main)
+      const base = `h-${slugify(plain) || 'section'}`
+      let id = base
+      for (let n = 2; ids.has(id); n++) id = `${base}-${n}`
+      ids.add(id)
+      headings.push({ id, text: plain, level })
+      return `<h${level} id="${id}">${this.parser.parseInline(tokens)}</h${level}>\n`
+    },
+    // pictures stand before the paragraph they are written in, which flows around them
+    paragraph({ tokens }) {
+      const rest = tokens.filter((t) => !isPicture(t))
+      while (rest.length && isBlank(rest[0])) rest.shift()
+      while (rest.length && isBlank(rest.at(-1))) rest.pop()
+      const figures = tokens.filter(isPicture).map((t) => this.image(t)).join('')
+      return figures + (rest.length ? `<p>${this.parser.parseInline(rest)}</p>\n` : '')
+    },
+    image({ href, title, text: alt, tokens }) {
+      const id = pictureId(href)
+      if (!id) return /^https?:/i.test(href) ? `<a href="${escape(href)}">${escape(alt || href)}</a>` : escape(alt)
+      const place = PLACES.has(title) ? title : 'right'
+      const p = pictures[id]
+      if (!p) return showMissing ? `<figure class="wiki-picture missing ${place}"><figcaption>Picture ${id} is not in the library.</figcaption></figure>` : ''
+      const wide = place === 'wide'
+      const caption = alt || p.description || ''
+      const translation = alt ? '' : p.translation || ''
+      const index = shown.push({ ...p, caption, translation }) - 1
+      const captionHtml = alt ? this.parser.parseInline(tokens) : inline(caption)
+      return `<figure class="wiki-picture ${place}"><a href="${escape(p.url)}" data-index="${index}" title="Open the picture">`
+        + `<img src="${escape(wide ? p.url : p.thumb)}" width="${wide ? p.width : p.thumb_width}" height="${wide ? p.height : p.thumb_height}" alt="${escape((caption || p.title || 'Picture').replace(/[*_]+/g, ''))}" loading="lazy"></a>`
+        + (caption ? `<figcaption>${captionHtml}${translation ? `<span class="translation">${inline(translation)}</span>` : ''}</figcaption>` : '')
+        + '</figure>'
+    },
+    link({ href, title, tokens }) {
+      // “[above](#early-history)” leads to that heading
+      const to = href.startsWith('#') ? `#h-${slugify(decode(href.slice(1)).replace(/^h-/, ''))}` : encode(href)
+      const entry = /^\/entry\/\d+/.test(href) ? ' class="entry-link"' : ''
+      return `<a href="${escape(to)}"${entry}${title ? ` title="${escape(title)}"` : ''}>${this.parser.parseInline(tokens)}</a>`
+    },
+    html({ text: raw }) {
+      return escapeHtml(raw)
+    },
+  }
+  const marked = new Marked({ breaks: true, gfm: true, renderer })
+  const inline = (s) => new Marked({ gfm: true, renderer: { html: renderer.html, image: () => '' } }).parseInline(s)
+  const html = marked.parse(text || '')
+  return { html, toc: numbered(headings), pictures: shown }
+}
+
+function decode(s) {
+  try { return decodeURIComponent(s) } catch { return s }
+}
+function encode(s) {
+  try { return encodeURI(s).replace(/%25/g, '%') } catch { return s }
+}

@@ -27,6 +27,7 @@ class TagOut(Schema):
     name: str
     emoji: str
     gloss_count: int = 0
+    article_count: int = 0  # wiki articles in this category
 
 
 class TagIn(Schema):
@@ -212,6 +213,11 @@ class PictureUse(Schema):
     meaning: str
 
 
+class PictureArticle(Schema):
+    slug: str
+    title: str
+
+
 class PictureOut(Schema):
     """A picture of the library."""
     id: int
@@ -230,6 +236,7 @@ class PictureOut(Schema):
     source_url: str
     attribution_required: bool
     uses: list[PictureUse] | None = None
+    articles: list[PictureArticle] | None = None  # wiki articles showing it
 
 
 class GlossPictureOut(PictureOut):
@@ -307,14 +314,22 @@ class EntryLink(Schema):
     derived: bool | None = None  # etymology links: False for a word only compared (“cf. crgān”)
 
 
+class ArticleRef(Schema):
+    id: int
+    slug: str
+    title: str
+
+
 class SeeAlsoOut(Schema):
     label: str
-    url: str
+    url: str  # empty for an article
+    article: ArticleRef | None = None  # an article of the wiki
 
 
 class SeeAlsoIn(Schema):
     label: str = Field(default="", max_length=200)
-    url: str = Field(max_length=500)
+    url: str = Field(default="", max_length=500)
+    article_id: Id | None = None  # an article of the wiki, instead of a url
 
 
 class EntryOut(Schema):

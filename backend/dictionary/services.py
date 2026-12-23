@@ -7,6 +7,8 @@ from django.db import transaction
 from django.db.models import Prefetch
 from django.utils import timezone
 
+from wiki.models import Article
+
 from . import pictures as picture_files
 from . import wiktionary
 from .borrowings import LanguageIndex, language_key
@@ -259,7 +261,7 @@ def entry_queryset():
         "derivatives",
         Prefetch("borrowings", queryset=Borrowing.objects.select_related("language")),
         Prefetch("cognates", queryset=Cognate.objects.select_related("language")),
-        "see_also",
+        Prefetch("see_also", queryset=SeeAlso.objects.select_related("article").defer("article__body", "article__search_text")),
     )
 
 
@@ -415,7 +417,11 @@ def serialize_entry(entry: Entry, *, editor: bool = False) -> dict:
             for b in entry.borrowings.all()
         ],
         "cognates": _serialize_cognates(entry),
-        "see_also": [{"label": s.label, "url": s.url} for s in entry.see_also.all()],
+        "see_also": [
+            {"label": s.label, "url": s.url,
+             "article": {"id": s.article.id, "slug": s.article.slug, "title": s.article.title} if s.article else None}
+            for s in entry.see_also.all()
+        ],
         "roots": _serialize_entry_roots(entry),
         "notes": entry.notes,
         "date_added": entry.date_added,
@@ -487,9 +493,15 @@ def _clean(value: str | None) -> str:
 
 
 def save_see_also(entry, rows) -> None:
-    """Replace an entry's links to other sites; rows without an address are left out."""
+    """Replace an entry's see-also links; rows without an address or an article are left out
+    (also those to an article deleted in the meantime)."""
     entry.see_also.all().delete()
-    for order, row in enumerate(r for r in rows if r.url.strip()):
+    articles = set(Article.objects.filter(pk__in=[r.article_id for r in rows if r.article_id]).values_list("pk", flat=True))
+    for order, row in enumerate(r for r in rows if r.article_id or r.url.strip()):
+        if row.article_id:
+            if row.article_id in articles:
+                SeeAlso.objects.create(entry=entry, label=_clean(row.label), article_id=row.article_id, order=order)
+            continue
         url = safe_url(row.url)
         if not url:
             raise ValidationFailed(f"The link “{row.label.strip() or row.url.strip()}” must start with https://.")

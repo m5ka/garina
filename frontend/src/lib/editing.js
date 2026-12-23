@@ -18,7 +18,8 @@ export function newPos(pos = 'noun') {
   return { _key: key(), id: null, pos, gender: '', transitivity: '', stem: '', inflection_notes: '', glosses: [newGloss()] }
 }
 
-export const newSeeAlso = () => ({ _key: key(), label: '', url: '' })
+// a link to another page, or to an article of the wiki ({ id, slug, title })
+export const newSeeAlso = (article = null) => ({ _key: key(), label: '', url: '', article })
 
 export function blankEntry(kind = 'word') {
   return {
@@ -66,7 +67,7 @@ export function toForm(entry) {
     roots: [...(entry.roots || [])], synonyms: [...(entry.synonyms || [])],
     borrowings: entry.borrowings.map((b) => ({ _key: key(), language: b.language, kind: b.kind })),
     cognates: cognatesToForm(entry.cognates || []),
-    see_also: (entry.see_also || []).map((l) => ({ _key: key(), label: l.label, url: l.url })),
+    see_also: (entry.see_also || []).map((l) => ({ _key: key(), label: l.label, url: l.url, article: l.article || null })),
     updated_at: entry.updated_at, // sent back, so a save over someone else's newer one is refused
     notes: entry.notes, date_added: entry.date_added || '', needs_review: entry.needs_review,
     review_note: entry.review_note,
@@ -120,7 +121,8 @@ export function toPayload(form, meta) {
       }
       return out
     })(),
-    see_also: (form.see_also || []).filter((l) => l.url.trim()).map((l) => ({ label: l.label.trim(), url: l.url.trim() })),
+    see_also: (form.see_also || []).filter((l) => l.article || l.url.trim())
+      .map((l) => ({ label: l.label.trim(), url: l.url.trim(), article_id: l.article?.id ?? null })),
     base_updated_at: form.updated_at || null,
     date_added: form.date_added || null, needs_review: form.needs_review, review_note: form.review_note,
     parts_of_speech: form.parts_of_speech.map((p) => ({

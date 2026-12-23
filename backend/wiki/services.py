@@ -1,0 +1,135 @@
+"""Reading and saving articles."""
+
+from django.db import transaction
+from django.db.models import Count, Prefetch
+
+from dictionary import pictures as picture_files
+from dictionary.models import Picture, Tag
+from dictionary.services import (
+    EditConflict, EntryGone, ValidationFailed, _json_safe, _ms, entry_queryset, homonym_numbers, link_summary,
+)
+from dictionary.text import normalise
+
+from .models import Article, ArticleRevision, FormerSlug
+from .text import RESERVED_SLUGS, excerpt, picture_ids, plain_text, slugify
+
+RECENT = 6
+ACTIVITY = 10
+
+
+def article_queryset():
+    return Article.objects.prefetch_related(Prefetch("tags", queryset=Tag.objects.only("id", "name")))
+
+
+def find_article(slug: str) -> Article | None:
+    """The article at an address, or that used to be there."""
+    qs = article_queryset()
+    return qs.filter(slug=slug).first() or qs.filter(former_slugs__slug=slug).first()
+
+
+def summary(article: Article) -> dict:
+    return {"id": article.id, "slug": article.slug, "title": article.title, "excerpt": article.excerpt,
+            "tags": [t.id for t in article.tags.all()],
+            "created_at": article.created_at, "updated_at": article.updated_at}
+
+
+def serialize_article(article: Article) -> dict:
+    entries = list(entry_queryset().filter(see_also__article=article).distinct().order_by("search_headword", "id"))
+    numbers = homonym_numbers({e.headword for e in entries})
+    return {
+        **summary(article), "body": article.body,
+        "pictures": [picture_files.serialize(p) for p in article.pictures.all()],
+        "entries": [link_summary(e, numbers) for e in entries],
+    }
+
+
+def article_counts() -> dict[int, int]:
+    """{topic id: how many articles are in it}"""
+    rows = Article.tags.through.objects.values("tag_id").annotate(n=Count("id"))
+    return {r["tag_id"]: r["n"] for r in rows}
+
+
+def recent_activity(*, editor: bool) -> list[dict]:
+    """The latest change to each of the articles changed last. Deletions, and who made a change,
+    are shown to editors only (as with the dictionary's revisions)."""
+    revisions = ArticleRevision.objects.select_related("article", "user").defer("snapshot", "article__body", "article__search_text")
+    if not editor:
+        revisions = revisions.filter(article__isnull=False)
+    out, seen = [], set()
+    for r in revisions[:200]:
+        if r.article_id in seen:
+            continue
+        if r.article_id is None and r.action != "deleted":
+            continue  # earlier changes to an article deleted since
+        if r.article_id is not None:
+            seen.add(r.article_id)
+        out.append({
+            "title": r.article.title if r.article else r.title, "slug": r.article.slug if r.article else None,
+            "action": r.action, "created_at": r.created_at,
+            "user": r.user.get_username() if editor and r.user else None,
+        })
+        if len(out) == ACTIVITY:
+            break
+    return out
+
+
+def _snapshot(article: Article) -> dict:
+    return _json_safe({**summary(article), "body": article.body,
+                       "categories": [t.name for t in article.tags.all()]})
+
+
+def _claim_slug(wanted: str, title: str, article: Article) -> str:
+    slug = slugify(wanted) or slugify(title)
+    if not slug:
+        raise ValidationFailed("Give the article an address: its title has no letters from a to z to make one from.")
+    if slug in RESERVED_SLUGS:
+        raise ValidationFailed(f"“{slug}” is used by the wiki itself: choose another address.")
+    taken = Article.objects.filter(slug=slug).exclude(pk=article.pk).first()
+    if taken:
+        raise ValidationFailed(f"There is already an article at /wiki/{slug}: “{taken.title}”. Choose another address.")
+    return slug
+
+
+def save_article(data, *, user, article: Article | None = None) -> Article:
+    title = " ".join(data.title.split())
+    if not title:
+        raise ValidationFailed("The article needs a title.")
+    with transaction.atomic():
+        created = article is None
+        if not created:
+            current = Article.objects.filter(pk=article.pk).values_list("updated_at", flat=True).first()
+            if current is None:
+                raise EntryGone("This article has been deleted in the meantime.")
+            if data.base_updated_at and _ms(current) != _ms(data.base_updated_at):
+                raise EditConflict(
+                    "Someone else saved this article after you opened it. Your changes have not been "
+                    "saved yet: reload to see theirs, or save yours over them.")
+        article = article or Article()
+        old_slug = article.slug
+        article.slug = _claim_slug(data.slug, title, article)
+        article.title = title
+        article.body = data.body.replace("\r\n", "\n").strip()
+        article.excerpt = excerpt(article.body)
+        article.sort_title = normalise(title)[:200]
+        article.search_text = normalise(f"{title} {plain_text(article.body)}")
+        article.updated_by = user
+        article.save(force_insert=created, force_update=not created)
+
+        # an article's own address goes before one another article used to have
+        FormerSlug.objects.filter(slug=article.slug).delete()
+        if old_slug and old_slug != article.slug:
+            FormerSlug.objects.create(slug=old_slug, article=article)
+
+        article.tags.set(Tag.objects.filter(pk__in=data.tags))
+        article.pictures.set(Picture.objects.filter(pk__in=picture_ids(article.body)))
+        fresh = article_queryset().get(pk=article.pk)
+        ArticleRevision.objects.create(article=fresh, title=fresh.title, user=user,
+                                       action="created" if created else "updated", snapshot=_snapshot(fresh))
+    return fresh
+
+
+def delete_article(article: Article, *, user) -> None:
+    with transaction.atomic():
+        ArticleRevision.objects.create(article=None, title=article.title, user=user, action="deleted",
+                                       snapshot=_snapshot(article))
+        article.delete()

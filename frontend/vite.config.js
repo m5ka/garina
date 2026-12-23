@@ -5,9 +5,9 @@ import vue from '@vitejs/plugin-vue'
 
 // Link previews (Discord, WhatsApp …): next to index.html the build writes page.html, whose
 // <title> and <meta> tags are a Caddy template: the web server fills them in for each page from
-// the backend (a word's own title, description and preview card). Only the word's number, from
-// Caddy's own match on /entry/<number>, goes into the request.
-const SHARE_TEMPLATE = `{{$id := placeholder "http.regexp.entry.1"}}{{if $id}}{{httpInclude (printf "/api/share/head/entry/%s" $id)}}{{else}}{{httpInclude "/api/share/head"}}{{end}}`
+// the backend (a word's own title, description and preview card; a wiki article's). Only the word's
+// number or the article's address (a-z, 0-9 and dashes), from Caddy's own match, goes into the request.
+const SHARE_TEMPLATE = `{{$id := placeholder "http.regexp.entry.1"}}{{$slug := placeholder "http.regexp.article.1"}}{{if $id}}{{httpInclude (printf "/api/share/head/entry/%s" $id)}}{{else if $slug}}{{httpInclude (printf "/api/wiki/share/head/%s" $slug)}}{{else}}{{httpInclude "/api/share/head"}}{{end}}`
 const sharePage = {
   name: 'garina-share-page',
   apply: 'build',

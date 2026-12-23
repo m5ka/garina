@@ -437,12 +437,14 @@ class Cognate(models.Model):
 
 
 class SeeAlso(models.Model):
-    """A link to another site about an entry (a Wikipedia article on the concept, say), shown
-    under “See also”. Without a label, the site's address is shown."""
+    """A link about an entry, shown under “See also”: to an article of the wiki, or to a page on
+    another site (a Wikipedia article on the concept, say). Without a label, the article's title or
+    the site's address is shown."""
 
     entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name="see_also")
     label = models.CharField(max_length=200, blank=True)
-    url = models.URLField(max_length=500)
+    url = models.URLField(max_length=500, blank=True)  # empty for an article
+    article = models.ForeignKey("wiki.Article", null=True, blank=True, on_delete=models.CASCADE, related_name="see_also_links")
     order = models.PositiveSmallIntegerField(default=0)
 
     class Meta:
@@ -450,7 +452,7 @@ class SeeAlso(models.Model):
         verbose_name = "see-also link"
 
     def __str__(self):
-        return f"{self.entry} → {self.label or self.url}"
+        return f"{self.entry} → {self.label or self.article or self.url}"
 
 
 class WiktionaryPage(models.Model):

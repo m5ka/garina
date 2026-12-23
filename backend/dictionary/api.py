@@ -19,6 +19,8 @@ from pydantic import Field
 
 from accounts.security import editor_auth
 from accounts.security import is_editor as _is_editor
+from wiki.models import Article
+from wiki.services import article_counts
 
 from . import pictures as picture_files
 from . import wiktionary
@@ -58,11 +60,18 @@ def health(request):
     return {"ok": True, "periods": Period.objects.count()}
 
 
+def _tags() -> list[Tag]:
+    tags, articles = list(Tag.objects.annotate(gloss_count=Count("glosses"))), article_counts()
+    for tag in tags:
+        tag.article_count = articles.get(tag.id, 0)
+    return tags
+
+
 @router.get("/meta", response=MetaOut)
 def meta(request):
     return {
         "periods": list(Period.objects.all()),
-        "tags": list(Tag.objects.annotate(gloss_count=Count("glosses"))),
+        "tags": _tags(),
         "labels": list(Label.objects.all()),
         "label_kinds": choices(Label.Kind),
         "pos": [c for c in choices(PartOfSpeech.Pos) if c["value"]],
@@ -535,7 +544,8 @@ def update_tag(request, tag_id: int, data: TagIn):
         raise HttpError(400, f"There is already a tag called “{name}”.")
     tag.name, tag.emoji = name, data.emoji.strip()
     tag.save()
-    return {"id": tag.id, "name": tag.name, "emoji": tag.emoji, "gloss_count": tag.glosses.count()}
+    return {"id": tag.id, "name": tag.name, "emoji": tag.emoji, "gloss_count": tag.glosses.count(),
+            "article_count": tag.articles.count()}
 
 
 class TagWordsIn(Schema):
@@ -901,7 +911,16 @@ def _picture_uses(pictures) -> dict[int, list[dict]]:
 
 
 def _picture_out(picture) -> dict:
-    return picture_files.serialize(picture, uses=_picture_uses([picture]).get(picture.id, []))
+    return _pictures_out([picture])[0]
+
+
+def _pictures_out(pictures) -> list[dict]:
+    """Library pictures with the meanings and the wiki articles that show them."""
+    uses, articles = _picture_uses(pictures), {}
+    for link in (Article.pictures.through.objects.filter(picture__in=pictures).order_by("article__sort_title")
+                 .values("picture_id", "article__slug", "article__title")):
+        articles.setdefault(link["picture_id"], []).append({"slug": link["article__slug"], "title": link["article__title"]})
+    return [{**picture_files.serialize(p, uses=uses.get(p.id, [])), "articles": articles.get(p.id, [])} for p in pictures]
 
 
 class PicturePage(Schema):
@@ -916,16 +935,16 @@ def list_pictures(request, q: str = "", unused: bool = False, no_licence: bool =
     qs = Picture.objects.all()
     for word in q.split()[:8]:
         qs = qs.filter(Q(title__icontains=word) | Q(description__icontains=word) | Q(author__icontains=word)
-                       | Q(uses__gloss__text__icontains=word) | Q(uses__gloss__part_of_speech__entry__headword__icontains=word))
+                       | Q(uses__gloss__text__icontains=word) | Q(uses__gloss__part_of_speech__entry__headword__icontains=word)
+                       | Q(articles__title__icontains=word))
     if unused:
-        qs = qs.filter(uses__isnull=True)
+        qs = qs.filter(uses__isnull=True, articles__isnull=True)
     if no_licence:
         qs = qs.filter(licence="")
     qs = qs.distinct()
     offset, limit = max(0, offset), max(1, min(limit, 200))
     items = list(qs[offset:offset + limit])
-    uses = _picture_uses(items)
-    return {"items": [picture_files.serialize(p, uses=uses.get(p.id, [])) for p in items], "count": qs.count()}
+    return {"items": _pictures_out(items), "count": qs.count()}
 
 
 @router.post("/pictures", response={201: PictureOut}, auth=editor_auth)
@@ -984,7 +1003,7 @@ def update_picture(request, picture_id: int, data: PictureDetailsIn):
 
 @router.delete("/pictures/{picture_id}", response={204: None}, auth=editor_auth)
 def delete_picture(request, picture_id: int):
-    """Delete a picture (and take it off the meanings using it)."""
+    """Delete a picture (and take it off the meanings using it; articles no longer show it)."""
     from .models import Picture
 
     picture_files.delete(get_object_or_404(Picture, pk=picture_id))

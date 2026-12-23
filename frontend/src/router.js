@@ -7,12 +7,36 @@ const editorOnly = async (to) => {
   if (!store.session.editor) await loadSession()
   if (!store.session.editor) {
     store.signInOpen = true
+    if (to.params.slug) return { name: 'wiki-article', params: { slug: to.params.slug } }
+    if (to.name === 'wiki-new') return { name: 'wiki' }
     return to.params.id ? { name: 'entry', params: { id: to.params.id } } : { name: 'lexicon' }
   }
 }
 
+// Going back to a page returns to where it was scrolled, once it has loaded enough to be that long.
+function whenTallEnough(position) {
+  const start = Date.now()
+  return new Promise((resolve) => {
+    const check = () => {
+      if (document.documentElement.scrollHeight >= position.top + window.innerHeight || Date.now() - start > 1500) resolve(position)
+      else setTimeout(check, 30)
+    }
+    check()
+  })
+}
+const isWiki = (route) => String(route.name || '').startsWith('wiki')
+
 export const router = createRouter({
   history: createWebHistory(),
+  scrollBehavior(to, from, saved) {
+    if (saved) return whenTallEnough(saved)
+    if (to.path === from.path) {
+      const heading = to.hash && document.getElementById(decodeURIComponent(to.hash.slice(1)))
+      return heading ? { el: heading, top: 64 } : false // 64: below the site's header
+    }
+    // (the word list scrolls within itself)
+    return isWiki(to) || isWiki(from) ? { top: 0 } : false
+  },
   routes: [
     { path: '/', name: 'lexicon', component: LexiconView },
     { path: '/entry/:id(\\d+)', name: 'entry', component: LexiconView },
@@ -25,6 +49,13 @@ export const router = createRouter({
     { path: '/pictures', name: 'pictures', component: () => import('./views/PicturesView.vue'), beforeEnter: editorOnly, meta: { title: 'Pictures' } },
     { path: '/roots', name: 'roots', component: () => import('./views/RootsView.vue'), beforeEnter: editorOnly, meta: { title: 'Roots' } },
     { path: '/languages', name: 'languages', component: () => import('./views/LanguagesView.vue'), beforeEnter: editorOnly, meta: { title: 'Languages' } },
+    // not addresses an article can have: see RESERVED_SLUGS in backend/wiki/text.py
+    { path: '/wiki', name: 'wiki', component: () => import('./views/WikiHome.vue'), meta: { title: 'Wiki' } },
+    { path: '/wiki/all', name: 'wiki-all', component: () => import('./views/WikiList.vue') },
+    { path: '/wiki/category/:name', name: 'wiki-category', component: () => import('./views/WikiList.vue') },
+    { path: '/wiki/new', name: 'wiki-new', component: () => import('./views/WikiEditor.vue'), beforeEnter: editorOnly },
+    { path: '/wiki/:slug', name: 'wiki-article', component: () => import('./views/WikiArticle.vue') },
+    { path: '/wiki/:slug/edit', name: 'wiki-edit', component: () => import('./views/WikiEditor.vue'), beforeEnter: editorOnly },
     { path: '/about', name: 'about', component: () => import('./views/AboutView.vue'), meta: { title: 'About' } },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

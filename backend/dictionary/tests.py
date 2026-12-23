@@ -799,8 +799,8 @@ class SeeAlsoTests(SignedInEditor, TestCase):
         self.assertEqual(r.status_code, 201, r.content)
         entry = r.json()
         self.assertEqual(entry["see_also"], [
-            {"label": "Edrinios", "url": "https://en.wikipedia.org/wiki/Edrinios"},
-            {"label": "", "url": "https://example.org/calendar"}])
+            {"label": "Edrinios", "url": "https://en.wikipedia.org/wiki/Edrinios", "article": None},
+            {"label": "", "url": "https://example.org/calendar", "article": None}])
         # a save without see_also (an older client) keeps them
         body = {**entry, "see_also": None, "etymology_link_ids": [], "borrowings": [], "cognates": []}
         body["parts_of_speech"] = [{"pos": "noun", "glosses": [{"text": "edrinios", "first_period": "classical"}]}]

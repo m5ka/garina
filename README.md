@@ -31,6 +31,9 @@ Entry            one etymology (homonyms with different origins are separate ent
 An entry's period is the earliest period of its glosses. Periods (classical, biblical, mediæval,
 neo) are seeded by a migration.
 
+Beside the entries stands the **wiki** (`backend/wiki`): `Article` (title, address, Markdown text,
+topics as its categories), linked from entries under “See also”. See [The wiki](#the-wiki).
+
 ## Development
 
 Needs Python 3.14 with [uv](https://docs.astral.sh/uv/), and Node 20+ with npm.
@@ -239,7 +242,7 @@ What the importer does:
   Those apps don't run the page's scripts, so in production Caddy serves `page.html` (written
   by the build: `index.html` with its `<title>` and `<meta>` tags as a template) and fills the
   tags in from `/api/share/head…`; only the word's number, from Caddy's own match on
-  `/entry/<number>`, goes into that request. Cards are cached and their link changes when the
+  `/entry/<number>` (or an article's address), goes into that request. Cards are cached and their link changes when the
   word does, so previews update. The card fonts (IBM Plex, Noto Sans Old Italic; SIL Open Font
   License) are in `backend/dictionary/fonts`. With the backend unreachable the page falls back
   to the general tags. The Vite dev server always shows the general ones.
@@ -297,6 +300,33 @@ What the importer does:
   languages whose words are never found, which usually means the Wiktionary name needs setting.
 - The *rasnas* column is ignored. The Etruscan spelling is generated in the frontend
   (`frontend/src/lib/rasnas.js`).
+
+## The wiki
+
+Articles about topics, at `/wiki` (the front page: number of articles, a random one, categories,
+newest articles, recent activity) and `/wiki/<address>`. Editors of the dictionary are the editors
+of the wiki.
+
+- **Addresses** are made from the title: lower case, dashes, no length marks or other accents
+  (*Wadgarinas Urdabāgs* → `/wiki/wadgarinas-urdabags`). A changed title keeps its address; an
+  address can be changed in the editor, and the old one then leads to the new one.
+- **Text** is Markdown, with the table of contents made from its headings. HTML is shown as text,
+  except `<sup>`, `<sub>` and `<br>`.
+- **Links** to entries are ordinary links, `[bāgs](/entry/12)`. The editor writes them: type `[[`,
+  press Ctrl+K or use the toolbar, and look for the word by spelling or meaning. The same popup
+  links to other articles and web pages; with the cursor in a link, *Edit* changes it.
+- **Pictures** come from the dictionary's picture library (or are added to it: toolbar, paste or
+  drop): `![caption](picture:12)`, or `![caption](picture:12 "left")` / `"wide"` for another
+  position. Without a caption, the library's own is shown. The library lists the articles that
+  use a picture.
+- **Categories** are the dictionary's topics (Tags & labels page).
+- **From entries**: “See also” in the entry editor takes articles as well as links to other sites;
+  the article lists those entries under “In the dictionary”.
+- **Link previews** show the article's first paragraph and first picture.
+- Every save and deletion is kept in `ArticleRevision`. Visitors see recent activity without names
+  or deletions. Articles are in the database, so its backups include them.
+- `import_sheets --replace` gives entries and topics new numbers, which would break the articles'
+  links and categories: with articles in the wiki it refuses without `--discard-app-edits`.
 
 ## Editors and two-factor sign-in
 

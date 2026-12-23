@@ -27,6 +27,8 @@ const ALLOWED = {
   ],
   ALLOWED_ATTR: ['href', 'title', 'target', 'rel', 'start', 'align'],
   ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|\/(?!\/)|#)/i,
+  // DOMPurify holds every attribute it does not know to the pattern above: these are not addresses
+  ADD_URI_SAFE_ATTR: ['start', 'align'],
 }
 
 export function renderMarkdown(text) {
@@ -39,12 +41,13 @@ export function renderInline(text) {
   return text ? DOMPurify.sanitize(marked.parseInline(text), INLINE) : ''
 }
 
-// Wiki articles: also pictures of the library, and headings to link to. Raw HTML never gets this
+// Wiki articles: also pictures of the library, infoboxes, and headings to link to. Raw HTML never gets this
 // far (articleHtml shows it as text), so the classes and ids are only ever its own.
 const ARTICLE = {
   ...ALLOWED,
-  ALLOWED_TAGS: [...ALLOWED.ALLOWED_TAGS, 'figure', 'figcaption', 'img', 'span'],
-  ALLOWED_ATTR: [...ALLOWED.ALLOWED_ATTR, 'class', 'id', 'src', 'alt', 'width', 'height', 'loading', 'data-index'],
+  ALLOWED_TAGS: [...ALLOWED.ALLOWED_TAGS, 'figure', 'figcaption', 'img', 'span', 'aside', 'caption', 'div'],
+  ALLOWED_ATTR: [...ALLOWED.ALLOWED_ATTR, 'class', 'id', 'src', 'alt', 'width', 'height', 'loading', 'data-index', 'colspan', 'scope'],
+  ADD_URI_SAFE_ATTR: [...ALLOWED.ADD_URI_SAFE_ATTR, 'width', 'height', 'loading', 'colspan', 'scope'],
 }
 /** → { html, toc, pictures }: see articleHtml */
 export function renderArticle(text, options) {

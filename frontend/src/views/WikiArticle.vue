@@ -46,6 +46,7 @@ watch(() => route.params.slug, (slug) => {
 }, { immediate: true })
 
 const rendered = computed(() => renderArticle(article.value.body, {
+  title: article.value.title,
   pictures: Object.fromEntries(article.value.pictures.map((p) => [p.id, p])),
 }))
 const hasContents = computed(() => rendered.value.toc.length > 1)

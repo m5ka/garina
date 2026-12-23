@@ -2,7 +2,8 @@
 // safe to show yet: renderArticle in markdown.js sanitises it. HTML written in an article is
 // shown as text (except <sup>, <sub> and <br>), so every other tag and class comes from here.
 import { Marked } from 'marked'
-import { pictureId } from './mdlink.js'
+import { infoboxStart, readInfobox } from './infobox.js'
+import { pictureId, pictureMarkdown } from './mdlink.js'
 import { slugify } from './slug.js'
 
 const escape = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -26,15 +27,73 @@ function numbered(headings) {
 
 /**
  * pictures: the library pictures by id. A picture not among them is left out, or with
- * `showMissing` (the editor's preview) marked.
+ * `showMissing` (the editor's preview) marked. title: the article's, for an infobox without a heading.
  * → { html, toc: [{ id, text, depth, number }], pictures: [shown, in order] }
  */
-export function articleHtml(text, { pictures = {}, showMissing = false } = {}) {
+export function articleHtml(text, { pictures = {}, showMissing = false, title: articleTitle = '' } = {}) {
   const headings = []
   const ids = new Set()
   const shown = []
   const isPicture = (t) => t.type === 'image' && pictureId(t.href)
   const isBlank = (t) => t.type === 'br' || (t.type === 'text' && !t.text.trim())
+
+  let inInfobox = false // where a picture among the words is a small one
+
+  /** The picture itself, which opens large. */
+  function pictureLink(p, alt, { wide = false, cls = '' } = {}) {
+    const caption = alt || p.description || ''
+    const index = shown.push({ ...p, caption, translation: alt ? '' : p.translation || '' }) - 1
+    return `<a href="${escape(p.url)}"${cls ? ` class="${cls}"` : ''} data-index="${index}" title="Open the picture">`
+      + `<img src="${escape(wide ? p.url : p.thumb)}" width="${wide ? p.width : p.thumb_width}" height="${wide ? p.height : p.thumb_height}" alt="${escape((caption || p.title || 'Picture').replace(/[*_]+/g, ''))}" loading="lazy"></a>`
+  }
+  /** The picture with its caption: its own here, or else the library's. */
+  function figure(parser, { href, text: alt, tokens }, place) {
+    const id = pictureId(href)
+    const p = pictures[id]
+    if (!p) return showMissing ? `<figure class="wiki-picture missing ${place}"><figcaption>Picture ${id} is not in the library.</figcaption></figure>` : ''
+    const translation = alt ? '' : p.translation || ''
+    const caption = alt ? parser.parseInline(tokens) : inline(p.description || '')
+    return `<figure class="wiki-picture ${place}">${pictureLink(p, alt, { wide: place === 'wide' })}`
+      + (caption ? `<figcaption>${caption}${translation ? `<span class="translation">${inline(translation)}</span>` : ''}</figcaption>` : '')
+      + '</figure>'
+  }
+
+  // a table, as it is one: its heading the caption, each label the header of its row
+  const infobox = {
+    name: 'infobox',
+    level: 'block',
+    start: infoboxStart,
+    tokenizer(src) {
+      const box = readInfobox(src)
+      if (!box) return undefined
+      const read = (s) => this.lexer.inlineTokens(s)
+      return {
+        type: 'infobox',
+        raw: box.raw,
+        title: box.title ? read(box.title) : null,
+        rows: box.rows.map((r) => ({
+          type: r.type,
+          label: r.type === 'property' ? read(r.label) : null,
+          words: r.type === 'property' ? read(r.value) : r.type === 'pictures' ? null : read(r.text),
+          pictures: r.type === 'pictures' ? r.pictures.map((p) => read(pictureMarkdown(p.id, p.caption))[0]) : null,
+        })),
+      }
+    },
+    renderer({ title, rows }) {
+      inInfobox = true
+      const words = (tokens) => this.parser.parseInline(tokens)
+      const heading = title ? words(title) : escape(articleTitle)
+      const html = rows.map((r) => {
+        if (r.type === 'property') return `<tr><th scope="row">${words(r.label)}</th><td>${words(r.words)}</td></tr>`
+        if (r.type === 'heading') return `<tr><th colspan="2" scope="colgroup" class="infobox-heading">${words(r.words)}</th></tr>`
+        if (r.type === 'text') return `<tr><td colspan="2">${words(r.words)}</td></tr>`
+        const figures = r.pictures.map((t) => figure(this.parser, t, 'boxed')).join('')
+        return figures && `<tr><td colspan="2"><div class="infobox-pictures">${figures}</div></td></tr>`
+      }).join('')
+      inInfobox = false
+      return `<aside class="infobox"><table>${heading ? `<caption>${heading}</caption>` : ''}<tbody>${html}</tbody></table></aside>\n`
+    },
+  }
 
   const renderer = {
     heading({ tokens, depth }) {
@@ -57,21 +116,11 @@ export function articleHtml(text, { pictures = {}, showMissing = false } = {}) {
       const figures = tokens.filter(isPicture).map((t) => this.image(t)).join('')
       return figures + (rest.length ? `<p>${this.parser.parseInline(rest)}</p>\n` : '')
     },
-    image({ href, title, text: alt, tokens }) {
-      const id = pictureId(href)
-      if (!id) return /^https?:/i.test(href) ? `<a href="${escape(href)}">${escape(alt || href)}</a>` : escape(alt)
-      const place = PLACES.has(title) ? title : 'right'
-      const p = pictures[id]
-      if (!p) return showMissing ? `<figure class="wiki-picture missing ${place}"><figcaption>Picture ${id} is not in the library.</figcaption></figure>` : ''
-      const wide = place === 'wide'
-      const caption = alt || p.description || ''
-      const translation = alt ? '' : p.translation || ''
-      const index = shown.push({ ...p, caption, translation }) - 1
-      const captionHtml = alt ? this.parser.parseInline(tokens) : inline(caption)
-      return `<figure class="wiki-picture ${place}"><a href="${escape(p.url)}" data-index="${index}" title="Open the picture">`
-        + `<img src="${escape(wide ? p.url : p.thumb)}" width="${wide ? p.width : p.thumb_width}" height="${wide ? p.height : p.thumb_height}" alt="${escape((caption || p.title || 'Picture').replace(/[*_]+/g, ''))}" loading="lazy"></a>`
-        + (caption ? `<figcaption>${captionHtml}${translation ? `<span class="translation">${inline(translation)}</span>` : ''}</figcaption>` : '')
-        + '</figure>'
+    image(token) {
+      const id = pictureId(token.href)
+      if (!id) return /^https?:/i.test(token.href) ? `<a href="${escape(token.href)}">${escape(token.text || token.href)}</a>` : escape(token.text)
+      if (inInfobox) return pictures[id] ? pictureLink(pictures[id], token.text, { cls: 'infobox-icon' }) : ''
+      return figure(this.parser, token, PLACES.has(token.title) ? token.title : 'right')
     },
     link({ href, title, tokens }) {
       // “[above](#early-history)” leads to that heading
@@ -83,7 +132,7 @@ export function articleHtml(text, { pictures = {}, showMissing = false } = {}) {
       return escapeHtml(raw)
     },
   }
-  const marked = new Marked({ breaks: true, gfm: true, renderer })
+  const marked = new Marked({ breaks: true, gfm: true, renderer, extensions: [infobox] })
   const inline = (s) => new Marked({ gfm: true, renderer: { html: renderer.html, image: () => '' } }).parseInline(s)
   const html = marked.parse(text || '')
   return { html, toc: numbered(headings), pictures: shown }

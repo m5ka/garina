@@ -3,7 +3,7 @@
 // hint, the chosen one ticked, the keyboard-active one highlighted. Slots: `header` (a search
 // field) and `footer` (e.g. “new language”). Marked data-floating-layer so that popovers holding
 // a field (the column menu) know a click in it is not a click outside them.
-import { nextTick, ref } from 'vue'
+import { inject, nextTick, ref } from 'vue'
 import CdsIcon from './CdsIcon.vue'
 
 const props = defineProps({
@@ -19,6 +19,8 @@ const props = defineProps({
 const emit = defineEmits(['choose', 'hover'])
 
 const el = ref(null)
+// in a modal dialog the list has to be inside it: nothing outside can be seen or clicked
+const place = inject('floating-place', 'body')
 const optionId = (i) => `${props.id}-opt-${i}`
 function scrollToActive() {
   nextTick(() => el.value?.querySelector(`#${CSS.escape(optionId(props.active))}`)?.scrollIntoView({ block: 'nearest' }))
@@ -27,7 +29,7 @@ defineExpose({ el, optionId, scrollToActive })
 </script>
 
 <template>
-  <Teleport to="body">
+  <Teleport :to="place">
     <div ref="el" class="dd-menu" :class="`size-${size}`" data-floating-layer :style="menuStyle">
       <slot name="header" />
       <ul v-if="options.length || emptyText" :id="id" role="listbox" class="dd-list" :aria-label="label || undefined">

@@ -41,6 +41,7 @@ import TextItalic from '@carbon/icons/es/text--italic/16.js'
 import ListBulleted from '@carbon/icons/es/list--bulleted/16.js'
 import ListNumbered from '@carbon/icons/es/list--numbered/16.js'
 import Quotes from '@carbon/icons/es/quotes/16.js'
+import Table from '@carbon/icons/es/table/16.js'
 import Document from '@carbon/icons/es/document/16.js'
 
 export const icons = {
@@ -48,5 +49,5 @@ export const icons = {
   Light, Shuffle, ChartColumn, Search, Filter, Tag, WarningAlt, Link, Time, ChevronDown,
   ChevronRight, Copy, Settings, Checkmark, Information, TextFont, Book, Chat, Tree, ArrowsVertical,
   SettingsAdjust, Lock, IndentMore, IndentLess, Image,
-  TextBold, TextItalic, ListBulleted, ListNumbered, Quotes, Document,
+  TextBold, TextItalic, ListBulleted, ListNumbered, Quotes, Document, Table,
 }

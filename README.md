@@ -319,6 +319,22 @@ of the wiki.
   drop): `![caption](picture:12)`, or `![caption](picture:12 "left")` / `"wide"` for another
   position. Without a caption, the library's own is shown. The library lists the articles that
   use a picture.
+- **Infoboxes** stand at the right of the text (above it on phones). The *Infobox* tool opens a form
+  with a preview: a heading (the article's title unless another is given), labels with values,
+  subheadings, pictures as wide as the box or up to four side by side, and text. In the Markdown:
+
+  ```
+  :::infobox Urdia
+  ![The harbour](picture:3)
+  ![Arms](picture:4) ![Flag](picture:5)
+  ## Geography
+  Capital: [bāgs](/entry/12)
+  Languages: Oderian
+    Latin
+  A line without a label is text across the box.
+  :::
+  ```
+
 - **Categories** are the dictionary's topics (Tags & labels page).
 - **From entries**: “See also” in the entry editor takes articles as well as links to other sites;
   the article lists those entries under “In the dictionary”.

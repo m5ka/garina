@@ -96,7 +96,7 @@ watch(() => form.value?.body, (body, before) => {
   if (body == null || before == null) previewed.value = body || ''
   else previewTimer = setTimeout(() => { previewed.value = body }, 200)
 })
-const rendered = computed(() => renderArticle(previewed.value, { pictures, showMissing: true }))
+const rendered = computed(() => renderArticle(previewed.value, { pictures, showMissing: true, title: form.value?.title.trim() }))
 // pictures written in by hand (or pasted with the text of another article)
 watch(previewed, (body) => {
   for (const [, id] of body.matchAll(/\]\(\s*picture:(\d{1,9})\b/g)) {
@@ -210,7 +210,7 @@ function cancel() {
 
       <div class="panes" :class="{ both: preview }">
         <MarkdownEditor
-          v-model="form.body" class="pane-text" :pictures="pictures" label="Text of the article"
+          v-model="form.body" class="pane-text" :pictures="pictures" :title="form.title.trim()" label="Text of the article"
           placeholder="Write in Markdown. Type [[ to link a word of the dictionary." @picture="(p) => (pictures[p.id] = p)"
         >
           <template #tools>

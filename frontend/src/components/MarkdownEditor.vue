@@ -1,10 +1,11 @@
 <script setup>
 // The Markdown editor for wiki articles: CodeMirror with a toolbar, and popups at the cursor for
 // links to dictionary entries, articles and web pages, and for pictures of the library. They open
-// from the toolbar, with Ctrl+K, by typing “[[”, or from the note shown at an existing one.
+// from the toolbar, with Ctrl+K, by typing “[[”, or from the note shown at an existing one. An
+// infobox (lib/infobox.js) is edited in a form of its own.
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { EditorSelection, EditorState } from '@codemirror/state'
-import { EditorView, drawSelection, keymap, placeholder as placeholderText } from '@codemirror/view'
+import { Decoration, EditorView, ViewPlugin, drawSelection, keymap, placeholder as placeholderText } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
@@ -12,9 +13,11 @@ import { tags as t } from '@lezer/highlight'
 import { api } from '../lib/api.js'
 import { toast } from '../lib/store.js'
 import { superscript } from '../lib/format.js'
+import { findInfoboxes } from '../lib/infobox.js'
 import { linkAt, linkMarkdown, linkTarget, pictureId, pictureMarkdown, plainLinkText } from '../lib/mdlink.js'
 import { imageFiles, uploadPicture } from '../lib/pictures.js'
 import CdsIcon from './CdsIcon.vue'
+import InfoboxEditor from './InfoboxEditor.vue'
 import LinkPopup from './LinkPopup.vue'
 import PicturePopup from './PicturePopup.vue'
 import PicturePicker from './PicturePicker.vue'
@@ -22,6 +25,7 @@ import PicturePicker from './PicturePicker.vue'
 const props = defineProps({
   modelValue: { type: String, default: '' },
   pictures: { type: Object, default: () => ({}) }, // library pictures by id, for those in the text
+  title: { type: String, default: '' }, // the article's
   label: { type: String, default: 'Text' },
   placeholder: { type: String, default: '' },
 })
@@ -35,6 +39,7 @@ const popup = ref(null) // { type: 'link' | 'picture', from, to, … } being wri
 const note = ref(null) // the link or picture at the cursor (as from linkAt, with document positions)
 const at = ref({ left: 0, top: 0 }) // where the popup or note stands, in the wrapper
 const picking = ref(false)
+const boxing = ref(null) // the infobox being edited: { from, to, title, rows } (from === to: a new one)
 
 const highlight = HighlightStyle.define([
   { tag: t.heading1, fontSize: '1.375em', fontWeight: '600' },
@@ -49,6 +54,20 @@ const highlight = HighlightStyle.define([
   { tag: t.quote, color: 'var(--cds-text-secondary)' },
   { tag: [t.processingInstruction, t.contentSeparator], color: 'var(--cds-text-helper)' },
 ])
+
+// the lines of an infobox stand on a ground of their own
+const boxLine = Decoration.line({ class: 'cm-infobox' })
+function boxLines({ doc }) {
+  const out = []
+  for (const { from, to } of findInfoboxes(doc.toString())) {
+    for (let n = doc.lineAt(from).number; n <= doc.lineAt(to).number; n++) out.push(boxLine.range(doc.line(n).from))
+  }
+  return Decoration.set(out)
+}
+const boxGround = ViewPlugin.define((v) => ({
+  decorations: boxLines(v.state),
+  update(u) { if (u.docChanged) this.decorations = boxLines(u.state) },
+}), { decorations: (plugin) => plugin.decorations })
 
 onMounted(() => {
   view.value = new EditorView({
@@ -67,6 +86,7 @@ onMounted(() => {
         ]),
         markdown({ base: markdownLanguage, completeHTMLTags: false }),
         syntaxHighlighting(highlight),
+        boxGround,
         placeholderText(props.placeholder),
         EditorView.contentAttributes.of({ 'aria-label': props.label, spellcheck: 'false' }),
         EditorView.inputHandler.of(onInput),
@@ -156,9 +176,17 @@ function found() {
   if (!link || main.to > line.from + link.to) return null
   return { ...link, from: line.from + link.from, to: line.from + link.to }
 }
+/** The infobox whose first line the cursor is on. */
+function boxOpening() {
+  const { state } = view.value
+  const line = state.doc.lineAt(state.selection.main.head)
+  if (!line.text.startsWith(':::')) return null
+  const box = findInfoboxes(state.doc.toString()).find((b) => b.from === line.from)
+  return box ? { box: true, from: box.from, to: box.to } : null
+}
 function updateNote() {
   if (!view.value || popup.value) return
-  const link = view.value.hasFocus ? found() : null
+  const link = view.value.hasFocus ? found() || boxOpening() : null
   note.value = link
   if (link) at.value = atPosition(link.from, 320)
 }
@@ -189,6 +217,7 @@ watch(() => note.value?.href, (href) => { if (href && !note.value.picture) nameO
 const noteText = computed(() => {
   const n = note.value
   if (!n) return ''
+  if (n.box) return 'Infobox'
   if (n.picture) return props.pictures[pictureId(n.href)]?.title || 'Picture'
   return names[n.href] || n.href
 })
@@ -211,7 +240,8 @@ function openPicture(link) {
   show({ type: 'picture', ...link, id: pictureId(link.href) })
 }
 function edit() {
-  if (note.value.picture) openPicture(note.value)
+  if (note.value.box) openInfobox()
+  else if (note.value.picture) openPicture(note.value)
   else openLink()
 }
 function close() {
@@ -242,6 +272,33 @@ function onInput(v, from, to, text) {
     setTimeout(() => show({ type: 'link', from: from - 1, to: from + 1, kind: 'entry', text: '', href: '' }))
   }
   return false
+}
+
+// --- the infobox
+
+/** Edit the infobox at the cursor, else the article's first, else begin one at the top. */
+function openInfobox() {
+  const { state } = view.value
+  const { head } = state.selection.main
+  const all = findInfoboxes(state.doc.toString())
+  note.value = null
+  boxing.value = all.find((b) => b.from <= head && head <= b.to) || all[0] || { from: 0, to: 0 }
+}
+function writeInfobox(text) {
+  const { from, to } = boxing.value
+  const { doc } = view.value.state
+  const isNew = from === to
+  let end = to
+  // a new one keeps an empty line below it; one removed takes that along
+  if (isNew && doc.length) text += '\n\n'
+  else if (!text) while (end < doc.length && doc.sliceString(end, end + 1) === '\n') end++
+  view.value.dispatch({ changes: { from, to: end, insert: text }, selection: { anchor: from + text.length }, scrollIntoView: true, userEvent: 'input' })
+  closeInfobox()
+}
+async function closeInfobox() {
+  boxing.value = null
+  await nextTick() // the text cannot have the focus before the form is gone
+  view.value?.focus()
 }
 
 // --- pictures
@@ -299,6 +356,7 @@ const INSERTS = [
   { icon: 'Document', text: 'Article', title: 'Link to another article', run: () => openLink('article') },
   { icon: 'Link', text: 'Web page', title: 'Link to a web page', run: () => openLink('web') },
   { icon: 'Image', text: 'Picture', title: 'Add a picture from the library, or a new one', run: () => { picking.value = true } },
+  { icon: 'Table', text: 'Infobox', title: 'Add an infobox, or edit the one there is', run: openInfobox },
 ]
 </script>
 
@@ -319,7 +377,7 @@ const INSERTS = [
     <div ref="wrap" class="wrap">
       <div ref="host" class="host"></div>
       <div v-if="note && !popup" class="note" :style="{ left: `${at.left}px`, top: `${at.top}px` }">
-        <CdsIcon :name="note.picture ? 'Image' : { entry: 'Book', article: 'Document', web: 'Link' }[linkTarget(note.href).kind]" />
+        <CdsIcon :name="note.box ? 'Table' : note.picture ? 'Image' : { entry: 'Book', article: 'Document', web: 'Link' }[linkTarget(note.href).kind]" />
         <span class="note-text">{{ noteText }}</span>
         <button type="button" @mousedown.prevent @click="edit">Edit</button>
       </div>
@@ -336,6 +394,10 @@ const INSERTS = [
       </div>
     </div>
     <PicturePicker v-if="picking" @pick="onPick" @close="picking = false" />
+    <InfoboxEditor
+      v-if="boxing" :infobox="boxing.rows ? boxing : null" :title="title" :pictures="pictures"
+      @save="writeInfobox" @remove="writeInfobox('')" @close="closeInfobox" @picture="(p) => emit('picture', p)"
+    />
   </div>
 </template>
 
@@ -382,6 +444,7 @@ const INSERTS = [
   .cm-scroller { font-family: inherit; line-height: 1.65; min-height: 26rem; }
   .cm-content { padding: 0.75rem 0; font-size: 1rem; caret-color: var(--cds-text-primary); }
   .cm-line { padding: 0 1rem; }
+  .cm-infobox { background: rgb(141 141 141 / 0.14); box-shadow: inset 3px 0 0 var(--cds-border-strong-01); }
   .cm-cursor { border-left-color: var(--cds-text-primary); }
   .cm-placeholder { color: var(--cds-text-placeholder, var(--cds-text-helper)); }
   .cm-editor .cm-scroller .cm-selectionLayer .cm-selectionBackground { background: var(--garina-row-selected); }

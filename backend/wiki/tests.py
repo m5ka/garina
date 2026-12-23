@@ -33,8 +33,16 @@ class TextTests(TestCase):
         self.assertTrue(len(long) <= 241 and long.endswith("word…"))
         self.assertIn("a list", plain_text(body))
 
+    def test_infoboxes(self):
+        body = ("Intro\n:::infobox Urdia\n![x](picture:4) ![y](picture:5)\n## Land\nCapital: Edrinios\n:::\nUrdia is a land.\n\n"
+                ":::\n\n:::infobox never closed\nA: b")
+        self.assertEqual(picture_ids(body), [4, 5])
+        self.assertEqual(excerpt(body.removeprefix("Intro\n")), "Urdia is a land.")
+        self.assertEqual(plain_text(body), "Intro Urdia Land Capital: Edrinios Urdia is a land. ::: :::infobox never closed A: b")
+
     def test_awkward_text_is_quick(self):
-        for text in ("![" * 50_000, "![[" * 33_000, "![[a]" * 20_000, "[](" * 33_000, "\n" * 100_000, "- " * 50_000, "#" * 100_000, "```\n~~~\n" * 12_000):
+        for text in ("![" * 50_000, "![[" * 33_000, "![[a]" * 20_000, "[](" * 33_000, "\n" * 100_000, "- " * 50_000, "#" * 100_000, "```\n~~~\n" * 12_000,
+                     ":::infobox\n" * 9_000, ":::infobox\n:::\n" * 6_000, ":::\n" * 25_000):
             start = time.monotonic()
             picture_ids(text), excerpt(text), plain_text(text)
             self.assertLess(time.monotonic() - start, 3, repr(text[:6]))

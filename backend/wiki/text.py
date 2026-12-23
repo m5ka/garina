@@ -34,6 +34,28 @@ _LINE_START = re.compile(r"^\s{0,3}(?:>\s?|[-*+]\s+|\d+[.)]\s+)", re.M)
 _RULE = re.compile(r"^[ \t]*(?:[-*_][ \t]*){3,}$", re.M)
 
 
+# An infobox: from “:::infobox Heading” to “:::” (frontend/src/lib/infobox.js reads what is in it)
+_BOX_OPEN = re.compile(r":::[ \t]*infobox(?:[ \t]+(.*))?", re.I)
+_BOX_CLOSE = re.compile(r":::[ \t]*")
+
+
+def _without_infoboxes(text: str, *, keep_words: bool = False) -> str:
+    """The text without its infoboxes, or (keep_words) only without the marks around them."""
+    lines = text.split("\n")
+    closing = [i for i, line in enumerate(lines) if _BOX_CLOSE.fullmatch(line)]
+    out, i = [], 0
+    for end in closing:
+        while i < end:
+            opening = _BOX_OPEN.fullmatch(lines[i])
+            if opening:
+                out += ["", *([opening[1] or "", *lines[i + 1:end]] if keep_words else []), ""]
+                i = end + 1
+            else:
+                out.append(lines[i])
+                i += 1
+    return "\n".join(out + lines[i:])
+
+
 def _inline(text: str) -> str:
     text = _LINK.sub(r"\1", _IMAGE.sub("", text))
     return re.sub(r"\\([\\`*_{}\[\]()#+.!~>|-])", r"\1", _EMPHASIS.sub("", _TAG.sub(" ", text)))
@@ -41,13 +63,13 @@ def _inline(text: str) -> str:
 
 def plain_text(body: str) -> str:
     """The words of an article without its Markdown, for searching."""
-    text = _LINE_START.sub("", _RULE.sub("", re.sub(r"^#{1,6}\s+", "", body or "", flags=re.M)))
+    text = _LINE_START.sub("", _RULE.sub("", re.sub(r"^#{1,6}\s+", "", _without_infoboxes(body or "", keep_words=True), flags=re.M)))
     return " ".join(_inline(text).split())
 
 
 def excerpt(body: str, limit: int = 240) -> str:
-    """The start of the article's first paragraph (not a heading, list, table or picture)."""
-    text = _FENCE.sub("", (body or "").replace("\r\n", "\n"))
+    """The start of the article's first paragraph (not a heading, list, table, picture or infobox)."""
+    text = _without_infoboxes(_FENCE.sub("", (body or "").replace("\r\n", "\n")))
     for block in re.split(r"\n\s*\n", text):
         # a heading may stand directly above its paragraph
         block = re.sub(r"\A(?:\s{0,3}#{1,6}[^\n]*(?:\n|\Z))+", "", block)

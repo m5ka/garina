@@ -115,6 +115,43 @@ function onClick(e) {
   .wiki-picture figcaption { margin-top: 0.375rem; }
   .wiki-picture .translation { display: block; color: var(--cds-text-helper); font-size: 0.75rem; }
   .wiki-picture.missing { padding: 0.75rem; border: 1px dashed var(--cds-border-strong-01); color: var(--cds-text-error); }
+
+  .infobox {
+    float: right;
+    clear: right;
+    width: 20rem;
+    margin: 0.375rem 0 1.25rem 1.75rem;
+    border: 1px solid var(--cds-border-subtle-01);
+    background: var(--cds-layer-01);
+    font-size: 0.875rem;
+    line-height: 1.45;
+  }
+  .infobox + p, .infobox + h2, .infobox + h3 { margin-top: 0; }
+  .infobox table { display: table; width: 100%; table-layout: auto; font-size: inherit; }
+  .infobox caption {
+    padding: 0.625rem 0.75rem;
+    background: var(--cds-layer-accent-01);
+    font-family: var(--garina-serif);
+    font-size: 1.125rem;
+    font-weight: 600;
+    line-height: 1.3;
+    text-align: center;
+  }
+  .infobox th, .infobox td { padding: 0.3125rem 0.75rem; border: 0; background: none; overflow-wrap: anywhere; }
+  .infobox th[scope="row"] { width: 36%; padding-right: 0.25rem; overflow-wrap: break-word; }
+  .infobox tr:first-child > * { padding-top: 0.625rem; }
+  .infobox tr:last-child > * { padding-bottom: 0.625rem; }
+  .infobox .infobox-heading { padding: 0.3125rem 0.75rem; background: var(--cds-layer-accent-01); text-align: center; }
+  .infobox tr:not(:first-child) > .infobox-heading { border-top: 0.375rem solid var(--cds-layer-01); }
+  .infobox td[colspan] { text-align: center; }
+  .infobox-pictures { display: flex; gap: 0.5rem; align-items: flex-start; }
+  .infobox .wiki-picture { float: none; flex: 1 1 0; min-width: 0; width: auto; margin: 0; font-size: 0.75rem; }
+  .infobox .wiki-picture figcaption { margin-top: 0.25rem; }
+  .infobox-icon { display: inline-block; vertical-align: middle; cursor: zoom-in; }
+  .infobox-icon img { display: block; width: auto; height: auto; max-width: 100%; max-height: 3rem; }
+}
+@container article (max-width: 40rem) {
+  .article-body .infobox { float: none; width: auto; max-width: 26rem; margin: 1.25rem auto; }
 }
 @container article (max-width: 28rem) {
   .article-body .wiki-picture,

@@ -323,6 +323,12 @@ def _period_span(entry: Entry):
     return first, (None if still_used else last)
 
 
+def other_spellings(e: Entry) -> list[str]:
+    """Everything the entry may be written as besides its headword, notation spelled out."""
+    spellings = [s for form in [e.headword, *(e.forms or [])] for s in (form, *expand_form(form))]
+    return [s for s in dict.fromkeys(spellings) if s != e.headword]
+
+
 def link_summary(e: Entry, numbers: dict[int, int]):
     first_gloss = None
     for pos in e.parts_of_speech.all():
@@ -405,7 +411,7 @@ def serialize_entry(entry: Entry, *, editor: bool = False) -> dict:
         "homonym": numbers.get(entry.id),
         "etymology": entry.etymology,
         "etymology_links": [
-            {**link_summary(linked[e.id], numbers), "derived": derived.get(e.id, True)}
+            {**link_summary(linked[e.id], numbers), "derived": derived.get(e.id, True), "forms": other_spellings(e)}
             for e in entry.etymology_links.all()
         ],
         "etymology_wiktionary": wiktionary.etymology_links(entry.etymology),

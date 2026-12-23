@@ -314,6 +314,10 @@ class EntryLink(Schema):
     derived: bool | None = None  # etymology links: False for a word only compared (“cf. crgān”)
 
 
+class EtymologyLinkOut(EntryLink):
+    forms: list[str] = []  # its other spellings, written out: a mention of one links to it too
+
+
 class ArticleRef(Schema):
     id: int
     slug: str
@@ -339,7 +343,7 @@ class EntryOut(Schema):
     forms: list[str]
     homonym: int | None
     etymology: str
-    etymology_links: list[EntryLink]
+    etymology_links: list[EtymologyLinkOut]
     etymology_wiktionary: list[WiktionaryWord] = []
     synonyms: list[EntryLink] = []  # each with the meaning it shares with this entry, if any
     derivatives: list[EntryLink]

@@ -177,6 +177,11 @@ class EditingTests(TestCase):
         b = self.client.get(f"/api/entries/{base['id']}").json()
         self.assertEqual(b["derivatives"][0]["headword"], "arnilaubam")
 
+    def test_etymology_links_give_the_other_forms(self):
+        nas = Entry.objects.create(headword="-nas", kind=Entry.Kind.AFFIX, forms=["-as", "-(i)kas"])
+        e = self.create(headword="banas", etymology="banus + -as", etymology_link_ids=[nas.pk])
+        self.assertEqual(e["etymology_links"][0]["forms"], ["-as", "-(i)kas", "-ikas", "-kas"])
+
     def test_delete_records_revision(self):
         e = self.create()
         self.assertEqual(self.client.delete(f"/api/entries/{e['id']}").status_code, 204)

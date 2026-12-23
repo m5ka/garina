@@ -1,7 +1,8 @@
 <script setup>
-// Etymology text with links: words that are linked entries go to those entries; words in other
-// languages that Wiktionary has a page for (found by the server: `external`) open that page.
+// Etymology text with links: linked entries' headwords and other forms go to those entries; words
+// in other languages that Wiktionary has a page for (found by the server: `external`) open that page.
 import { computed } from 'vue'
+import { entryMatches, unmentionedLinks } from '../lib/etymology.js'
 import { superscript } from '../lib/format.js'
 import CdsIcon from './CdsIcon.vue'
 
@@ -11,48 +12,36 @@ const props = defineProps({
   external: { type: Array, default: () => [] }, // [{ start, end, form, language, url }]
 })
 
-function entryMatches(text) {
-  if (!props.links.length) return []
-  const byWord = new Map()
-  for (const l of props.links) if (!byWord.has(l.headword)) byWord.set(l.headword, l)
-  const words = [...byWord.keys()].sort((a, b) => b.length - a.length)
-  // Letters in square brackets were left out of the derived word but belong to the linked one:
-  // “w[i]- + jugatei” links wi-. So brackets may appear anywhere inside a linked word.
-  const pattern = (w) => [...w].map((c) => `\\[?${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\]?`).join('')
-  const re = new RegExp(`(?<![\\p{L}\\p{M}\\[\\]])(${words.map(pattern).join('|')})(?![\\p{L}\\p{M}\\[\\]])`, 'gu')
-  return [...text.matchAll(re)]
-    .map((m) => ({ start: m.index, end: m.index + m[0].length, link: byWord.get(unbracket(m[0])) }))
-    .filter((m) => m.link)
-}
-
-const parts = computed(() => {
+const spans = computed(() => {
   const text = props.text || ''
   // positions from the server are checked against the text, in case it has changed since
   const outside = props.external
     .filter((w) => text.slice(w.start, w.end) === w.form)
     .map((w) => ({ start: w.start, end: w.end, wiki: w }))
   // a foreign word wins over an entry link in the same place
-  const inside = entryMatches(text).filter((m) => !outside.some((w) => m.start < w.end && w.start < m.end))
-  const spans = [...outside, ...inside].sort((a, b) => a.start - b.start)
+  const inside = entryMatches(text, props.links).filter((m) => !outside.some((w) => m.start < w.end && w.start < m.end))
+  return [...outside, ...inside].sort((a, b) => a.start - b.start)
+})
+const parts = computed(() => {
+  const text = props.text || ''
   const out = []
   let last = 0
-  for (const s of spans) {
+  for (const s of spans.value) {
     if (s.start < last) continue
     if (s.start > last) out.push({ text: text.slice(last, s.start) })
-    out.push({ text: text.slice(s.start, s.end), link: s.link, wiki: s.wiki })
+    out.push({ text: text.slice(s.start, s.end), link: s.link, form: s.form, wiki: s.wiki })
     last = s.end
   }
   if (last < text.length) out.push({ text: text.slice(last) })
   return out
 })
-const unbracket = (s) => s.replace(/[[\]]/g, '')
-const unmentioned = computed(() => props.links.filter((l) => !unbracket(props.text || '').includes(l.headword)))
+const unmentioned = computed(() => unmentionedLinks(props.text || '', props.links, spans.value.filter((s) => s.link)))
 </script>
 
 <template>
   <span class="etymology">
     <template v-for="(p, i) in parts" :key="i">
-      <RouterLink v-if="p.link" :to="{ name: 'entry', params: { id: p.link.id } }" class="ety-link" :title="p.link.gloss">{{ p.text }}{{ superscript(p.link.homonym) }}</RouterLink>
+      <RouterLink v-if="p.link" :to="{ name: 'entry', params: { id: p.link.id } }" class="ety-link" :title="p.form ? `${p.link.headword}${superscript(p.link.homonym)}: ${p.link.gloss}` : p.link.gloss">{{ p.text }}{{ p.form ? '' : superscript(p.link.homonym) }}</RouterLink>
       <a
         v-else-if="p.wiki"
         :href="p.wiki.url"

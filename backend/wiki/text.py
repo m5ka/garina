@@ -28,7 +28,11 @@ def picture_ids(body: str) -> list[int]:
 _IMAGE = re.compile(r"!\[(?:\\.|[^\[\]\\]|\[[^\[\]]{0,200}\]){0,1000}\]\([^)]{0,2000}\)")
 _LINK = re.compile(r"\[((?:\\.|[^\[\]\\]|\[[^\[\]]{0,200}\]){0,1000})\]\([^)]{0,2000}\)")
 _FENCE = re.compile(r"^(```|~~~).*?^\1[^\n]*$", re.M | re.S)
-_TAG = re.compile(r"</?(?:sup|sub|br)\s*/?>", re.I)
+_BREAK = re.compile(r"<br\s*/?>", re.I)
+# (without a space in their place: H<sub>2</sub>O and H~2~O are both found as H2O)
+_SCRIPT_TAG = re.compile(r"</?(?:sup|sub)\s*/?>", re.I)
+# H~2~O, x^2^: keep in step with frontend/src/lib/scripts.js
+_SCRIPT = re.compile(r"(?<![\\~^])([~^])(?!\1)((?:\\\S|(?!\1)[^\\\s]){1,200})\1(?!\1)")
 _EMPHASIS = re.compile(r"(?<!\\)(\*\*|__|~~|`|\*|(?<!\w)_|_(?!\w))")
 _LINE_START = re.compile(r"^\s{0,3}(?:>\s?|[-*+]\s+|\d+[.)]\s+)", re.M)
 _RULE = re.compile(r"^[ \t]*(?:[-*_][ \t]*){3,}$", re.M)
@@ -58,7 +62,9 @@ def _without_infoboxes(text: str, *, keep_words: bool = False) -> str:
 
 def _inline(text: str) -> str:
     text = _LINK.sub(r"\1", _IMAGE.sub("", text))
-    return re.sub(r"\\([\\`*_{}\[\]()#+.!~>|-])", r"\1", _EMPHASIS.sub("", _TAG.sub(" ", text)))
+    text = _SCRIPT_TAG.sub("", _BREAK.sub(" ", text))
+    text = _SCRIPT.sub(r"\2", _SCRIPT.sub(r"\2", text))  # twice: one may stand in the other
+    return re.sub(r"\\([\\`*_{}\[\]()#+.!~^>|-])", r"\1", _EMPHASIS.sub("", text))
 
 
 def plain_text(body: str) -> str:

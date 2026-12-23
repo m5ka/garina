@@ -4,6 +4,7 @@ import { setTitle } from '../lib/title.js'
 import { computed, ref, watch } from 'vue'
 import { renderInline, renderMarkdown } from '../lib/markdown.js'
 import { captionOf } from '../lib/pictures.js'
+import { withoutMarks } from '../lib/scripts.js'
 import { api } from '../lib/api.js'
 import { store, period, toast } from '../lib/store.js'
 import { toRasnas } from '../lib/rasnas.js'
@@ -73,7 +74,6 @@ const pictures = computed(() => {
   return out
 })
 const MORE_SHOWN = 3
-const plain = (s) => (s || '').replace(/[*_]+/g, '') // for alt text and tooltips
 const viewing = ref(null) // index of the picture opened
 /** “https://en.wikipedia.org/wiki/…” → “en.wikipedia.org” */
 function siteOf(url) {
@@ -165,17 +165,17 @@ function senseNumbers(pos) {
 
       <aside v-if="pictures.length" class="figure" aria-label="Pictures">
         <button type="button" class="figure-main" title="Open the picture" @click="viewing = 0">
-          <img :src="pictures[0].thumb" :width="pictures[0].thumb_width" :height="pictures[0].thumb_height" :alt="plain(pictures[0].caption) || `Picture: ${pictures[0].meaning}`" />
+          <img :src="pictures[0].thumb" :width="pictures[0].thumb_width" :height="pictures[0].thumb_height" :alt="withoutMarks(pictures[0].caption) || `Picture: ${pictures[0].meaning}`" />
         </button>
         <p v-if="pictures[0].caption || pictures[0].sense" class="figure-caption">
           <span v-if="pictures[0].sense" class="figure-sense" :title="`Meaning ${pictures[0].sense}`">{{ pictures[0].sense }}</span>
           <!-- eslint-disable-next-line vue/no-v-html -- sanitised: bold and italics only -->
-          <span v-html="renderInline(pictures[0].caption)"></span>
+          <span class="inline-md" v-html="renderInline(pictures[0].caption)"></span>
         </p>
         <!-- eslint-disable-next-line vue/no-v-html -- sanitised: bold and italics only -->
-        <p v-if="pictures[0].translation" class="figure-translation" v-html="renderInline(pictures[0].translation)"></p>
+        <p v-if="pictures[0].translation" class="figure-translation inline-md" v-html="renderInline(pictures[0].translation)"></p>
         <div v-if="pictures.length > 1" class="figure-more">
-          <button v-for="(p, i) in pictures.slice(1, 1 + MORE_SHOWN)" :key="p.id" type="button" class="figure-small" :title="plain(p.caption) || 'Open the picture'" @click="viewing = i + 1">
+          <button v-for="(p, i) in pictures.slice(1, 1 + MORE_SHOWN)" :key="p.id" type="button" class="figure-small" :title="withoutMarks(p.caption) || 'Open the picture'" @click="viewing = i + 1">
             <img :src="p.thumb" alt="" />
             <span v-if="i === MORE_SHOWN - 1 && pictures.length > 1 + MORE_SHOWN" class="figure-count">+{{ pictures.length - MORE_SHOWN }}</span>
           </button>

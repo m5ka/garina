@@ -5,9 +5,10 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import CdsIcon from './CdsIcon.vue'
 import PictureCredit from './PictureCredit.vue'
 import { renderInline } from '../lib/markdown.js'
+import { withoutMarks } from '../lib/scripts.js'
 
 // pictures: [{ url, width, height, caption, translation?, author, licence, licence_url, source_url, sense? }]
-// (caption and translation: **bold** and *italics*)
+// (caption and translation: Markdown as in renderInline)
 const props = defineProps({ pictures: { type: Array, required: true }, start: { type: Number, default: 0 } })
 const emit = defineEmits(['close'])
 
@@ -42,15 +43,15 @@ const hasCredit = computed(() => !!(current.value?.author || current.value?.lice
 <template>
   <dialog ref="dialog" class="viewer" aria-label="Picture" @close="emit('close')" @keydown="onKey" @click="onClick">
     <figure v-if="current" class="figure">
-      <img :src="current.url" :width="current.width" :height="current.height" :alt="(current.caption || '').replace(/[*_]+/g, '') || 'Picture'" class="image" />
+      <img :src="current.url" :width="current.width" :height="current.height" :alt="withoutMarks(current.caption) || 'Picture'" class="image" />
       <figcaption v-if="current.caption || hasCredit || current.sense || many" class="caption">
         <p v-if="current.caption || current.sense">
           <span v-if="current.sense" class="sense">{{ current.sense }}</span>
           <!-- eslint-disable-next-line vue/no-v-html -- sanitised: bold and italics only -->
-          <span v-html="renderInline(current.caption)"></span>
+          <span class="inline-md" v-html="renderInline(current.caption)"></span>
         </p>
         <!-- eslint-disable-next-line vue/no-v-html -- sanitised: bold and italics only -->
-        <p v-if="current.translation" class="translation" v-html="renderInline(current.translation)"></p>
+        <p v-if="current.translation" class="translation inline-md" v-html="renderInline(current.translation)"></p>
         <p v-if="hasCredit" class="credit"><PictureCredit :picture="current" /></p>
         <p v-if="many" class="count">{{ index + 1 }} of {{ pictures.length }}</p>
       </figcaption>

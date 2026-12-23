@@ -38,6 +38,8 @@ import IndentMore from '@carbon/icons/es/text--indent--more/16.js'
 import IndentLess from '@carbon/icons/es/text--indent--less/16.js'
 import TextBold from '@carbon/icons/es/text--bold/16.js'
 import TextItalic from '@carbon/icons/es/text--italic/16.js'
+import TextSubscript from '@carbon/icons/es/text--subscript/16.js'
+import TextSuperscript from '@carbon/icons/es/text--superscript/16.js'
 import ListBulleted from '@carbon/icons/es/list--bulleted/16.js'
 import ListNumbered from '@carbon/icons/es/list--numbered/16.js'
 import Quotes from '@carbon/icons/es/quotes/16.js'
@@ -49,5 +51,5 @@ export const icons = {
   Light, Shuffle, ChartColumn, Search, Filter, Tag, WarningAlt, Link, Time, ChevronDown,
   ChevronRight, Copy, Settings, Checkmark, Information, TextFont, Book, Chat, Tree, ArrowsVertical,
   SettingsAdjust, Lock, IndentMore, IndentLess, Image,
-  TextBold, TextItalic, ListBulleted, ListNumbered, Quotes, Document, Table,
+  TextBold, TextItalic, TextSubscript, TextSuperscript, ListBulleted, ListNumbered, Quotes, Document, Table,
 }

@@ -33,6 +33,10 @@ class TextTests(TestCase):
         self.assertTrue(len(long) <= 241 and long.endswith("word…"))
         self.assertIn("a list", plain_text(body))
 
+    def test_subscript_and_superscript(self):
+        self.assertEqual(excerpt("C~17~H~18~F~3~NO, SO~4~^2-^, H<sub>2</sub>O, x^a~1~^ and a<br>b"), "C17H18F3NO, SO42-, H2O, xa1 and a b")
+        self.assertEqual(excerpt(r"x^2 + y^2, ~5 or ~6, a\~b\~, a\^b\^, ~~gone~~"), "x^2 + y^2, ~5 or ~6, a~b~, a^b^, gone")
+
     def test_infoboxes(self):
         body = ("Intro\n:::infobox Urdia\n![x](picture:4) ![y](picture:5)\n## Land\nCapital: Edrinios\n:::\nUrdia is a land.\n\n"
                 ":::\n\n:::infobox never closed\nA: b")
@@ -42,7 +46,7 @@ class TextTests(TestCase):
 
     def test_awkward_text_is_quick(self):
         for text in ("![" * 50_000, "![[" * 33_000, "![[a]" * 20_000, "[](" * 33_000, "\n" * 100_000, "- " * 50_000, "#" * 100_000, "```\n~~~\n" * 12_000,
-                     ":::infobox\n" * 9_000, ":::infobox\n:::\n" * 6_000, ":::\n" * 25_000):
+                     ":::infobox\n" * 9_000, ":::infobox\n:::\n" * 6_000, ":::\n" * 25_000, "~a" * 50_000, "^" * 100_000, "^~" * 50_000, "~" + "a" * 100_000):
             start = time.monotonic()
             picture_ids(text), excerpt(text), plain_text(text)
             self.assertLess(time.monotonic() - start, 3, repr(text[:6]))

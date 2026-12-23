@@ -212,7 +212,7 @@ const TYPE_NAMES = { property: 'property', heading: 'subheading', text: 'text', 
             <button type="button" class="cds--btn cds--btn--tertiary cds--btn--sm" @click="picking = { row: null }"><CdsIcon name="Add" />&nbsp;Picture</button>
             <button type="button" class="cds--btn cds--btn--tertiary cds--btn--sm" @click="add(make.text())"><CdsIcon name="Add" />&nbsp;Text</button>
           </div>
-          <p class="hint">Enter goes to the next property, Shift+Enter to a new line. **Bold**, *italics* and links work everywhere. Empty rows are left out.</p>
+          <p class="hint">Enter goes to the next property, Shift+Enter to a new line. **Bold**, *italics*, H~2~O, x^2^ and links work everywhere. Empty rows are left out.</p>
         </div>
 
         <section class="preview" aria-label="Preview">

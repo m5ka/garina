@@ -4,6 +4,7 @@ from ninja import NinjaAPI
 from accounts.api import router as auth_router
 from dictionary.api import router as dictionary_router
 from dictionary.services import ValidationFailed
+from wiki.api import router as wiki_router
 
 api = NinjaAPI(
     title="Oderian dictionary", version="1.0", urls_namespace="api",
@@ -12,6 +13,7 @@ api = NinjaAPI(
     openapi_url="/openapi.json" if settings.GARINA_API_DOCS else None,
 )
 api.add_router("/auth", auth_router)
+api.add_router("/wiki", wiki_router)
 api.add_router("/", dictionary_router)
 
 

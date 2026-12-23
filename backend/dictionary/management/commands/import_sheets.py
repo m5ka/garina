@@ -25,6 +25,7 @@ from dictionary.models import Entry, Example, Gloss, Label, Language, PartOfSpee
 from dictionary.borrowings import LanguageIndex
 from dictionary.services import refresh_all_search, relink_etymologies
 from dictionary.text import add_pie_prefix, flatten, gloss_key, label_kind, normalise, parse_gloss_cell, split_forms
+from wiki.models import Article
 
 POS_VALUES = {c.value for c in PartOfSpeech.Pos}
 GENDER_VALUES = {c.value for c in PartOfSpeech.Gender}
@@ -464,6 +465,12 @@ class Command(BaseCommand):
                     f"Entries were edited in the app ({edited} saves in the revision log, {created} entries "
                     "created there). --replace would throw that work away. If that is really what you "
                     "want, add --discard-app-edits.")
+            articles = Article.objects.count()
+            if articles and not opts["discard_app_edits"]:
+                raise CommandError(
+                    f"The wiki has {articles} articles. --replace gives entries and topics new numbers, so "
+                    "the articles would lose their categories and their links to entries could lead to "
+                    "other words. If that is really what you want, add --discard-app-edits.")
             call_command("backup_db", label="pre-import", stdout=self.stdout)
 
         with transaction.atomic():

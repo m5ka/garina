@@ -1,0 +1,188 @@
+import time
+
+from django.test import TestCase, override_settings
+
+from dictionary.models import Entry, Picture, Tag
+from dictionary.tests import SignedInEditor
+
+from .models import Article, ArticleRevision, FormerSlug
+from .text import excerpt, picture_ids, plain_text, slugify
+
+
+class TextTests(TestCase):
+    # keep in step with frontend/src/lib/slug.test.js
+    def test_slugs(self):
+        for title, slug in [
+            ("Wadgarinas Urdabāgs", "wadgarinas-urdabags"),
+            ("  The king's  “road” (north) ", "the-kings-road-north"),
+            ("Mediæval Þing — 1200", "mediaeval-thing-1200"),
+            ("āēīōū Ǖ", "aeiou-u"),
+            ("𐌀𐌁", ""),
+        ]:
+            self.assertEqual(slugify(title), slug)
+
+    def test_pictures_in_a_body(self):
+        body = 'a ![x](picture:12) ![b [c] d\\]](picture:3 "left") ![](picture:12) ![](https://x/1.png) picture:9'
+        self.assertEqual(picture_ids(body), [12, 3])
+
+    def test_excerpt(self):
+        body = "![Map](picture:1)\n\n# History\n\n- a list\n\n## Early\nThe **old** [bāgs](/entry/12) _was_ snake_case.\nNext line.\n\nMore."
+        self.assertEqual(excerpt(body), "The old bāgs was snake_case. Next line.")
+        self.assertEqual(excerpt(""), "")
+        long = excerpt("word " * 100)
+        self.assertTrue(len(long) <= 241 and long.endswith("word…"))
+        self.assertIn("a list", plain_text(body))
+
+    def test_awkward_text_is_quick(self):
+        for text in ("![" * 50_000, "![[" * 33_000, "![[a]" * 20_000, "[](" * 33_000, "\n" * 100_000, "- " * 50_000, "#" * 100_000, "```\n~~~\n" * 12_000):
+            start = time.monotonic()
+            picture_ids(text), excerpt(text), plain_text(text)
+            self.assertLess(time.monotonic() - start, 3, repr(text[:6]))
+
+
+@override_settings(GARINA_REQUIRE_2FA=False)
+class ArticleTests(SignedInEditor, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.topic = Tag.objects.create(name="religion")
+
+    def send(self, method, url, data=None):
+        return getattr(self.client, method)(f"/api/wiki{url}", data, content_type="application/json")
+
+    def write(self, title, body="Text.", **extra):
+        r = self.send("post", "/articles", {"title": title, "body": body, **extra})
+        self.assertEqual(r.status_code, 201, r.content)
+        return r.json()
+
+    def sign_out(self):
+        self.client.post("/api/auth/logout", content_type="application/json")
+
+    def get(self, url, **params):
+        return self.client.get(f"/api/wiki{url}", params).json()
+
+    def test_write_read_and_permissions(self):
+        a = self.write("  Urdabāgs   ōn ", "First.\r\n\r\nSecond.", tags=[self.topic.id, 999])
+        self.assertEqual((a["title"], a["slug"], a["body"], a["excerpt"], a["tags"]),
+                         ("Urdabāgs ōn", "urdabags-on", "First.\n\nSecond.", "First.", [self.topic.id]))
+        self.sign_out()
+        self.assertEqual(self.get("/articles/urdabags-on")["title"], "Urdabāgs ōn")
+        self.assertEqual(self.client.get("/api/wiki/articles/nothing").status_code, 404)
+        for method, url in [("post", "/articles"), ("put", "/articles/urdabags-on"), ("delete", "/articles/urdabags-on"),
+                            ("get", "/articles/urdabags-on/revisions")]:
+            r = self.send(method, url, {"title": "x"})
+            self.assertIn(r.status_code, (401, 403), f"{method} {url}")
+        self.assertEqual(Article.objects.get().title, "Urdabāgs ōn")
+
+    def test_addresses(self):
+        self.write("Edrinios")
+        for data, message in [({"title": "Édriniōs"}, "already an article"), ({"title": "New"}, "used by the wiki"),
+                              ({"title": "𐌀"}, "address"), ({"title": "  "}, "title")]:
+            r = self.send("post", "/articles", data)
+            self.assertEqual(r.status_code, 400)
+            self.assertIn(message, r.json()["detail"])
+        # a title change keeps the address; another address leaves the old one leading there
+        r = self.send("put", "/articles/edrinios", {"title": "The calendar", "slug": "edrinios"})
+        self.assertEqual(r.json()["slug"], "edrinios")
+        r = self.send("put", "/articles/edrinios", {"title": "The calendar", "slug": "Cālendar"})
+        self.assertEqual(r.json()["slug"], "calendar")
+        self.assertEqual(self.get("/articles/edrinios")["slug"], "calendar")
+        # and back again
+        self.send("put", "/articles/calendar", {"title": "The calendar", "slug": "edrinios"})
+        self.assertEqual(self.get("/articles/calendar")["slug"], "edrinios")
+        self.assertEqual(FormerSlug.objects.count(), 1)
+        # a new article may take over an address that is no longer used
+        new = self.write("Calendar")
+        self.assertEqual(self.get("/articles/calendar")["id"], new["id"])
+
+    def test_conflicting_saves(self):
+        a = self.write("Runes")
+        data = {"title": "Runes", "body": "mine", "base_updated_at": a["updated_at"]}
+        self.assertEqual(self.send("put", "/articles/runes", data).status_code, 200)
+        r = self.send("put", "/articles/runes", data)
+        self.assertEqual((r.status_code, r.json()["code"]), (409, "conflict"))
+        self.assertEqual(self.send("put", "/articles/runes", {**data, "base_updated_at": None}).status_code, 200)
+
+    def test_home(self):
+        self.assertEqual(self.get("/home"), {"count": 0, "categories": [], "recent": [], "activity": []})
+        self.assertEqual(self.client.get("/api/wiki/random").status_code, 404)
+        for i in range(8):
+            self.write(f"Article {i}", tags=[self.topic.id] if i < 3 else [])
+        self.send("put", "/articles/article-0", {"title": "Article 0", "body": "edited", "tags": [self.topic.id]})
+        self.send("delete", "/articles/article-5")
+        home = self.get("/home")
+        self.assertEqual((home["count"], home["categories"]), (7, [{"id": self.topic.id, "count": 3}]))
+        self.assertEqual([a["title"] for a in home["recent"]], [f"Article {i}" for i in (7, 6, 4, 3, 2, 1)])
+        self.assertEqual([(a["title"], a["action"], a["slug"], a["user"]) for a in home["activity"][:3]],
+                         [("Article 5", "deleted", None, "ed"), ("Article 0", "updated", "article-0", "ed"),
+                          ("Article 7", "created", "article-7", "ed")])
+        self.sign_out()
+        activity = self.get("/home")["activity"]
+        self.assertEqual(len(activity), 7)
+        self.assertEqual({a["user"] for a in activity}, {None})
+        self.assertNotIn("Article 5", [a["title"] for a in activity])
+        for _ in range(5):
+            self.assertNotEqual(self.get("/random", exclude="article-1")["slug"], "article-1")
+
+    def test_lists_and_topic_counts(self):
+        self.write("Zāwāl", "About the sun.", tags=[self.topic.id])
+        self.write("Ālnas", "Nothing on zawal here.")
+        self.write("Moon", "Dark.")
+        titles = lambda **p: [a["title"] for a in self.get("/articles", **p)["items"]]  # noqa: E731
+        self.assertEqual(titles(), ["Ālnas", "Moon", "Zāwāl"])
+        self.assertEqual(titles(category=self.topic.id), ["Zāwāl"])
+        self.assertEqual(titles(q="zawal"), ["Zāwāl", "Ālnas"])
+        self.assertEqual(titles(q="SUN about"), ["Zāwāl"])
+        self.assertEqual(self.client.get("/api/meta").json()["tags"][0]["article_count"], 1)
+
+    def test_revisions(self):
+        self.write("Runes")
+        self.send("put", "/articles/runes", {"title": "Runes", "body": "two"})
+        self.assertEqual([r["action"] for r in self.get("/articles/runes/revisions")], ["updated", "created"])
+        self.send("delete", "/articles/runes")
+        last = ArticleRevision.objects.first()
+        self.assertEqual((last.action, last.snapshot["body"]), ("deleted", "two"))
+
+    def test_see_also_links_entries_to_articles(self):
+        a = self.write("Edrinios")
+        word = {"headword": "aidrnjas", "parts_of_speech": [
+            {"pos": "noun", "glosses": [{"text": "calendar", "first_period": "classical"}]}]}
+        see = [{"article_id": a["id"]}, {"article_id": 999}, {"url": "https://example.org/x"}]
+        r = self.client.post("/api/entries", {**word, "see_also": see}, content_type="application/json")
+        self.assertEqual(r.status_code, 201, r.content)
+        entry = r.json()
+        self.assertEqual(entry["see_also"], [
+            {"label": "", "url": "", "article": {"id": a["id"], "slug": "edrinios", "title": "Edrinios"}},
+            {"label": "", "url": "https://example.org/x", "article": None}])
+        self.assertEqual([(e["id"], e["headword"]) for e in self.get("/articles/edrinios")["entries"]], [(entry["id"], "aidrnjas")])
+        self.send("delete", "/articles/edrinios")
+        self.assertEqual(len(self.client.get(f"/api/entries/{entry['id']}").json()["see_also"]), 1)
+        self.assertTrue(Entry.objects.filter(pk=entry["id"]).exists())
+
+    def test_pictures_and_link_preview(self):
+        make = lambda n: Picture.objects.create(name=n * 32, width=800, height=600, thumb_width=480, thumb_height=360)  # noqa: E731
+        one, two = make("a"), make("b")
+        a = self.write('Henbane "x"', f"![](picture:{two.id}) ![](picture:{one.id})\n\nA <b>plant</b>.")
+        self.assertEqual({p["id"] for p in a["pictures"]}, {one.id, two.id})
+        library = {p["id"]: p for p in self.client.get("/api/pictures").json()["items"]}
+        self.assertEqual(library[one.id]["articles"], [{"slug": "henbane-x", "title": 'Henbane "x"'}])
+        self.assertEqual(self.client.get("/api/pictures", {"unused": "true"}).json()["count"], 0)
+        self.assertEqual(self.client.get("/api/pictures", {"q": "henbane"}).json()["count"], 2)
+
+        self.sign_out()
+        head = self.client.get("/api/wiki/share/head/henbane-x").content.decode()
+        self.assertIn("<title>Henbane &quot;x&quot; · Wiki · Oderian dictionary</title>", head)
+        self.assertIn(f'og:image" content="https://testserver/api/picture-files/{two.name}.webp"', head)
+        self.assertIn('og:type" content="article"', head)
+        self.assertIn('og:image:width" content="800"', head)
+        self.assertNotIn("<b>", head)
+        gone = self.client.get("/api/wiki/share/head/nothing")
+        self.assertEqual(gone.status_code, 200)
+        self.assertIn("<title>Oderian dictionary</title>", gone.content.decode())
+
+    def test_reimport_refuses_to_break_articles(self):
+        from django.core.management import CommandError, call_command
+
+        self.write("Runes")
+        Entry.objects.create(headword="x", source=Entry.Source.CLASSICAL_SHEET)
+        with self.assertRaisesMessage(CommandError, "The wiki has 1"):
+            call_command("import_sheets", classical="/nonexistent.csv", neo="/nonexistent.csv", replace=True)

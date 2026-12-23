@@ -311,11 +311,16 @@ function moveCognate(c, step) {
   list[a] = other
   list[b] = c
 }
-// --- see also: links to other sites, with optional labels
+// --- see also: links to articles of the wiki and to other sites, with optional labels
 function addSeeAlso() {
   const row = newSeeAlso()
   form.value.see_also.push(row)
   nextTick(() => document.querySelector(`[data-see="${row._key}"] input`)?.focus())
+}
+async function findArticles(q) {
+  const taken = new Set(form.value.see_also.map((l) => l.article?.id))
+  const page = await api.get('/wiki/articles', { q, limit: 12 })
+  return page.items.filter((a) => !taken.has(a.id)).map((a) => ({ value: a.id, label: a.title, hint: a.excerpt.slice(0, 80), article: a }))
 }
 function moveSeeAlso(l, step) {
   const list = form.value.see_also
@@ -727,15 +732,16 @@ function cancel() {
       <ul v-if="form.see_also.length" class="cognate-rows">
         <li v-for="(l, i) in form.see_also" :key="l._key" :data-see="l._key">
           <div class="cognate-fields">
-            <input v-model="l.label" class="cds--text-input s-label" :aria-label="`Label of link ${i + 1}`" placeholder="label, e.g. Edrinios (Wikipedia)" autocomplete="off" />
-            <input v-model="l.url" class="cds--text-input s-url" type="url" :aria-label="`Address of link ${i + 1}`" placeholder="https://…" autocomplete="off" spellcheck="false" />
+            <input v-model="l.label" class="cds--text-input s-label" :aria-label="`Label of link ${i + 1}`" :placeholder="l.article ? l.article.title : 'label, e.g. Edrinios (Wikipedia)'" autocomplete="off" />
+            <span v-if="l.article" class="s-url s-article"><CdsIcon name="Document" /><RouterLink :to="{ name: 'wiki-article', params: { slug: l.article.slug } }" target="_blank">{{ l.article.title }}</RouterLink></span>
+            <input v-else v-model="l.url" class="cds--text-input s-url" type="url" :aria-label="`Address of link ${i + 1}`" placeholder="https://…" autocomplete="off" spellcheck="false" />
             <span class="c-actions">
               <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only" title="Move up" :disabled="i === 0" @click="moveSeeAlso(l, -1)"><CdsIcon name="ArrowUp" /></button>
               <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only" title="Move down" :disabled="i === form.see_also.length - 1" @click="moveSeeAlso(l, 1)"><CdsIcon name="ArrowDown" /></button>
-              <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only danger" :title="`Remove ${l.label || 'this link'}`" @click="removeSeeAlso(l)"><CdsIcon name="TrashCan" /></button>
+              <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only danger" :title="`Remove ${l.label || l.article?.title || 'this link'}`" @click="removeSeeAlso(l)"><CdsIcon name="TrashCan" /></button>
             </span>
           </div>
-          <div class="c-link">
+          <div v-if="!l.article" class="c-link">
             <a v-if="safeUrl(l.url)" :href="safeUrl(l.url)" target="_blank" rel="noopener noreferrer" title="Check the link (opens in a new tab)">
               {{ shortLink(safeUrl(l.url)) }}<CdsIcon name="Launch" class="ext" />
             </a>
@@ -744,11 +750,12 @@ function cancel() {
           </div>
         </li>
       </ul>
-      <span v-else class="none">None yet: pages elsewhere about this word or its concept, e.g. a Wikipedia article.</span>
+      <span v-else class="none">None yet: articles about this word or its concept, in the wiki or elsewhere (e.g. Wikipedia).</span>
+      <AppCombobox :search="findArticles" clear-on-pick aria-label="Find a wiki article" placeholder="Add a wiki article… type its title" @pick="(o) => form.see_also.push(newSeeAlso(o.article))" />
       <div class="borrow-actions">
-        <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm" @click="addSeeAlso"><CdsIcon name="Add" />&nbsp;Add a link</button>
+        <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm" @click="addSeeAlso"><CdsIcon name="Add" />&nbsp;Add a link to another site</button>
       </div>
-      <div class="cds--form__helper-text">Shown on the word’s page under “See also”, opening in a new tab. Without a label, the site’s address is shown.</div>
+      <div class="cds--form__helper-text">Shown on the word’s page under “See also”. Without a label, the article’s title or the site’s address is shown.</div>
     </section>
 
     <!-- Notes -->
@@ -1170,6 +1177,13 @@ a.wiki-form:hover {
 }
 .s-url {
   flex: 2 1 16rem;
+}
+.s-article {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  font-size: 0.875rem;
 }
 .c-url {
   margin-top: 0.375rem;

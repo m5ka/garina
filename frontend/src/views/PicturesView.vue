@@ -95,10 +95,13 @@ async function save(p) {
 }
 async function remove(p) {
   const n = p.uses.length
+  const articles = p.articles?.length
   const ok = await askConfirm({
     label: 'Delete picture',
     title: `Delete “${p.title || 'this picture'}”?`,
-    body: n ? `It is shown with ${n} ${n === 1 ? 'meaning' : 'meanings'}; it will be taken off ${n === 1 ? 'it' : 'them'}.` : 'No meaning uses it.',
+    body: n || articles
+      ? `It is shown with ${[n && `${n} ${n === 1 ? 'meaning' : 'meanings'}`, articles && `${articles} wiki ${articles === 1 ? 'article' : 'articles'}`].filter(Boolean).join(' and ')}, which will no longer have it.`
+      : 'No meaning or article uses it.',
     confirmText: 'Delete',
     danger: true,
   })
@@ -240,7 +243,11 @@ const forViewer = computed(() => items.value.map((p) => ({ ...p, caption: p.desc
                   <RouterLink :to="{ name: 'entry', params: { id: u.entry_id } }" :title="u.meaning">{{ u.headword }}<sup v-if="u.homonym">{{ superscript(u.homonym) }}</sup></RouterLink><span class="muted"> ‘{{ u.meaning }}’</span>{{ ui < p.uses.length - 1 ? ', ' : '' }}
                 </template>
               </template>
-              <span v-else class="muted">Not used by any meaning.</span>
+              <span v-if="p.articles?.length" class="in-articles">
+                In the wiki:
+                <template v-for="(a, ai) in p.articles" :key="a.slug"><RouterLink :to="{ name: 'wiki-article', params: { slug: a.slug } }">{{ a.title }}</RouterLink>{{ ai < p.articles.length - 1 ? ', ' : '' }}</template>
+              </span>
+              <span v-if="!p.uses.length && !p.articles?.length" class="muted">Not used by any meaning or article.</span>
             </p>
           </div>
 

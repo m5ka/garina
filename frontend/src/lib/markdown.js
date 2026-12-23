@@ -2,6 +2,7 @@
 // giving that page access to this one (noopener) or telling it where the visitor came from.
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
+import { articleHtml } from './article.js'
 
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   if (node.tagName !== 'A' || !node.hasAttribute('href')) return
@@ -36,4 +37,17 @@ export function renderMarkdown(text) {
 const INLINE = { ALLOWED_TAGS: ['strong', 'em'], ALLOWED_ATTR: [] }
 export function renderInline(text) {
   return text ? DOMPurify.sanitize(marked.parseInline(text), INLINE) : ''
+}
+
+// Wiki articles: also pictures of the library, and headings to link to. Raw HTML never gets this
+// far (articleHtml shows it as text), so the classes and ids are only ever its own.
+const ARTICLE = {
+  ...ALLOWED,
+  ALLOWED_TAGS: [...ALLOWED.ALLOWED_TAGS, 'figure', 'figcaption', 'img', 'span'],
+  ALLOWED_ATTR: [...ALLOWED.ALLOWED_ATTR, 'class', 'id', 'src', 'alt', 'width', 'height', 'loading', 'data-index'],
+}
+/** → { html, toc, pictures }: see articleHtml */
+export function renderArticle(text, options) {
+  const article = articleHtml(text, options)
+  return { ...article, html: DOMPurify.sanitize(article.html, ARTICLE) }
 }

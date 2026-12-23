@@ -97,7 +97,6 @@ def card_version(entry, data: dict) -> str:
 
 def head_tags(*, base: str, entry=None, data: dict | None = None) -> str:
     """The <title> and <meta> tags for a page: a word's, or the site's."""
-    e = html.escape
     if entry is None:
         title, desc, url, colour = SITE_NAME, SITE_DESCRIPTION, f"{base}/", DEFAULT_COLOUR
         image, alt = f"{base}/api/share/card", SITE_NAME
@@ -111,19 +110,35 @@ def head_tags(*, base: str, entry=None, data: dict | None = None) -> str:
         image = f"{base}/api/share/entry/{entry.id}/card?v={card_version(entry, data)}"
         alt = f"{title}: {desc}"[:400]
         page_title = f"{title} · Oderian dictionary"
+    return _tags(page_title=page_title, title=title, desc=desc, url=url, colour=colour, image=image, alt=alt)
+
+
+def article_head_tags(*, base: str, article, picture=None) -> str:
+    """The tags for a wiki article: its first paragraph, and its first picture (or the site's card)."""
+    desc = plain(article.excerpt) or f"An article in the wiki of the {SITE_NAME}"
+    image, size, alt = f"{base}/api/share/card", (WIDTH, HEIGHT), SITE_NAME
+    if picture:
+        image, size = f"{base}{pictures.url_for(picture.name)}", (picture.width, picture.height)
+        alt = plain(picture.description) or picture.title or article.title
+    return _tags(page_title=f"{article.title} · Wiki · Oderian dictionary", title=article.title, desc=desc,
+                 url=f"{base}/wiki/{article.slug}", colour=DEFAULT_COLOUR, image=image, alt=alt, size=size, kind="article")
+
+
+def _tags(*, page_title, title, desc, url, colour, image, alt, size=(WIDTH, HEIGHT), kind="website") -> str:
+    e = html.escape
     tags = [
         f"<title>{e(page_title)}</title>",
         f'<meta name="description" content="{e(desc)}" />',
         f'<meta name="theme-color" content="{colour}" />',
         f'<link rel="canonical" href="{e(url)}" />',
-        '<meta property="og:type" content="website" />',
+        f'<meta property="og:type" content="{kind}" />',
         f'<meta property="og:site_name" content="{e(SITE_NAME)}" />',
         f'<meta property="og:title" content="{e(title)}" />',
         f'<meta property="og:description" content="{e(desc)}" />',
         f'<meta property="og:url" content="{e(url)}" />',
         f'<meta property="og:image" content="{e(image)}" />',
-        f'<meta property="og:image:width" content="{WIDTH}" />',
-        f'<meta property="og:image:height" content="{HEIGHT}" />',
+        f'<meta property="og:image:width" content="{size[0]}" />',
+        f'<meta property="og:image:height" content="{size[1]}" />',
         f'<meta property="og:image:alt" content="{e(alt)}" />',
         '<meta name="twitter:card" content="summary_large_image" />',
         f'<meta name="twitter:title" content="{e(title)}" />',

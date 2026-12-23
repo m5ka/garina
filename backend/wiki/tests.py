@@ -35,7 +35,7 @@ class TextTests(TestCase):
 
     def test_subscript_and_superscript(self):
         self.assertEqual(excerpt("C~17~H~18~F~3~NO, SO~4~^2-^, H<sub>2</sub>O, x^a~1~^ and a<br>b"), "C17H18F3NO, SO42-, H2O, xa1 and a b")
-        self.assertEqual(excerpt(r"x^2 + y^2, ~5 or ~6, a\~b\~, ~~gone~~"), "x^2 + y^2, ~5 or ~6, a~b~, gone")
+        self.assertEqual(excerpt(r"x^2 + y^2, ~5 or ~6, a\~b\~, a\^b\^, ~~gone~~"), "x^2 + y^2, ~5 or ~6, a~b~, a^b^, gone")
 
     def test_infoboxes(self):
         body = ("Intro\n:::infobox Urdia\n![x](picture:4) ![y](picture:5)\n## Land\nCapital: Edrinios\n:::\nUrdia is a land.\n\n"

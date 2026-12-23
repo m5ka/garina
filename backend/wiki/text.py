@@ -64,7 +64,7 @@ def _inline(text: str) -> str:
     text = _LINK.sub(r"\1", _IMAGE.sub("", text))
     text = _SCRIPT_TAG.sub("", _BREAK.sub(" ", text))
     text = _SCRIPT.sub(r"\2", _SCRIPT.sub(r"\2", text))  # twice: one may stand in the other
-    return re.sub(r"\\([\\`*_{}\[\]()#+.!~>|-])", r"\1", _EMPHASIS.sub("", text))
+    return re.sub(r"\\([\\`*_{}\[\]()#+.!~^>|-])", r"\1", _EMPHASIS.sub("", text))
 
 
 def plain_text(body: str) -> str:

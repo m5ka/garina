@@ -197,7 +197,7 @@ const forViewer = computed(() => items.value.map((p) => ({ ...p, caption: p.desc
           <form v-if="editing === p.id" class="edit" @submit.prevent="save(p)" @keydown.esc="editing = null">
             <label class="cds--label" :for="`pt-${p.id}`">Title</label>
             <input :id="`pt-${p.id}`" v-model="draft.title" class="cds--text-input" maxlength="300" placeholder="What it shows, to find it again" />
-            <label class="cds--label" :for="`pd-${p.id}`">Description <span class="muted">(the caption, unless a meaning gives its own; **bold**, *italics*)</span></label>
+            <label class="cds--label" :for="`pd-${p.id}`">Description <span class="muted">(the caption, unless a meaning gives its own; **bold**, *italics*, H~2~O, x^2^)</span></label>
             <textarea :id="`pd-${p.id}`" v-model="draft.description" class="cds--text-area" rows="2" maxlength="1000" placeholder="e.g. raudas **abāl**"></textarea>
             <label class="cds--label" :for="`pr-${p.id}`">Translation <span class="muted">(shown under the caption)</span></label>
             <input :id="`pr-${p.id}`" v-model="draft.translation" class="cds--text-input" maxlength="1000" placeholder="e.g. red **apple**" />
@@ -232,8 +232,8 @@ const forViewer = computed(() => items.value.map((p) => ({ ...p, caption: p.desc
           <div v-else class="info">
             <p class="title">{{ p.title || 'Untitled' }}</p>
             <!-- eslint-disable vue/no-v-html -- sanitised: bold and italics only -->
-            <p v-if="p.description" class="desc" v-html="renderInline(p.description)"></p>
-            <p v-if="p.translation" class="desc translation" v-html="renderInline(p.translation)"></p>
+            <p v-if="p.description" class="desc inline-md" v-html="renderInline(p.description)"></p>
+            <p v-if="p.translation" class="desc translation inline-md" v-html="renderInline(p.translation)"></p>
             <!-- eslint-enable vue/no-v-html -->
             <p class="credit"><PictureCredit :picture="p" warn /></p>
             <p class="uses">

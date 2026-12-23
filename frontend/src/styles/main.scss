@@ -206,3 +206,9 @@ cds-header-name::part(link) {
   vertical-align: -0.0625rem;
   opacity: 0.55;
 }
+
+/* captions with a little Markdown (renderInline) */
+.inline-md {
+  sup { vertical-align: super; font-size: 0.75em; line-height: 0; }
+  sub { vertical-align: sub; font-size: 0.75em; line-height: 0; }
+}

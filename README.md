@@ -314,6 +314,9 @@ of the wiki.
   address can be changed in the editor, and the old one then leads to the new one.
 - **Text** is Markdown, with the table of contents made from its headings. HTML is shown as text,
   except `<sup>`, `<sub>` and `<br>`.
+- **Subscript and superscript**: `H~2~O`, `SO~4~^2-^`, `x^2^`, also in headings, infoboxes and
+  captions. No spaces between the marks (use `<sub>` or `<sup>` for that); `\~` and `\^` are the
+  signs themselves. Search finds the formula without its marks, *H2O*.
 - **Links** to entries are ordinary links, `[bāgs](/entry/12)`. The editor writes them: type `[[`,
   press Ctrl+K or use the toolbar, and look for the word by spelling or meaning. The same popup
   links to other articles and web pages; with the cursor in a link, *Edit* changes it.

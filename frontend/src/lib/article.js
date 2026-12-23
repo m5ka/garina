@@ -4,6 +4,7 @@
 import { Marked } from 'marked'
 import { infoboxStart, readInfobox } from './infobox.js'
 import { pictureId, pictureMarkdown } from './mdlink.js'
+import { scripts, withoutMarks } from './scripts.js'
 import { slugify } from './slug.js'
 
 const escape = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -44,7 +45,7 @@ export function articleHtml(text, { pictures = {}, showMissing = false, title: a
     const caption = alt || p.description || ''
     const index = shown.push({ ...p, caption, translation: alt ? '' : p.translation || '' }) - 1
     return `<a href="${escape(p.url)}"${cls ? ` class="${cls}"` : ''} data-index="${index}" title="Open the picture">`
-      + `<img src="${escape(wide ? p.url : p.thumb)}" width="${wide ? p.width : p.thumb_width}" height="${wide ? p.height : p.thumb_height}" alt="${escape((caption || p.title || 'Picture').replace(/[*_]+/g, ''))}" loading="lazy"></a>`
+      + `<img src="${escape(wide ? p.url : p.thumb)}" width="${wide ? p.width : p.thumb_width}" height="${wide ? p.height : p.thumb_height}" alt="${escape(withoutMarks(caption || p.title || 'Picture'))}" loading="lazy"></a>`
   }
   /** The picture with its caption: its own here, or else the library's. */
   function figure(parser, { href, text: alt, tokens }, place) {
@@ -132,8 +133,8 @@ export function articleHtml(text, { pictures = {}, showMissing = false, title: a
       return escapeHtml(raw)
     },
   }
-  const marked = new Marked({ breaks: true, gfm: true, renderer, extensions: [infobox] })
-  const inline = (s) => new Marked({ gfm: true, renderer: { html: renderer.html, image: () => '' } }).parseInline(s)
+  const marked = new Marked({ breaks: true, gfm: true, renderer, extensions: [infobox, ...scripts] })
+  const inline = (s) => new Marked({ gfm: true, renderer: { html: renderer.html, image: () => '' }, extensions: scripts }).parseInline(s)
   const html = marked.parse(text || '')
   return { html, toc: numbered(headings), pictures: shown }
 }

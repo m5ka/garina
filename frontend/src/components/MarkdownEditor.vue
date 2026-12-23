@@ -113,26 +113,34 @@ defineExpose({ focus: () => view.value?.focus() })
 
 // --- formatting
 
-function surround(mark) {
+function surround(mark, close = mark) {
   const v = view.value
   const n = mark.length
+  const m = close.length
   v.dispatch(v.state.changeByRange((range) => {
     const doc = v.state.doc
-    const has = doc.sliceString(range.from - n, range.from) === mark && doc.sliceString(range.to, range.to + n) === mark
-      // “*” is also the edge of “**”
-      && (n > 1 || doc.sliceString(range.from - 2, range.from) !== '**' || doc.sliceString(range.from - 3, range.from) === '***')
+    const has = doc.sliceString(range.from - n, range.from) === mark && doc.sliceString(range.to, range.to + m) === close
+      // “*” is also the edge of “**”, “~” of “~~”
+      && (n > 1 || doc.sliceString(range.from - 2, range.from) !== mark.repeat(2) || doc.sliceString(range.from - 3, range.from) === mark.repeat(3))
     if (has) {
       return {
-        changes: [{ from: range.from - n, to: range.from }, { from: range.to, to: range.to + n }],
+        changes: [{ from: range.from - n, to: range.from }, { from: range.to, to: range.to + m }],
         range: EditorSelection.range(range.from - n, range.to - n),
       }
     }
     return {
-      changes: [{ from: range.from, insert: mark }, { from: range.to, insert: mark }],
+      changes: [{ from: range.from, insert: mark }, { from: range.to, insert: close }],
       range: EditorSelection.range(range.from + n, range.to + n),
     }
   }))
   v.focus()
+}
+
+/** Subscript (~) or superscript (^); its marks take no spaces, so words with spaces get the tag. */
+function script(mark, tag) {
+  const { state } = view.value
+  if (state.selection.ranges.some((r) => /\s/.test(state.sliceDoc(r.from, r.to)))) surround(`<${tag}>`, `</${tag}>`)
+  else surround(mark)
 }
 
 const LINES = {
@@ -347,6 +355,8 @@ const TOOLS = [
   { text: 'H3', title: 'Smaller heading', run: () => lines('h3') },
   { icon: 'TextBold', title: `Bold (${mod}B)`, run: () => surround('**') },
   { icon: 'TextItalic', title: `Italics (${mod}I)`, run: () => surround('*') },
+  { icon: 'TextSubscript', title: 'Subscript (H~2~O)', run: () => script('~', 'sub') },
+  { icon: 'TextSuperscript', title: 'Superscript (x^2^)', run: () => script('^', 'sup') },
   { icon: 'ListBulleted', title: 'List', run: () => lines('ul') },
   { icon: 'ListNumbered', title: 'Numbered list', run: () => lines('ol') },
   { icon: 'Quotes', title: 'Quotation', run: () => lines('quote') },

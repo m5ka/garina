@@ -1,8 +1,9 @@
 // Markdown (entry notes) → sanitised HTML. Links to other sites open in a new tab, without
 // giving that page access to this one (noopener) or telling it where the visitor came from.
-import { marked } from 'marked'
+import { Marked, marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { articleHtml } from './article.js'
+import { scripts } from './scripts.js'
 
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   if (node.tagName !== 'A' || !node.hasAttribute('href')) return
@@ -35,10 +36,12 @@ export function renderMarkdown(text) {
   return text ? DOMPurify.sanitize(marked.parse(text, { breaks: true }), ALLOWED) : ''
 }
 
-// One line of text with **bold** and *italics* only (picture captions): nothing else.
-const INLINE = { ALLOWED_TAGS: ['strong', 'em'], ALLOWED_ATTR: [] }
+// One line of text with **bold**, *italics*, sub~script~ and super^script^ only (picture captions):
+// nothing else. Shown in an element with the class inline-md.
+const captions = new Marked({ extensions: scripts })
+const INLINE = { ALLOWED_TAGS: ['strong', 'em', 'sub', 'sup'], ALLOWED_ATTR: [] }
 export function renderInline(text) {
-  return text ? DOMPurify.sanitize(marked.parseInline(text), INLINE) : ''
+  return text ? DOMPurify.sanitize(captions.parseInline(text), INLINE) : ''
 }
 
 // Wiki articles: also pictures of the library, infoboxes, and headings to link to. Raw HTML never gets this

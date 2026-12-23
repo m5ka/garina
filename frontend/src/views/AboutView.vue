@@ -39,9 +39,18 @@ const total = computed(() => months.value.reduce((a, b) => a + b.count, 0))
   <div class="page">
     <h1 class="title">The Oderian dictionary</h1>
     <p class="lead">
-      Oderian is a fictional western Indo-European language. It began in the 6th century BC as the koiné of a trading
-      culture on the Oder, where Celtic, Germanic and Balto-Slavic speakers met, and lived on in writing long after its
-      last native speakers. Read more about the
+      Oderian is a fictional western Indo-European language. It took shape in the 6th century BC as the koiné of a trading
+      culture on the river Oder, where speakers of early Celtic, Germanic and Balto-Slavic met, and grew into the language
+      of a distinct Oderian people. They wrote it in a variation of the Etruscan alphabet, and the writings of the
+      traveller Glatēs in the 4th century BC set its literary standard.
+    </p>
+    <p class="lead">
+      Classical Oderian died out as a living language at the end of the 1st century BC, but its written tradition carried
+      on. The Bible was translated into Oderian in the 5th century AD, medieval writers used it for translations and
+      original works, and it has since been revived as modern Neo-Oderian.
+    </p>
+    <p class="lead">
+      This dictionary collects words from all of these periods, and shows when each meaning was in use. Read more about the
       <a href="https://wadgaris.org/language/" rel="noopener">language</a> and its
       <a href="https://wadgaris.org/history/" rel="noopener">history</a> at wadgaris.org.
     </p>

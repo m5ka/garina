@@ -128,26 +128,25 @@ function onClick(e) {
   }
   .infobox + p, .infobox + h2, .infobox + h3 { margin-top: 0; }
   .infobox table { display: table; width: 100%; table-layout: auto; font-size: inherit; }
-  .infobox caption {
-    padding: 0.75rem 0.75rem 0;
-    font-family: var(--garina-serif);
-    font-size: 1.125rem;
-    font-weight: 600;
-    line-height: 1.3;
-    text-align: center;
-  }
-  .infobox th, .infobox td { padding: 0.3125rem 0.75rem; border: 0; background: none; overflow-wrap: anywhere; }
-  .infobox th[scope="row"] { width: 36%; padding-right: 0.25rem; overflow-wrap: break-word; }
-  .infobox tr:first-child > * { padding-top: 0.625rem; }
-  .infobox tr:last-child > * { padding-bottom: 0.625rem; }
   /* a faint tint of the links' blue, in either theme; the space around it is the box's own */
-  .infobox .infobox-heading {
-    padding: 0.25rem 0.75rem;
+  .infobox caption, .infobox .infobox-heading {
     border: solid var(--cds-layer-01);
     border-width: 0.375rem 0.375rem 0.125rem;
     background: color-mix(in srgb, var(--cds-link-primary) 8%, var(--cds-layer-01));
     text-align: center;
   }
+  .infobox caption {
+    padding: 0.375rem 0.75rem;
+    font-family: var(--garina-serif);
+    font-size: 1.125rem;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  .infobox th, .infobox td { padding: 0.3125rem 0.75rem; border: 0; background: none; overflow-wrap: anywhere; }
+  .infobox th[scope="row"] { width: 36%; padding-right: 0.25rem; overflow-wrap: break-word; }
+  .infobox tr:first-child > :not(.infobox-heading) { padding-top: 0.5rem; }
+  .infobox tr:last-child > * { padding-bottom: 0.625rem; }
+  .infobox .infobox-heading { padding: 0.25rem 0.75rem; }
   .infobox td[colspan] { text-align: center; }
   .infobox-pictures { display: flex; gap: 0.5rem; align-items: flex-start; }
   .infobox .wiki-picture { float: none; flex: 1 1 0; min-width: 0; width: auto; margin: 0; font-size: 0.75rem; }

@@ -184,6 +184,7 @@ What the importer does:
   (arnilaubam: mediæval word, “(neo)” sense), its tags go on the later sense only.
 - **Etymology links.** Oderian words in the etymology text are linked to their entries. A quoted
   meaning after a word, as in `talkā "collective effort"`, is used to pick the right homonym.
+  A word's other forms are recognised too, unless another entry has that spelling as its headword.
   A link means the word is formed from that entry (it lists the word under its derived terms),
   unless the entry is only mentioned for comparison: after *cf.*, *cf*, *cp.*, *compare*, *see*,
   *see also*, *akin to*, *related to* or *contrast*, up to the next semicolon, bracket or line

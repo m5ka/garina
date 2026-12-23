@@ -50,6 +50,7 @@ class LinkIndex:
     """Which entries a word or affix mentioned in an etymology can refer to.
 
     Plain mentions resolve as before: by headword, a quoted gloss picking between homonyms.
+    A word's other forms count only when no headword (or affix) is spelled that way.
     Affix mentions also match the affixes' other forms and spelled-out notation (-(i)kas →
     -ikas, -kas). When several affixes share a form (-ān: agent nouns, but also neo-Oderian
     “-one” and “-on”), the one that fits the citing word best wins: not newer than the word,
@@ -61,6 +62,7 @@ class LinkIndex:
 
     def __init__(self):
         self.by_form: dict[str, list[int]] = defaultdict(list)
+        self.by_word_form: dict[str, list[int]] = defaultdict(list)  # words' other forms
         self.kind: dict[int, str] = {}
         self.source: dict[int, str] = {}
         self._hints = None
@@ -73,12 +75,10 @@ class LinkIndex:
             self.kind[pk] = kind
             self.source[pk] = source
             self.period[pk] = order
-            keys = [headword]
-            if kind == Entry.Kind.AFFIX:
-                for form in [headword, *(forms or [])]:
-                    keys += [form, *expand_form(form)]
-            for key in dict.fromkeys(keys):
-                self.by_form[key].append(pk)
+            spellings = dict.fromkeys(s for form in [headword, *(forms or [])] for s in (form, *expand_form(form)))
+            for key in spellings:
+                exact = key == headword or kind == Entry.Kind.AFFIX
+                (self.by_form if exact else self.by_word_form)[key].append(pk)
         for entry_id, pos, gender in PartOfSpeech.objects.values_list("entry_id", "pos", "gender"):
             self.grammar[entry_id].add((pos, gender))
 
@@ -137,6 +137,8 @@ class LinkIndex:
                 period: int | None = None, grammar=frozenset()):
         """→ (entry id or None, list of tied candidates when the choice is ambiguous)."""
         candidates = [c for c in self.by_form.get(word, []) if c != citing]
+        if not candidates:
+            candidates = [c for c in self.by_word_form.get(word, []) if c != citing]
         if not candidates:
             return None, []
         if len(candidates) == 1:

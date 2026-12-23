@@ -184,6 +184,7 @@ What the importer does:
   (arnilaubam: mediæval word, “(neo)” sense), its tags go on the later sense only.
 - **Etymology links.** Oderian words in the etymology text are linked to their entries. A quoted
   meaning after a word, as in `talkā "collective effort"`, is used to pick the right homonym.
+  A word's other forms are recognised too, unless another entry has that spelling as its headword.
   A link means the word is formed from that entry (it lists the word under its derived terms),
   unless the entry is only mentioned for comparison: after *cf.*, *cf*, *cp.*, *compare*, *see*,
   *see also*, *akin to*, *related to* or *contrast*, up to the next semicolon, bracket or line
@@ -200,7 +201,8 @@ What the importer does:
   “other forms”. When each line has its own role or gender (“-ēnas / -ēntis”), the lines become
   separate affixes. Values that don't fit, such as a stem on a prefix, are kept in the notes.
 - **Affix links.** Affixes in word etymologies (“lītei + -tus”, “eti- + saqitei”) link to the
-  affix, including its other forms and notation (-(i)kas matches -ikas and -kas). Each affix page
+  affix, including its other forms and notation (-(i)kas matches -ikas and -kas). A linked entry's
+  other forms become links in the text itself (“banus + -as” links -as to -nas). Each affix page
   lists the words formed with it. When several affixes share a spelling (-ān), the importer picks
   the best fit. An affix can't be newer than the word. After that it prefers a matching part of
   speech and gender, the same period, a shared topic, and an English suffix in the gloss

@@ -177,6 +177,24 @@ class EditingTests(TestCase):
         b = self.client.get(f"/api/entries/{base['id']}").json()
         self.assertEqual(b["derivatives"][0]["headword"], "arnilaubam")
 
+    def test_etymology_links_give_the_other_forms(self):
+        nas = Entry.objects.create(headword="-nas", kind=Entry.Kind.AFFIX, forms=["-as", "-(i)kas"])
+        e = self.create(headword="banas", etymology="banus + -as", etymology_link_ids=[nas.pk])
+        self.assertEqual(e["etymology_links"][0]["forms"], ["-as", "-(i)kas", "-ikas", "-kas"])
+
+    def test_suggestions_match_other_forms_of_words(self):
+        talka = Entry.objects.create(headword="talkā", forms=["talkas", "tal(i)kam"])
+        exact = Entry.objects.create(headword="bergas")
+        Entry.objects.create(headword="bargas", forms=["bergas"])
+
+        def suggest(text):
+            r = self.client.post("/api/etymology/suggest", {"text": text}, content_type="application/json")
+            return [e["id"] for e in r.json()]
+
+        self.assertEqual(suggest("talkas + -tis"), [talka.pk])
+        self.assertEqual(suggest("talikam"), [talka.pk])
+        self.assertEqual(suggest("bergas"), [exact.pk])  # a headword wins over another word's form
+
     def test_delete_records_revision(self):
         e = self.create()
         self.assertEqual(self.client.delete(f"/api/entries/{e['id']}").status_code, 204)

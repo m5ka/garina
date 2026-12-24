@@ -1,7 +1,8 @@
 <script setup>
 // A dialog that explains an action (in the slot) and asks for one choice from a list:
 //   <ChoiceModal title="Split entry" field="Part of speech" :options="[{ value, label, hint }]" …>
-// The hint of the chosen option is shown in full under the field.
+// The hint of the chosen option is shown in full under the field. Further fields go in the slot
+// “more”, below it.
 import { computed, ref } from 'vue'
 
 const props = defineProps({
@@ -31,6 +32,7 @@ const hint = computed(() => props.options.find((o) => o.value === chosen.value)?
         <p class="what"><slot :chosen="chosen"></slot></p>
         <AppDropdown v-model="chosen" :label="field" :options="options" />
         <p v-if="hint" class="cds--form__helper-text hint">{{ hint }}</p>
+        <div v-if="$slots.more" class="more"><slot name="more"></slot></div>
       </cds-modal-body>
       <cds-modal-footer>
         <cds-modal-footer-button kind="secondary" @click="emit('close')">Cancel</cds-modal-footer-button>
@@ -43,4 +45,5 @@ const hint = computed(() => props.options.find((o) => o.value === chosen.value)?
 <style scoped>
 .what { margin-bottom: 1rem; }
 .hint { margin-top: 0.5rem; overflow-wrap: anywhere; }
+.more { margin-top: 1rem; }
 </style>

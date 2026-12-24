@@ -1444,6 +1444,29 @@ class SplitAndMergeTests(SignedInEditor, TestCase):
         self.post(f"/api/entries/{e['id']}/split", {"pos_id": old["parts_of_speech"][0]["id"]}, 400)
         self.post(f"/api/entries/{e['id']}/split", {"pos_id": noun["id"]}, 400)
 
+    def test_split_as_derived(self):
+        base = self.entry("base", ("noun", "base", "classical"))
+        e = self.entry(
+            "alnas", ("adjective", "other", "classical"), ("noun", "sight", "neo"),
+            etymology="base + -nas", etymology_link_ids=[base["id"]], borrowings=[{"language": "latin"}],
+            cognates=[{"key": "a", "language": "Welsh", "form": "all"}])
+        body = {"pos_id": e["parts_of_speech"][1]["id"], "etymology": "derived"}
+        self.post(f"/api/entries/{e['id']}/split", {**body, "etymology": "other"}, 422)
+        new = self.post(f"/api/entries/{e['id']}/split", body, 201)
+        self.assertEqual(new["etymology"], "alnas")
+        self.assertEqual([(link["id"], link["derived"]) for link in new["etymology_links"]], [(e["id"], True)])
+        self.assertEqual((new["borrowings"], new["cognates"]), ([], []))
+        # the origin stays with the original, which lists the new entry under its derived terms
+        old = self.get(e["id"])
+        for field in ("etymology", "borrowings", "cognates"):
+            self.assertEqual(old[field], e[field], field)
+        self.assertEqual([link["id"] for link in old["etymology_links"]], [base["id"]])
+        self.assertEqual([d["id"] for d in old["derivatives"]], [new["id"]])
+        # merging undoes it
+        back = self.post(f"/api/entries/{new['id']}/merge", {"into": e["id"]}, 200)
+        for field in ("parts_of_speech", "etymology", "borrowings", "cognates", "derivatives", "homonyms"):
+            self.assertEqual(back[field], e[field], field)
+
     def test_split_then_merge_restores_the_entry(self):
         e = self.entry("alnas", ("adjective", "other", "classical"), ("noun", "sight", "neo"), etymology="latin alius",
                        borrowings=[{"language": "latin"}], cognates=[{"key": "a", "language": "Welsh", "form": "all"}])

@@ -205,8 +205,14 @@ function senseNumbers(pos) {
     >
       The part of speech you choose moves, with its meanings, to a new entry <strong>{{ entry.headword }}</strong>. Notes, see-also links and derived terms stay here.
       <template #more>
-        <AppDropdown v-model="splitOrigin" label="Etymology of the new entry" :options="ORIGINS" />
-        <p class="cds--form__helper-text origin-hint">{{ ORIGINS.find((o) => o.value === splitOrigin).help }}</p>
+        <fieldset class="origins">
+          <legend class="cds--label">Etymology of the new entry</legend>
+          <div v-for="o in ORIGINS" :key="o.value" class="origin">
+            <input :id="`split-${o.value}`" v-model="splitOrigin" type="radio" name="split-origin" :value="o.value" :aria-describedby="`split-${o.value}-help`" />
+            <label :for="`split-${o.value}`">{{ o.label }}</label>
+            <p :id="`split-${o.value}-help`" class="cds--form__helper-text">{{ o.help }}</p>
+          </div>
+        </fieldset>
       </template>
     </ChoiceModal>
     <ChoiceModal
@@ -589,8 +595,45 @@ function senseNumbers(pos) {
   font-family: var(--garina-mono);
   font-weight: 400;
 }
-.origin-hint {
-  margin-top: 0.5rem;
+.origins {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.origin {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.125rem 0.5rem;
+  align-items: center;
+}
+.origin + .origin {
+  margin-top: 0.75rem;
+}
+.origin input {
+  /* Carbon's radio button */
+  appearance: none;
+  box-sizing: border-box;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  border: 1px solid var(--cds-icon-primary);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.origin input:checked {
+  background: radial-gradient(circle, var(--cds-icon-primary) 0 0.25rem, transparent 0.3rem);
+}
+.origin input:focus-visible {
+  outline: 2px solid var(--cds-focus);
+  outline-offset: 1.5px;
+}
+.origin label {
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.origin .cds--form__helper-text {
+  grid-column: 2;
+  margin: 0;
 }
 .more-derived {
   display: flex;

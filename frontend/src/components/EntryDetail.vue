@@ -5,10 +5,13 @@ import { computed, ref, watch } from 'vue'
 import { renderInline, renderMarkdown } from '../lib/markdown.js'
 import { captionOf } from '../lib/pictures.js'
 import { withoutMarks } from '../lib/scripts.js'
+import { useRoute, useRouter } from 'vue-router'
 import { api } from '../lib/api.js'
-import { store, period, toast } from '../lib/store.js'
+import { askConfirm } from '../lib/confirm.js'
+import { store, loadMeta, period, toast } from '../lib/store.js'
 import { toRasnas } from '../lib/rasnas.js'
 import { affixType, formatDate, formatYear, formsWhat, superscript } from '../lib/format.js'
+import ActionMenu from './ActionMenu.vue'
 import CdsIcon from './CdsIcon.vue'
 import PeriodTimeline from './PeriodTimeline.vue'
 import GlossItem from './GlossItem.vue'
@@ -19,6 +22,8 @@ import PictureViewer from './PictureViewer.vue'
 // back / forward: null when there is nowhere to go, else the headword there ('' if not known yet)
 const props = defineProps({ id: Number, query: Object, back: String, forward: String })
 const emit = defineEmits(['close', 'back', 'forward', 'loaded'])
+const route = useRoute()
+const router = useRouter()
 
 const entry = ref(null)
 const error = ref('')
@@ -102,6 +107,58 @@ async function copyLink() {
   toast('Link copied')
 }
 
+// --- parts of speech in the wrong entry: split one off, or merge the entry into a homonym
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
+const shorten = (text) => (text.length > 40 ? `${text.slice(0, 39).trimEnd()}…` : text)
+const numbered = (e) => e.headword + superscript(e.homonym)
+const splittable = computed(() => {
+  const parts = entry.value?.parts_of_speech.filter((p) => p.glosses.length) || []
+  return parts.length > 1 ? parts : []
+})
+const actions = computed(() => [
+  ...splittable.value.map((p) => ({ label: `Split off ${p.pos || 'part of speech'} “${shorten(p.glosses[0].text)}”`, icon: 'Split', run: () => split(p) })),
+  ...(entry.value?.homonyms || []).map((h) => ({ label: `Merge into ${numbered(h)} “${shorten(h.gloss)}”`, icon: 'Merge', run: () => merge(h) })),
+])
+const working = ref(false)
+async function restructure(id, url, body, done) {
+  if (working.value) return
+  working.value = true
+  try {
+    const saved = await api.post(url, body)
+    loadMeta() // the number of entries
+    store.listVersion++
+    toast(...done(saved))
+    // unless another entry was opened meanwhile
+    if (props.id === id) router.replace({ name: 'entry', params: { id: saved.id }, query: route.query })
+  } catch (e) {
+    toast('That did not work', { kind: 'error', subtitle: e.message })
+    if (e.status === 401) store.signInOpen = true
+  } finally {
+    working.value = false
+  }
+}
+async function split(p) {
+  const { id, headword } = entry.value
+  const ok = await askConfirm({
+    label: headword,
+    title: `Make the ${p.pos || 'part of speech'} an entry of its own?`,
+    body: `“${shorten(p.glosses[0].text)}”${p.glosses.length > 1 ? ` and ${plural(p.glosses.length - 1, 'other meaning', 'other meanings')}` : ''} will move to a new entry ${headword}. It gets a copy of the etymology and cognates; notes, see-also links and derived terms stay here.`,
+    confirmText: 'Split',
+  })
+  if (ok) restructure(id, `/entries/${id}/split`, { pos_id: p.id }, (e) => [`Split into ${numbered(e)}`, { subtitle: 'Check the etymology of both entries.' }])
+}
+async function merge(h) {
+  const { id, headword } = entry.value
+  const ok = await askConfirm({
+    label: `${numbered(entry.value)} → ${numbered(h)}`,
+    title: `Merge this entry into ${numbered(h)}?`,
+    body: `Its parts of speech will be added to #${h.id}, “${shorten(h.gloss)}”, with its etymology, notes and links. This entry (#${id}) will be removed, and links to it will lead to #${h.id}.`,
+    confirmText: 'Merge',
+    danger: true,
+  })
+  if (ok) restructure(id, `/entries/${id}/merge`, { into: h.id }, () => [`Merged into one entry ${headword}`, { subtitle: 'Check its etymology.' }])
+}
+
 async function loadRevisions() {
   revisions.value = await api.get(`/entries/${props.id}/revisions`)
 }
@@ -131,6 +188,7 @@ function senseNumbers(pos) {
       <RouterLink v-if="entry && store.session.editor" :to="{ name: 'edit', params: { id: entry.id } }" class="cds--btn cds--btn--primary cds--btn--sm">
         Edit&nbsp;<CdsIcon name="Edit" />
       </RouterLink>
+      <ActionMenu v-if="store.session.editor && actions.length" :items="actions" label="Split or merge this entry" />
     </div>
 
     <div v-if="error" class="pad error">{{ error }}</div>

@@ -1391,3 +1391,124 @@ class ShareTests(SignedInEditor, TestCase):
         tags = head_tags(base="https://x", entry=E, data=data)
         self.assertIn('content="a&quot;&lt;b&gt;²"', tags)
         self.assertNotIn("<b>", tags)
+
+
+@override_settings(GARINA_REQUIRE_2FA=False)
+class SplitAndMergeTests(SignedInEditor, TestCase):
+    def post(self, url, data, status):
+        r = self.client.post(url, data, content_type="application/json")
+        self.assertEqual(r.status_code, status, r.content)
+        return r.json()
+
+    def entry(self, headword, *parts, **over):
+        data = {"headword": headword, "parts_of_speech": [
+            {"pos": pos, "glosses": [{"text": text, "first_period": period}]} for pos, text, period in parts], **over}
+        return self.post("/api/entries", data, 201)
+
+    def get(self, entry_id):
+        return self.client.get(f"/api/entries/{entry_id}").json()
+
+    def test_split(self):
+        base = self.entry("base", ("noun", "base", "classical"))
+        other = self.entry("wīdis", ("noun", "sight", "neo"))
+        both = self.entry("same", ("noun", "leaf", "neo"))
+        e = self.entry(
+            "alnas", ("adjective", "other", "classical"), ("noun", "sight", "neo"),
+            etymology="base + -nas", etymology_link_ids=[base["id"]], notes="A note",
+            borrowings=[{"language": "latin"}], synonym_ids=[other["id"], both["id"]],
+            cognates=[{"key": "a", "language": "Proto-Celtic", "form": "*alnos"},
+                      {"key": "b", "parent": "a", "language": "Welsh", "form": "all"}])
+        noun = e["parts_of_speech"][1]
+        new = self.post(f"/api/entries/{e['id']}/split", {"pos_id": noun["id"]}, 201)
+        old = self.get(e["id"])
+        self.assertEqual([p["id"] for p in new["parts_of_speech"]], [noun["id"]])
+        self.assertEqual(new["parts_of_speech"][0]["glosses"][0]["id"], noun["glosses"][0]["id"])
+        self.assertEqual([p["pos"] for p in old["parts_of_speech"]], ["adjective"])
+        self.assertEqual((old["homonym"], new["homonym"]), (1, 2))
+        self.assertEqual((old["first_period"], new["first_period"]), ("classical", "neo"))
+        for x in (old, new):
+            self.assertEqual(x["etymology"], "base + -nas")
+            self.assertEqual([b["language"] for b in x["borrowings"]], ["latin"])
+            self.assertEqual([link["id"] for link in x["etymology_links"]], [base["id"]])
+            self.assertEqual([c["form"] for c in x["cognates"]], ["*alnos", "all"])
+            self.assertEqual(x["cognates"][1]["parent_id"], x["cognates"][0]["id"])
+        self.assertEqual((old["notes"], new["notes"]), ("A note", ""))
+        # the synonym goes with the meaning it shares; one linked for another reason stays
+        self.assertEqual([s["id"] for s in new["synonyms"]], [other["id"]])
+        self.assertEqual([s["id"] for s in old["synonyms"]], [both["id"]])
+        # found by its own meaning only
+        self.assertEqual([i["id"] for i in self.client.get("/api/entries", {"q": "sight", "period": "neo"}).json()["items"]
+                          if i["headword"] == "alnas"], [new["id"]])
+        self.assertEqual(Revision.objects.get(entry=e["id"], action="split").snapshot["headword"], "alnas")
+        # one part of speech left: nothing to split; nor another entry's part
+        self.post(f"/api/entries/{e['id']}/split", {"pos_id": old["parts_of_speech"][0]["id"]}, 400)
+        self.post(f"/api/entries/{e['id']}/split", {"pos_id": noun["id"]}, 400)
+
+    def test_split_then_merge_restores_the_entry(self):
+        e = self.entry("alnas", ("adjective", "other", "classical"), ("noun", "sight", "neo"), etymology="latin alius",
+                       borrowings=[{"language": "latin"}], cognates=[{"key": "a", "language": "Welsh", "form": "all"}])
+        new = self.post(f"/api/entries/{e['id']}/split", {"pos_id": e["parts_of_speech"][1]["id"]}, 201)
+        back = self.post(f"/api/entries/{new['id']}/merge", {"into": e["id"]}, 200)
+        for field in ("parts_of_speech", "etymology", "borrowings", "cognates", "homonyms", "homonym", "first_period"):
+            self.assertEqual(back[field], e[field], field)
+
+    def test_merge(self):
+        from wiki.models import Article, ArticleRevision
+
+        base = self.entry("base", ("noun", "base", "classical"))
+        syn = self.entry("other", ("noun", "sight", "neo"))
+        into = self.entry("alnas", ("adjective", "other", "neo"), etymology="base", etymology_link_ids=[base["id"]],
+                          etymology_compare_ids=[base["id"]], date_added="2024-01-01", forms=["alna"],
+                          cognates=[{"key": "a", "language": "Proto-Celtic", "form": "*alnos"}])
+        gone = self.entry("alnas", ("noun", "sight", "classical"), etymology="latin alius", notes="A note",
+                          etymology_link_ids=[base["id"], into["id"]], date_added="2025-01-01", forms=["alna", "alni"],
+                          borrowings=[{"language": "latin"}], synonym_ids=[syn["id"], into["id"]],
+                          cognates=[{"key": "a", "language": "Proto-Celtic", "form": "*alnos"},
+                                    {"key": "b", "parent": "a", "language": "Welsh", "form": "all"}])
+        derived = self.entry("alnatus", ("noun", "x", "neo"), etymology="alnas + -tus", etymology_link_ids=[gone["id"]],
+                             notes=f"See [alnas](/entry/{gone['id']}) and [b](/entry/{gone['id']}0)")
+        article = Article.objects.create(title="A", slug="a", body=f"[alnas](/entry/{gone['id']})")
+        out = self.post(f"/api/entries/{gone['id']}/merge", {"into": into["id"]}, 200)
+
+        self.assertEqual(out["id"], into["id"])
+        self.assertEqual([p["pos"] for p in out["parts_of_speech"]], ["adjective", "noun"])
+        self.assertEqual((out["homonym"], out["homonyms"], out["first_period"]), (None, [], "classical"))
+        self.assertEqual((out["etymology"], out["notes"]), ("base; latin alius", "A note"))
+        self.assertEqual((out["forms"], out["date_added"]), (["alna", "alni"], "2024-01-01"))
+        self.assertEqual(out["parts_of_speech"][1]["glosses"][0]["date_added"], "2025-01-01")
+        self.assertEqual([(x["id"], x["derived"]) for x in out["etymology_links"]], [(base["id"], True)])
+        self.assertEqual([x["id"] for x in out["synonyms"]], [syn["id"]])
+        self.assertEqual([x["id"] for x in out["derivatives"]], [derived["id"]])
+        self.assertEqual([b["language"] for b in out["borrowings"]], ["latin"])
+        self.assertEqual([c["form"] for c in out["cognates"]], ["*alnos", "all"])
+        self.assertEqual(out["cognates"][1]["parent_id"], out["cognates"][0]["id"])
+
+        self.assertEqual(self.client.get(f"/api/entries/{gone['id']}").status_code, 404)
+        self.assertEqual(self.get(derived["id"])["notes"],
+                         f"See [alnas](/entry/{into['id']}) and [b](/entry/{gone['id']}0)")
+        article.refresh_from_db()
+        self.assertEqual(article.body, f"[alnas](/entry/{into['id']})")
+        self.assertEqual(ArticleRevision.objects.get(article=article).snapshot["body"], article.body)
+        self.assertEqual(Revision.objects.get(action="merged away").snapshot["id"], gone["id"])
+        # someone who had the derived word open can't save the old link over the new one
+        r = self.client.put(f"/api/entries/{derived['id']}", json.dumps({
+            "headword": "alnatus", "base_updated_at": derived["updated_at"],
+            "parts_of_speech": [{"pos": "noun", "glosses": [{"text": "x", "first_period": "neo"}]}]}),
+            content_type="application/json")
+        self.assertEqual(r.status_code, 409)
+
+    def test_merge_drops_an_etymology_that_is_the_word_itself(self):
+        into = self.entry("alnas", ("adjective", "other", "classical"), etymology="latin alius")
+        gone = self.entry("alnas", ("pronoun", "another", "classical"), etymology="alnas", etymology_link_ids=[into["id"]])
+        out = self.post(f"/api/entries/{gone['id']}/merge", {"into": into["id"]}, 200)
+        self.assertEqual((out["etymology"], out["etymology_links"], out["derivatives"]), ("latin alius", [], []))
+
+    def test_what_cannot_be_merged(self):
+        a = self.entry("alnas", ("noun", "x", "neo"))
+        b = self.entry("bāgs", ("noun", "x", "neo"))
+        self.post(f"/api/entries/{a['id']}/merge", {"into": b["id"]}, 400)
+        self.post(f"/api/entries/{a['id']}/merge", {"into": a["id"]}, 400)
+        self.post(f"/api/entries/{a['id']}/merge", {"into": 99999}, 404)
+        self.client.logout()
+        self.post(f"/api/entries/{a['id']}/merge", {"into": b["id"]}, 401)
+        self.post(f"/api/entries/{a['id']}/split", {"pos_id": 1}, 401)

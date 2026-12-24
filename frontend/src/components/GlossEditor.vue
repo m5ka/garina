@@ -6,7 +6,6 @@ import { askConfirm } from '../lib/confirm.js'
 import { store, tagById, toast } from '../lib/store.js'
 import { captionOf, imageFiles, uploadPicture } from '../lib/pictures.js'
 import { classical } from '../lib/oderian.js'
-import { oderianCaption } from '../lib/settings.js'
 import ActionMenu from './ActionMenu.vue'
 import AddPicker from './AddPicker.vue'
 import CdsIcon from './CdsIcon.vue'
@@ -97,10 +96,7 @@ function movePicture(g, i, by) {
 }
 const viewing = ref(null)
 const picking = ref(null) // the meaning a picture is being chosen for
-const withCaptions = (list) => list.map((p) => {
-  const c = captionOf(p)
-  return { ...p, ...c, caption: oderianCaption(c.caption, c.translation) }
-})
+const withCaptions = (list) => list.map((p) => ({ ...p, ...captionOf(p) }))
 
 const tagOptions = (g) => [...store.meta.tags].filter((t) => !g.tags.includes(t.id)).sort((a, b) => a.name.localeCompare(b.name))
   .map((t) => ({ value: t.id, label: `${t.emoji} ${t.name}`.trim(), also: [t.name] }))

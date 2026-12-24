@@ -4,7 +4,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { api } from '../lib/api.js'
 import { superscript } from '../lib/format.js'
-import { oderian, respelled } from '../lib/settings.js'
+import { respelled } from '../lib/settings.js'
 import { linkTarget, plainLinkText, webUrl } from '../lib/mdlink.js'
 import AppCombobox from './AppCombobox.vue'
 import CdsIcon from './CdsIcon.vue'
@@ -32,7 +32,7 @@ watch(() => props.label, (l) => { if (target.value === props.href) targetLabel.v
 async function findEntries(q) {
   const page = await api.get('/entries', { q, kind: 'all', limit: 12, respelled: respelled.value })
   return page.items.map((r) => ({
-    value: r.id, serif: true, label: oderian(r.headword) + superscript(r.homonym), text: r.headword, href: `/entry/${r.id}`,
+    value: r.id, serif: true, label: r.headword + superscript(r.homonym), text: r.headword, href: `/entry/${r.id}`,
     hint: r.glosses[0] ? `${r.glosses[0].emoji} ${r.glosses[0].text}`.trim() : '',
   }))
 }

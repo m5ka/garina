@@ -39,7 +39,8 @@ topics as its categories), linked from entries under “See also”. See [The wi
 Oderian is stored in one spelling, the classical one (macrons, w and j, f). Visitors can choose
 another in the Settings, kept in their browser: medieval (acutes, u and i for w and j), and p for f.
 Only the site's display changes (`frontend/src/lib/oderian.js`, `settings.js`): wrap Oderian text in
-`oderian(…)` where it is shown, never where it is saved or compared.
+`oderian(…)` where it is shown, never where it is saved or compared. Editing forms always show the
+stored spelling.
 
 When an editor saves, the server puts what they typed back into the classical spelling
 (`backend/dictionary/spelling.py`): á → ā and p → f in headwords, other forms, irregular forms,

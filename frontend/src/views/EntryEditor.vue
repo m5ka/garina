@@ -8,7 +8,9 @@ import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { renderMarkdown } from '../lib/markdown.js'
 import { api } from '../lib/api.js'
 import { store, toast, loadMeta } from '../lib/store.js'
-import { linkText, oderian, rasnas, respelled } from '../lib/settings.js'
+import { toRasnas } from '../lib/rasnas.js'
+// (the form shows words as they are stored, whatever spelling the visitor chose: only messages use it)
+import { oderian, respelled } from '../lib/settings.js'
 import { classical } from '../lib/oderian.js'
 import { superscript } from '../lib/format.js'
 import { allGlosses, blankEntry, cognateTree, newCognate, newSeeAlso, newGloss, newPos, openInvalid, spanText, toForm, toPayload, validate } from '../lib/editing.js'
@@ -26,7 +28,6 @@ const router = useRouter()
 const isNew = computed(() => route.name === 'new')
 const form = ref(null)
 const original = ref('')
-const linkedWords = ref({}) // of the entries the notes linked to when loaded, for the preview
 const error = ref('')
 const saving = ref(false)
 const previewNotes = ref(false)
@@ -73,12 +74,11 @@ async function load() {
   } else {
     const entry = await api.get(`/entries/${route.params.id}`)
     form.value = toForm(entry)
-    linkedWords.value = entry.linked_words
   }
   showNotes.value = !!form.value.notes
   showReview.value = form.value.needs_review || !!form.value.review_note
   original.value = JSON.stringify(toPayload(form.value, store.meta))
-  setTitle(isNew.value ? 'New entry' : `Edit ${oderian(form.value.headword)}`)
+  setTitle(isNew.value ? 'New entry' : `Edit ${form.value.headword}`)
 }
 // not on every change of the query: that is the word list beside the form being filtered
 watch(() => `${route.name}/${route.params.id || ''}`, load, { immediate: true })
@@ -245,7 +245,7 @@ const entrySearch = (taken) => async (q) => {
   const exclude = new Set([...taken().map((l) => l.id), Number(route.params.id)])
   const found = await api.get('/lookup', { q, limit: 12, respelled: respelled.value })
   return found.filter((r) => !exclude.has(r.id))
-    .map((r) => ({ value: r.id, label: oderian(r.headword) + superscript(r.homonym), hint: r.gloss, serif: true, entry: r }))
+    .map((r) => ({ value: r.id, label: r.headword + superscript(r.homonym), hint: r.gloss, serif: true, entry: r }))
 }
 const findEntries = entrySearch(() => form.value.etymology_links)
 const findSynonyms = entrySearch(() => form.value.synonyms)
@@ -499,7 +499,7 @@ onBeforeUnmount(() => {
   wikiAbort?.abort()
 })
 
-const notesHtml = computed(() => renderMarkdown(form.value?.notes, { entryText: linkText(linkedWords.value) }))
+const notesHtml = computed(() => renderMarkdown(form.value?.notes))
 
 // Someone else saved this entry after it was opened here: the save was refused.
 const conflict = ref(false)
@@ -578,9 +578,9 @@ function cancel() {
   <div v-if="form" ref="editor" class="editor">
     <header ref="head" class="editor-head">
       <div class="title-row">
-        <h1>{{ oderian(classical(form.headword)) || (isNew ? 'New entry' : '…') }}</h1>
+        <h1>{{ classical(form.headword) || (isNew ? 'New entry' : '…') }}</h1>
         <p class="facts">
-          <span v-if="form.headword" class="rasnas" title="In the Etruscan alphabet (generated)">{{ rasnas(classical(form.headword)) }}</span>
+          <span v-if="form.headword" class="rasnas" title="In the Etruscan alphabet (generated)">{{ toRasnas(classical(form.headword)) }}</span>
           <span v-if="!isNew">#{{ route.params.id }}</span>
           <span v-else-if="!choosingId && idCheck">will be #{{ idCheck.next_free }} · <button type="button" class="text-button" @click="choosingId = true; focusOn('#e-id')">change</button></span>
           <span v-if="spanSummary" class="when" title="From its meanings"><PeriodTimeline :first="span.first" :last="span.last" />{{ spanSummary }}</span>
@@ -709,7 +709,7 @@ function cancel() {
         <div v-for="k in linkKinds" :key="k.label" class="row" :class="{ empty: !form.etymology_links.some((l) => l.derived === k.derived) }">
           <span class="row-label" :title="k.title">{{ k.label }}</span>
           <div class="chips">
-            <EditChip v-for="l in form.etymology_links.filter((x) => x.derived === k.derived)" :key="l.id" :name="oderian(l.headword)" :items="linkActions(l)" @remove="without(form.etymology_links, l)"><strong>{{ oderian(l.headword) }}{{ superscript(l.homonym) }}</strong> {{ l.gloss }}</EditChip>
+            <EditChip v-for="l in form.etymology_links.filter((x) => x.derived === k.derived)" :key="l.id" :name="l.headword" :items="linkActions(l)" @remove="without(form.etymology_links, l)"><strong>{{ l.headword }}{{ superscript(l.homonym) }}</strong> {{ l.gloss }}</EditChip>
             <AddPicker :label="form.etymology_links.some((l) => l.derived === k.derived) ? 'Word' : k.label" :name="k.name" placeholder="type its spelling" :search="findEntries" @pick="(o) => addLink({ ...o.entry, derived: k.derived })" />
           </div>
         </div>
@@ -739,7 +739,7 @@ function cancel() {
         <div class="row" :class="{ empty: !form.synonyms.length }">
           <span class="row-label" title="Linked both ways: this word also shows on its synonyms’ pages">Synonyms</span>
           <div class="chips">
-            <EditChip v-for="l in form.synonyms" :key="l.id" :name="oderian(l.headword)" @remove="without(form.synonyms, l)"><strong>{{ oderian(l.headword) }}{{ superscript(l.homonym) }}</strong> {{ l.gloss }}</EditChip>
+            <EditChip v-for="l in form.synonyms" :key="l.id" :name="l.headword" @remove="without(form.synonyms, l)"><strong>{{ l.headword }}{{ superscript(l.homonym) }}</strong> {{ l.gloss }}</EditChip>
             <AddPicker label="Synonym" name="Add a synonym" placeholder="type its spelling" :search="findSynonyms" @pick="(o) => addSynonym(o.entry)" />
           </div>
         </div>
@@ -846,7 +846,7 @@ function cancel() {
       <cds-modal-header>
         <cds-modal-close-button></cds-modal-close-button>
         <cds-modal-label>Delete entry</cds-modal-label>
-        <cds-modal-heading>Delete “{{ oderian(form.headword) }}”?</cds-modal-heading>
+        <cds-modal-heading>Delete “{{ form.headword }}”?</cds-modal-heading>
       </cds-modal-header>
       <cds-modal-body><p>The entry, all its meanings and examples will be removed. A snapshot is kept in the revision log.</p></cds-modal-body>
       <cds-modal-footer>

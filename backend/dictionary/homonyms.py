@@ -32,12 +32,34 @@ def _meanings(**lookup) -> set[str]:
     return {gloss_key(t) for t in Gloss.objects.filter(**lookup).values_list("text", flat=True)} - {""}
 
 
-def split_entry(entry_id: int, pos_id: int, *, user) -> Entry:
+def _copy_origin(entry: Entry, new: Entry) -> None:
+    """Give a new entry the etymology links, languages, roots and cognates of another."""
+    EtymologyLink.objects.bulk_create([
+        EtymologyLink(from_entry=new, to_entry_id=link.to_entry_id, derived=link.derived)
+        for link in EtymologyLink.objects.filter(from_entry=entry).order_by("pk")
+    ])
+    Borrowing.objects.bulk_create([
+        Borrowing(entry=new, language_id=b.language_id, kind=b.kind, order=b.order) for b in entry.borrowings.all()
+    ])
+    EntryRoot.objects.bulk_create([
+        EntryRoot(entry=new, root_id=r.root_id, source=r.source, order=r.order) for r in entry.root_links.all()
+    ])
+    copies = {}
+    for c in entry.cognates.all():  # parents come before their children
+        old_id, c.pk, c.entry, c.parent = c.pk, None, new, copies.get(c.parent_id)
+        c._state.adding = True
+        c.save()
+        copies[old_id] = c
+
+
+def split_entry(entry_id: int, pos_id: int, *, etymology: str = "copy", user) -> Entry:
     """Move a part of speech into a new entry with the same spelling → the new entry.
 
-    The new entry starts with a copy of the origin (etymology, links, languages, roots, cognates),
-    as the importer only joins rows with the same etymology. Synonyms follow the meaning they
-    share. Notes, see-also links and the words derived from the entry stay with it.
+    With etymology="copy", the new entry starts with a copy of the origin (etymology, links,
+    languages, roots, cognates), as the importer only joins rows with the same etymology. With
+    "derived", it is formed from the entry instead: its etymology is just the headword, linked to
+    the entry, and the origin stays there. Synonyms follow the meaning they share. Notes, see-also
+    links and the words derived from the entry stay with it.
     """
     with transaction.atomic():
         entry = Entry.objects.filter(pk=entry_id).first()
@@ -53,28 +75,17 @@ def split_entry(entry_id: int, pos_id: int, *, user) -> Entry:
 
         coined = pos.glosses.exclude(date_added=None).order_by("date_added").values_list("date_added", flat=True).first()
         new = Entry.objects.create(
-            kind=entry.kind, headword=entry.headword, forms=entry.forms, etymology=entry.etymology,
+            kind=entry.kind, headword=entry.headword, forms=entry.forms,
+            etymology=entry.headword if etymology == "derived" else entry.etymology,
             date_added=coined or entry.date_added, source=entry.source, updated_by=user,
         )
         pos.entry, pos.order = new, 0
         pos.save(update_fields=["entry", "order"])
 
-        EtymologyLink.objects.bulk_create([
-            EtymologyLink(from_entry=new, to_entry_id=link.to_entry_id, derived=link.derived)
-            for link in EtymologyLink.objects.filter(from_entry=entry).order_by("pk")
-        ])
-        Borrowing.objects.bulk_create([
-            Borrowing(entry=new, language_id=b.language_id, kind=b.kind, order=b.order) for b in entry.borrowings.all()
-        ])
-        EntryRoot.objects.bulk_create([
-            EntryRoot(entry=new, root_id=r.root_id, source=r.source, order=r.order) for r in entry.root_links.all()
-        ])
-        copies = {}
-        for c in entry.cognates.all():  # parents come before their children
-            old_id, c.pk, c.entry, c.parent = c.pk, None, new, copies.get(c.parent_id)
-            c._state.adding = True
-            c.save()
-            copies[old_id] = c
+        if etymology == "derived":
+            EtymologyLink.objects.create(from_entry=new, to_entry=entry, derived=True)
+        else:
+            _copy_origin(entry, new)
 
         moved, left = _meanings(part_of_speech=pos), _meanings(part_of_speech__entry=entry)
         for synonym in entry.synonyms.all():

@@ -116,9 +116,15 @@ const splittable = computed(() => {
 const partOptions = computed(() => splittable.value.map((p) => ({
   value: p.id, label: p.pos || 'part of speech', hint: p.glosses.map((g) => `${g.emoji} ${g.text}`.trim()).join('; '),
 })))
+// where the entry split off comes from; the values are the API's
+const ORIGINS = [
+  { value: 'copy', label: 'Same as this entry', help: 'The new entry gets a copy of the etymology, languages, roots and cognates.' },
+  { value: 'derived', label: 'Derived from this entry', help: 'The etymology of the new entry is just this word, and it is listed under the derived terms here.' },
+]
+const splitOrigin = ref('copy')
 const homonymOptions = computed(() => entry.value.homonyms.map((h) => ({ value: h.id, label: numbered(h), hint: h.gloss })))
 const actions = computed(() => [
-  ...(splittable.value.length ? [{ label: 'Split entry…', icon: 'Split', run: () => { choosing.value = 'split' } }] : []),
+  ...(splittable.value.length ? [{ label: 'Split entry…', icon: 'Split', run: () => { splitOrigin.value = 'copy'; choosing.value = 'split' } }] : []),
   ...(entry.value?.homonyms.length ? [{ label: 'Merge entry…', icon: 'Merge', run: () => { choosing.value = 'merge' } }] : []),
 ])
 const working = ref(false)
@@ -144,7 +150,9 @@ async function restructure(id, url, body, done) {
 function split(pos) {
   const { id } = entry.value
   choosing.value = ''
-  restructure(id, `/entries/${id}/split`, { pos_id: pos }, (e) => [`Split into ${numbered(e)}`, { subtitle: 'Check the etymology of both entries.' }])
+  const etymology = splitOrigin.value
+  const subtitle = etymology === 'derived' ? `Its etymology is now just “${entry.value.headword}”.` : 'Check the etymology of both entries.'
+  restructure(id, `/entries/${id}/split`, { pos_id: pos, etymology }, (e) => [`Split into ${numbered(e)}`, { subtitle }])
 }
 function merge(into) {
   const { id, headword } = entry.value
@@ -195,7 +203,11 @@ function senseNumbers(pos) {
       @close="choosing = ''"
       @choose="split"
     >
-      The part of speech you choose moves, with its meanings, to a new entry <strong>{{ entry.headword }}</strong>. The new entry gets a copy of the etymology and cognates; notes, see-also links and derived terms stay here.
+      The part of speech you choose moves, with its meanings, to a new entry <strong>{{ entry.headword }}</strong>. Notes, see-also links and derived terms stay here.
+      <template #more>
+        <AppDropdown v-model="splitOrigin" label="Etymology of the new entry" :options="ORIGINS" />
+        <p class="cds--form__helper-text origin-hint">{{ ORIGINS.find((o) => o.value === splitOrigin).help }}</p>
+      </template>
     </ChoiceModal>
     <ChoiceModal
       v-if="entry && choosing === 'merge'"
@@ -576,6 +588,9 @@ function senseNumbers(pos) {
   color: var(--cds-text-helper);
   font-family: var(--garina-mono);
   font-weight: 400;
+}
+.origin-hint {
+  margin-top: 0.5rem;
 }
 .more-derived {
   display: flex;

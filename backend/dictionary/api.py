@@ -1,7 +1,7 @@
 import datetime as dt
 import re
 from collections import Counter
-from typing import Annotated
+from typing import Annotated, Literal
 
 from django.db.models import (
     Case, Count, Exists, F, IntegerField, OuterRef, Q, Subquery, TextField, Value, When,
@@ -512,12 +512,14 @@ def remove_entry(request, entry_id: int):
 
 class SplitIn(Schema):
     pos_id: int = Field(ge=1, le=2_000_000_000)
+    # the new entry's origin: the same as the entry's, or formed from the entry
+    etymology: Literal["copy", "derived"] = "copy"
 
 
 @router.post("/entries/{entry_id}/split", response={201: EntryOut}, auth=editor_auth)
 def split_off(request, entry_id: int, data: SplitIn):
     """Make one of the entry's parts of speech an entry of its own → the new entry."""
-    return 201, serialize_entry(split_entry(entry_id, data.pos_id, user=request.auth), editor=True)
+    return 201, serialize_entry(split_entry(entry_id, data.pos_id, etymology=data.etymology, user=request.auth), editor=True)
 
 
 class EntryMergeIn(Schema):

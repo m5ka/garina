@@ -64,8 +64,8 @@ export const router = createRouter({
 // The word list's filters, sort and search live in the query (?q=…&period=…), which is shown
 // with an entry too (/entry/12?period=neo). Links between entries (derived terms, synonyms,
 // etymology links …) and coming back from the editor keep them: a link to an entry without a
-// query gets the list's current one. Clearing the filters while an entry is open (same entry,
-// empty query) is left as it is.
+// query gets the list's current one. Changing or clearing the filters while an entry or the
+// editor is open (same page, other query) is left as it is.
 const hasQuery = (q) => Object.keys(q || {}).length > 0
 // kept for this tab, so a reload in the editor does not lose it either
 const remembered = () => {
@@ -76,6 +76,8 @@ const LIST_ROUTES = ['lexicon', 'entry', 'edit', 'new']
 router.beforeEach((to, from) => {
   // the editor (in the list's pane) keeps the list as it is; a new affix adds kind=affix to it
   if ((to.name === 'edit' || to.name === 'new') && !to.redirectedFrom) {
+    // the list's filters were changed or cleared beside the open editor
+    if (from.name === to.name && from.params.id === to.params.id) return
     const base = LIST_ROUTES.includes(from.name) ? from.query : listQuery
     const merged = { ...base, ...to.query }
     if (Object.keys(merged).some((k) => !(k in to.query))) return { name: to.name, params: to.params, hash: to.hash, query: merged }

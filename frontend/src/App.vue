@@ -25,6 +25,11 @@ function go(e, to) {
   }
 }
 
+function newEntry() {
+  // (already there: the list beside the editor keeps its filters)
+  const query = route.name === 'new' ? route.query : route.query.kind === 'affix' ? { kind: 'affix' } : {}
+  router.push({ name: 'new', query })
+}
 async function randomWord() {
   const e = await api.get('/entries/random')
   router.push({ name: 'entry', params: { id: e.id }, query: route.name === 'entry' || route.name === 'lexicon' ? route.query : {} })
@@ -58,7 +63,7 @@ async function randomWord() {
       </cds-side-nav-items>
     </cds-side-nav>
     <div class="cds--header__global">
-      <cds-header-global-action v-if="store.session.editor" aria-label="New entry" tooltip-text="New entry" tooltip-alignment="right" @click="router.push({ name: 'new', query: route.query.kind === 'affix' ? { kind: 'affix' } : {} })">
+      <cds-header-global-action v-if="store.session.editor" aria-label="New entry" tooltip-text="New entry" tooltip-alignment="right" @click="newEntry">
         <CdsIcon slot="icon" name="Add" />
       </cds-header-global-action>
       <cds-header-global-action aria-label="Random word" tooltip-text="Random word" @click="randomWord">

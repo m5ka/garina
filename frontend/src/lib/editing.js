@@ -7,9 +7,18 @@ const key = () => `k${++seq}`
 /** Period a new meaning starts in. */
 export const DEFAULT_PERIOD = 'classical'
 
+/** When a meaning was in use, in words: “Classical → today”, “Mediæval only”. */
+export function spanText(first, last, periods) {
+  const name = (slug) => periods.find((p) => p.slug === slug)?.name ?? '—'
+  if (!last) return `${name(first)} → today`
+  return first === last ? `${name(first)} only` : `${name(first)} → ${name(last)}`
+}
+
+// In the form a meaning, cognate or link is a line that opens (_open) into its fields. New ones
+// start open. _show: the optional fields shown; one stays while it is emptied and retyped.
 export function newGloss(period = DEFAULT_PERIOD) {
   return {
-    _key: key(), _open: false, id: null, emoji: '', text: '', labelsText: '', note: '', origin: '',
+    _key: key(), _open: true, _show: {}, id: null, emoji: '', text: '', labelsText: '', note: '', origin: '',
     first_period: period, last_period: null, tags: [], date_added: '', examples: [], pictures: [], subsenses: [],
   }
 }
@@ -19,7 +28,7 @@ export function newPos(pos = 'noun') {
 }
 
 // a link to another page, or to an article of the wiki ({ id, slug, title })
-export const newSeeAlso = (article = null) => ({ _key: key(), label: '', url: '', article })
+export const newSeeAlso = (article = null, url = '') => ({ _key: key(), _open: !article, label: '', url, article })
 
 export function blankEntry(kind = 'word') {
   return {
@@ -32,7 +41,7 @@ export function blankEntry(kind = 'word') {
 
 function glossToForm(g) {
   return {
-    _key: key(), _open: false, id: g.id, emoji: g.emoji, text: g.text,
+    _key: key(), _open: false, _show: { note: !!g.note, origin: !!g.origin, date: !!g.date_added }, id: g.id, emoji: g.emoji, text: g.text,
     labelsText: g.labels.map((l) => l.name).join(', '), note: g.note, origin: g.origin,
     first_period: g.first_period, last_period: g.last_period, tags: [...g.tags], date_added: g.date_added || '',
     examples: g.examples.map((e) => ({ ...e, _key: key() })), subsenses: g.subsenses.map(glossToForm),
@@ -42,7 +51,7 @@ function glossToForm(g) {
 
 /** A cognate row in the editor; `parent` is the `_key` of the row it sits under. */
 export function newCognate(parent = null, language = '') {
-  return { _key: key(), parent, language, form: '', gloss: '', url: '', _custom: false }
+  return { _key: key(), _open: true, parent, language, form: '', gloss: '', url: '', _custom: false }
 }
 
 /** Cognates with their depth, parents before children, siblings in order (the display order). */
@@ -61,13 +70,13 @@ export function cognateTree(rows) {
 }
 
 export function toForm(entry) {
-  return {
+  const form = {
     kind: entry.kind, headword: entry.headword, forms: entry.forms.join(', '),
     etymology: entry.etymology, etymology_links: entry.etymology_links.map((l) => ({ ...l, derived: l.derived !== false })),
     roots: [...(entry.roots || [])], synonyms: [...(entry.synonyms || [])],
     borrowings: entry.borrowings.map((b) => ({ _key: key(), language: b.language, kind: b.kind })),
     cognates: cognatesToForm(entry.cognates || []),
-    see_also: (entry.see_also || []).map((l) => ({ _key: key(), label: l.label, url: l.url, article: l.article || null })),
+    see_also: (entry.see_also || []).map((l) => ({ _key: key(), _open: false, label: l.label, url: l.url, article: l.article || null })),
     updated_at: entry.updated_at, // sent back, so a save over someone else's newer one is refused
     notes: entry.notes, date_added: entry.date_added || '', needs_review: entry.needs_review,
     review_note: entry.review_note,
@@ -76,12 +85,30 @@ export function toForm(entry) {
       inflection_notes: p.inflection_notes, glosses: p.glosses.map(glossToForm),
     })),
   }
+  // the only meaning of a word is what one most likely came to edit
+  const all = allGlosses(form)
+  if (all.length === 1) all[0]._open = true
+  return form
+}
+
+/** Every meaning in the form, sub-senses included. */
+export function allGlosses(form) {
+  const walk = (gs) => gs.flatMap((g) => [g, ...walk(g.subsenses)])
+  return form.parts_of_speech.flatMap((p) => walk(p.glosses))
+}
+
+/** Open the closed lines `validate` may complain about, so what is missing can be seen. */
+export function openInvalid(form) {
+  const badUrl = (u) => u.trim() && !/^https?:\/\/\S+$/i.test(u.trim())
+  for (const g of allGlosses(form)) if (!g.text.trim()) g._open = true
+  for (const c of form.cognates) if ((c.form.trim() && !c.language.trim()) || (c._custom && badUrl(c.url))) c._open = true
+  for (const l of form.see_also) if (badUrl(l.url)) l._open = true
 }
 
 function cognatesToForm(list) {
   const keys = new Map(list.map((c) => [c.id, key()]))
   return list.map((c) => ({
-    _key: keys.get(c.id), parent: c.parent_id ? keys.get(c.parent_id) ?? null : null,
+    _key: keys.get(c.id), _open: false, parent: c.parent_id ? keys.get(c.parent_id) ?? null : null,
     language: c.language, form: c.form, gloss: c.gloss, url: c.url, _custom: !!c.url,
   }))
 }

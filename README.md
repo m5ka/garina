@@ -188,8 +188,8 @@ What the importer does:
   A link means the word is formed from that entry (it lists the word under its derived terms),
   unless the entry is only mentioned for comparison: after *cf.*, *cf*, *cp.*, *compare*, *see*,
   *see also*, *akin to*, *related to* or *contrast*, up to the next semicolon, bracket or line
-  break (“grgas + -ān, cf. crgān”). Such links stay links in the text, marked *cf.* in the editor,
-  where each link can be switched between *from* and *cf.*
+  break (“grgas + -ān, cf. crgān”). Such links stay links in the text, under *Compare (cf.)* in the
+  editor, where a link's menu switches it between that and *Built from*.
 - **Dates.** *deinas* becomes the entry's coinage date. For new meanings it becomes the gloss's date.
 - **Needs review.** Anything the importer had to guess is flagged with an explanation. Editors can tick
   “Needs review” in the lexicon toolbar to work through them.
@@ -227,7 +227,7 @@ What the importer does:
   Languages page; a cognate can also have its own link instead. Links open in a new tab with
   `rel="noopener noreferrer"`, like all links to other sites (also those in notes).
 - **Synonyms** link entries both ways (shown on each other's pages, with the meaning they share).
-  They are added in the editor, by spelling or with “Find words with the same meaning”, or for the
+  They are added in the editor, by spelling or with “Find synonyms”, or for the
   whole dictionary with `manage.py link_synonyms` (`--dry-run` to see them first): entries with a
   gloss that reads the same (ignoring case and spacing) are linked, except words spelled the same
   (homonyms) and a word with an affix. It only adds links, so a link removed by hand comes back if
@@ -257,7 +257,7 @@ What the importer does:
   imported twice is the same library picture. Or upload (JPEG, PNG, WebP, GIF; at most 10 MB,
   big photos scaled down in the browser first) and fill in the credit. The server re-encodes
   every picture as WebP (at most 1600 px, plus a thumbnail), dropping metadata such as a phone
-  photo's location. In the editor, a meaning's details (▸) take pictures from the library (or a
+  photo's location. In the editor, “+ Picture” on an open meaning takes pictures from the library (or a
   new import or upload, or a dropped or pasted file), each with an optional caption of its own (captions take **bold** and *italics*, and a
   translation shown under them: “raudas **abāl**” / “red **apple**”);
   one picture can illustrate several meanings. The word page shows an entry's pictures together,

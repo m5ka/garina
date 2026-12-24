@@ -1,0 +1,43 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { allGlosses, blankEntry, newCognate, newGloss, newPos, newSeeAlso, openInvalid, spanText, toForm } from './editing.js'
+
+const periods = [{ slug: 'classical', name: 'Classical' }, { slug: 'neo', name: 'Neo-Oderian' }]
+const gloss = (text, subsenses = []) => ({
+  id: 1, emoji: '', text, labels: [], note: '', origin: '', first_period: 'classical', last_period: null,
+  tags: [], date_added: null, examples: [], pictures: [], subsenses,
+})
+const entry = (glosses) => ({
+  kind: 'word', headword: 'abāl', forms: [], etymology: '', etymology_links: [], borrowings: [], notes: '',
+  date_added: null, needs_review: false, review_note: '', updated_at: '',
+  parts_of_speech: [{ id: 1, pos: 'noun', gender: '', transitivity: '', stem: '', inflection_notes: '', glosses }],
+})
+
+test('when a meaning was in use, in words', () => {
+  assert.equal(spanText('classical', null, periods), 'Classical → today')
+  assert.equal(spanText('classical', 'neo', periods), 'Classical → Neo-Oderian')
+  assert.equal(spanText('neo', 'neo', periods), 'Neo-Oderian only')
+})
+
+test('a word’s only meaning starts open, several start closed', () => {
+  assert.deepEqual(allGlosses(toForm(entry([gloss('apple')]))).map((g) => g._open), [true])
+  assert.deepEqual(allGlosses(toForm(entry([gloss('apple', [gloss('crab')])]))).map((g) => g._open), [false, false])
+})
+
+test('optional fields show when filled in', () => {
+  const [g] = allGlosses(toForm(entry([{ ...gloss('apple'), note: 'often plural' }])))
+  assert.deepEqual(g._show, { note: true, origin: false, date: false })
+})
+
+test('lines with something missing are opened, the others left alone', () => {
+  const form = blankEntry()
+  const fine = Object.assign(newGloss(), { text: 'apple', _open: false })
+  const empty = Object.assign(newGloss(), { _open: false })
+  fine.subsenses.push(empty)
+  form.parts_of_speech = [{ ...newPos(), glosses: [fine] }]
+  form.cognates = [Object.assign(newCognate(), { form: 'afal', _open: false })]
+  form.see_also = [Object.assign(newSeeAlso(null, 'nonsense'), { _open: false }), Object.assign(newSeeAlso(null, 'https://a.org'), { _open: false })]
+  openInvalid(form)
+  assert.deepEqual([fine._open, empty._open, form.cognates[0]._open], [false, true, true])
+  assert.deepEqual(form.see_also.map((l) => l._open), [true, false])
+})

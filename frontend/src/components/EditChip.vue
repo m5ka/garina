@@ -1,0 +1,80 @@
+<script setup>
+// Something linked to an entry in the editor, with an × to remove it. With `items`, its text
+// opens a menu of what else can be done with it.
+import ActionMenu from './ActionMenu.vue'
+import CdsIcon from './CdsIcon.vue'
+
+defineProps({
+  name: { type: String, required: true }, // for the buttons' labels
+  items: { type: Array, default: null }, // see ActionMenu
+})
+const emit = defineEmits(['remove'])
+</script>
+
+<template>
+  <span class="edit-chip">
+    <ActionMenu v-if="items" :items="items" :label="`Change ${name}`" class="chip-menu"><span class="cut"><slot /></span><CdsIcon name="ChevronDown" class="chevron" /></ActionMenu>
+    <span v-else class="chip-text"><span class="cut"><slot /></span></span>
+    <button type="button" class="chip-remove" :title="`Remove ${name}`" :aria-label="`Remove ${name}`" @click="emit('remove')"><CdsIcon name="Close" /></button>
+  </span>
+</template>
+
+<style scoped>
+.edit-chip {
+  display: inline-flex;
+  max-width: 100%;
+  min-height: 1.75rem;
+  border-radius: 0.875rem;
+  overflow: hidden;
+  background: var(--cds-layer-accent-01);
+  color: var(--cds-text-primary);
+  font-size: 0.8125rem;
+}
+.chip-text {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  padding: 0 0.25rem 0 0.75rem;
+}
+.chip-menu {
+  align-items: stretch;
+}
+.chip-menu :deep(.action-trigger) {
+  padding: 0 0.25rem 0 0.75rem;
+}
+.cut {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cut :deep(b) {
+  font-weight: 600;
+}
+.cut :deep(strong) {
+  font-family: var(--garina-serif);
+  font-weight: 600;
+}
+.chevron {
+  flex: 0 0 auto;
+  width: 0.75rem;
+  height: 0.75rem;
+}
+.chip-remove {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.chip-remove:hover {
+  background: var(--cds-layer-accent-hover-01);
+}
+.chip-remove:focus-visible {
+  outline: 2px solid var(--cds-focus);
+  outline-offset: -2px;
+}
+</style>

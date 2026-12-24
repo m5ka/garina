@@ -43,6 +43,8 @@ import TextSuperscript from '@carbon/icons/es/text--superscript/16.js'
 import ListBulleted from '@carbon/icons/es/list--bulleted/16.js'
 import ListNumbered from '@carbon/icons/es/list--numbered/16.js'
 import Quotes from '@carbon/icons/es/quotes/16.js'
+import OverflowMenu from '@carbon/icons/es/overflow-menu--horizontal/16.js'
+import MagicWand from '@carbon/icons/es/magic-wand/16.js'
 import Table from '@carbon/icons/es/table/16.js'
 import Document from '@carbon/icons/es/document/16.js'
 
@@ -52,4 +54,5 @@ export const icons = {
   ChevronRight, Copy, Settings, Checkmark, Information, TextFont, Book, Chat, Tree, ArrowsVertical,
   SettingsAdjust, Lock, IndentMore, IndentLess, Image,
   TextBold, TextItalic, TextSubscript, TextSuperscript, ListBulleted, ListNumbered, Quotes, Document, Table,
+  OverflowMenu, MagicWand,
 }

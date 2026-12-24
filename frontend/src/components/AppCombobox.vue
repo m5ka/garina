@@ -16,6 +16,7 @@ const props = defineProps({
   separator: { type: String, default: '' }, // e.g. ',': several values, suggest for the last one
   clearOnPick: Boolean, // a picker: emits `pick` and empties the field
   newHint: { type: Function, default: null }, // (text) => note shown when the text matches no option
+  createLabel: { type: Function, default: null }, // (text) => label of an extra option { create: text }, when nothing has that name
   placeholder: { type: String, default: '' },
   ariaLabel: { type: String, default: '' },
   id: { type: String, default: '' },
@@ -24,7 +25,7 @@ const props = defineProps({
   title: { type: String, default: '' },
   limit: { type: Number, default: 60 },
 })
-const emit = defineEmits(['update:modelValue', 'pick'])
+const emit = defineEmits(['update:modelValue', 'pick', 'leave']) // leave: a picker lost the focus, with this text in it
 
 const uid = useId()
 const inputId = computed(() => props.id || `cb-${uid}`)
@@ -60,7 +61,12 @@ const shown = computed(() => {
     if (names.some((n) => n.startsWith(q))) starts.push(o)
     else if (names.some((n) => n.includes(q))) inside.push(o)
   }
-  return [...starts, ...inside].slice(0, props.limit)
+  const matches = [...starts, ...inside].slice(0, props.limit)
+  const named = (o) => [o.label, ...(o.also || [])].some((n) => fold(n) === q)
+  if (props.createLabel && !matches.some(named)) {
+    matches.push({ value: `new:${current.value}`, label: props.createLabel(current.value), create: current.value })
+  }
+  return matches
 })
 const exact = computed(() => shown.value.some((o) => [o.label, ...(o.also || [])].some((n) => fold(n) === fold(current.value))))
 const note = computed(() => (props.newHint && current.value && !exact.value ? props.newHint(current.value) : ''))
@@ -145,6 +151,8 @@ function onKeydown(e) {
 function onBlur() {
   // a click in the list keeps the focus (pointerdown is prevented there)
   hide()
+  // (still the active element: the whole window lost the focus)
+  if (props.clearOnPick && document.activeElement !== input.value) emit('leave', current.value)
   if (props.separator) {
     const tidy = parts.value.map((p) => p.trim()).filter(Boolean).join(`${props.separator} `)
     if (tidy !== text.value) {

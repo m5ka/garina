@@ -3,7 +3,7 @@
 // Shared by AppDropdown (pick one of a list) and AppCombobox (type, with suggestions).
 import { computed, onBeforeUnmount, ref } from 'vue'
 
-export function useFloatingMenu(anchor, menu, { onClose } = {}) {
+export function useFloatingMenu(anchor, menu, { onClose, minWidth = 160 } = {}) {
   const open = ref(false)
   const pos = ref({ top: 0, left: 0, width: 0, maxHeight: 280, up: false })
 
@@ -13,7 +13,7 @@ export function useFloatingMenu(anchor, menu, { onClose } = {}) {
     const below = window.innerHeight - r.bottom - 8
     const above = r.top - 8
     const up = below < 200 && above > below
-    const width = Math.max(r.width, 160)
+    const width = Math.max(r.width, minWidth)
     pos.value = {
       left: Math.max(8, Math.min(r.left, window.innerWidth - width - 8)),
       width,

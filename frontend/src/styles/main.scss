@@ -149,6 +149,24 @@ a {
   align-items: center;
 }
 
+// “+ Note”, “+ Synonym”: adds something optional to a form.
+.add-chip {
+  min-height: 1.75rem;
+  padding: 0.125rem 0.75rem;
+  border: 1px dashed var(--cds-border-strong-01);
+  border-radius: 0.875rem;
+  background: none;
+  color: var(--cds-link-primary);
+  font: inherit;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover { background: var(--cds-layer-hover-01); }
+  &:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: 1px; }
+  &:disabled { color: var(--cds-text-disabled); cursor: not-allowed; }
+}
+
 ::selection {
   background: var(--garina-row-selected);
 }

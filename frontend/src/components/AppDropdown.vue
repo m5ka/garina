@@ -191,6 +191,7 @@ watch(query, () => {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  box-sizing: border-box; /* also outside #app, in a dialog */
   width: 100%;
   height: 2.5rem;
   padding: 0 0.75rem 0 1rem;

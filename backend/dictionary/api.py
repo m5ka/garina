@@ -25,6 +25,7 @@ from wiki.services import article_counts
 from . import pictures as picture_files
 from . import wiktionary
 from .bulk import MAX_WORDS, match_words, parse_word_list, tag_words
+from .homonyms import merge_entry, split_entry
 from .roots import fill_status, root_clash, serialize_roots, starred, start_fill
 from .borrowings import LanguageIndex, detect, language_key
 from .cognates import wiktionary_name
@@ -507,6 +508,28 @@ def update_entry(request, entry_id: int, data: EntryIn):
 def remove_entry(request, entry_id: int):
     delete_entry(get_object_or_404(Entry, pk=entry_id), user=request.auth)
     return 204, None
+
+
+class SplitIn(Schema):
+    pos_id: int = Field(ge=1, le=2_000_000_000)
+
+
+@router.post("/entries/{entry_id}/split", response={201: EntryOut}, auth=editor_auth)
+def split_off(request, entry_id: int, data: SplitIn):
+    """Make one of the entry's parts of speech an entry of its own → the new entry."""
+    return 201, serialize_entry(split_entry(entry_id, data.pos_id, user=request.auth), editor=True)
+
+
+class EntryMergeIn(Schema):
+    into: int = Field(ge=1, le=2_000_000_000)
+
+
+@router.post("/entries/{entry_id}/merge", response=EntryOut, auth=editor_auth)
+def merge_into_homonym(request, entry_id: int, data: EntryMergeIn):
+    """Merge the entry into a homonym as further parts of speech → the homonym."""
+    entry = merge_entry(entry_id, data.into, user=request.auth)
+    wiktionary.check_later(wiktionary.entry_pages(entry))
+    return serialize_entry(entry, editor=True)
 
 
 @router.get("/entries/{entry_id}/revisions", response=list[RevisionOut], auth=editor_auth)

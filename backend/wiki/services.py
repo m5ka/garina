@@ -4,6 +4,7 @@ from django.db import transaction
 from django.db.models import Count, Prefetch
 
 from dictionary import pictures as picture_files
+from dictionary.homonyms import relink
 from dictionary.models import Picture, Tag
 from dictionary.services import (
     EditConflict, EntryGone, ValidationFailed, _json_safe, _ms, entry_queryset, homonym_numbers, link_summary,
@@ -126,6 +127,17 @@ def save_article(data, *, user, article: Article | None = None) -> Article:
         ArticleRevision.objects.create(article=fresh, title=fresh.title, user=user,
                                        action="created" if created else "updated", snapshot=_snapshot(fresh))
     return fresh
+
+
+def relink_entry(old: int, new: int, *, user) -> None:
+    """An entry was merged into another: lead the articles' links to it there."""
+    for article in Article.objects.filter(body__contains=f"/entry/{old}"):
+        body = relink(article.body, old, new)
+        if body != article.body:
+            article.body, article.updated_by = body, user
+            article.save(update_fields=["body", "updated_by", "updated_at"])
+            ArticleRevision.objects.create(article=article, title=article.title, user=user, action="updated",
+                                           snapshot=_snapshot(article))
 
 
 def delete_article(article: Article, *, user) -> None:

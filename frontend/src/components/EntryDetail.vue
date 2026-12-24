@@ -5,11 +5,14 @@ import { computed, ref, watch } from 'vue'
 import { renderInline, renderMarkdown } from '../lib/markdown.js'
 import { captionOf } from '../lib/pictures.js'
 import { withoutMarks } from '../lib/scripts.js'
+import { useRoute, useRouter } from 'vue-router'
 import { api } from '../lib/api.js'
-import { store, period, toast } from '../lib/store.js'
+import { store, loadMeta, period, toast } from '../lib/store.js'
 import { toRasnas } from '../lib/rasnas.js'
 import { affixType, formatDate, formatYear, formsWhat, superscript } from '../lib/format.js'
+import ActionMenu from './ActionMenu.vue'
 import CdsIcon from './CdsIcon.vue'
+import ChoiceModal from './ChoiceModal.vue'
 import PeriodTimeline from './PeriodTimeline.vue'
 import GlossItem from './GlossItem.vue'
 import EtymologyText from './EtymologyText.vue'
@@ -19,6 +22,8 @@ import PictureViewer from './PictureViewer.vue'
 // back / forward: null when there is nowhere to go, else the headword there ('' if not known yet)
 const props = defineProps({ id: Number, query: Object, back: String, forward: String })
 const emit = defineEmits(['close', 'back', 'forward', 'loaded'])
+const route = useRoute()
+const router = useRouter()
 
 const entry = ref(null)
 const error = ref('')
@@ -102,6 +107,51 @@ async function copyLink() {
   toast('Link copied')
 }
 
+// --- parts of speech in the wrong entry: split one off, or merge the entry into a homonym
+const numbered = (e) => e.headword + superscript(e.homonym)
+const splittable = computed(() => {
+  const parts = entry.value?.parts_of_speech.filter((p) => p.glosses.length) || []
+  return parts.length > 1 ? parts : []
+})
+const partOptions = computed(() => splittable.value.map((p) => ({
+  value: p.id, label: p.pos || 'part of speech', hint: p.glosses.map((g) => `${g.emoji} ${g.text}`.trim()).join('; '),
+})))
+const homonymOptions = computed(() => entry.value.homonyms.map((h) => ({ value: h.id, label: numbered(h), hint: h.gloss })))
+const actions = computed(() => [
+  ...(splittable.value.length ? [{ label: 'Split entry…', icon: 'Split', run: () => { choosing.value = 'split' } }] : []),
+  ...(entry.value?.homonyms.length ? [{ label: 'Merge entry…', icon: 'Merge', run: () => { choosing.value = 'merge' } }] : []),
+])
+const working = ref(false)
+const choosing = ref('') // the dialog open: split or merge
+watch(() => props.id, () => { choosing.value = '' })
+async function restructure(id, url, body, done) {
+  if (working.value) return
+  working.value = true
+  try {
+    const saved = await api.post(url, body)
+    loadMeta() // the number of entries
+    store.listVersion++
+    toast(...done(saved))
+    // unless another entry was opened meanwhile
+    if (props.id === id) router.replace({ name: 'entry', params: { id: saved.id }, query: route.query })
+  } catch (e) {
+    toast('That did not work', { kind: 'error', subtitle: e.message })
+    if (e.status === 401) store.signInOpen = true
+  } finally {
+    working.value = false
+  }
+}
+function split(pos) {
+  const { id } = entry.value
+  choosing.value = ''
+  restructure(id, `/entries/${id}/split`, { pos_id: pos }, (e) => [`Split into ${numbered(e)}`, { subtitle: 'Check the etymology of both entries.' }])
+}
+function merge(into) {
+  const { id, headword } = entry.value
+  choosing.value = ''
+  restructure(id, `/entries/${id}/merge`, { into }, () => [`Merged into one entry ${headword}`, { subtitle: 'Check its etymology.' }])
+}
+
 async function loadRevisions() {
   revisions.value = await api.get(`/entries/${props.id}/revisions`)
 }
@@ -131,7 +181,36 @@ function senseNumbers(pos) {
       <RouterLink v-if="entry && store.session.editor" :to="{ name: 'edit', params: { id: entry.id } }" class="cds--btn cds--btn--primary cds--btn--sm">
         Edit&nbsp;<CdsIcon name="Edit" />
       </RouterLink>
+      <ActionMenu v-if="store.session.editor && actions.length" :items="actions" label="Split or merge this entry" />
     </div>
+
+    <ChoiceModal
+      v-if="entry && choosing === 'split'"
+      :label="numbered(entry)"
+      title="Split entry"
+      field="Part of speech to split off"
+      :options="partOptions"
+      :initial="partOptions.at(-1).value"
+      confirm-text="Split"
+      @close="choosing = ''"
+      @choose="split"
+    >
+      The part of speech you choose moves, with its meanings, to a new entry <strong>{{ entry.headword }}</strong>. The new entry gets a copy of the etymology and cognates; notes, see-also links and derived terms stay here.
+    </ChoiceModal>
+    <ChoiceModal
+      v-if="entry && choosing === 'merge'"
+      v-slot="{ chosen }"
+      :label="numbered(entry)"
+      title="Merge entry"
+      field="Homonym to merge into"
+      :options="homonymOptions"
+      confirm-text="Merge"
+      danger
+      @close="choosing = ''"
+      @choose="merge"
+    >
+      The parts of speech of this entry (#{{ entry.id }}) are added to the homonym you choose (#{{ chosen }}), and their etymologies, notes and links are combined. This entry is then removed, and links to it lead to the homonym.
+    </ChoiceModal>
 
     <div v-if="error" class="pad error">{{ error }}</div>
     <div v-else-if="!entry" class="pad"><cds-skeleton-text heading></cds-skeleton-text><cds-skeleton-text paragraph lines="6"></cds-skeleton-text></div>

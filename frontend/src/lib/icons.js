@@ -47,6 +47,8 @@ import OverflowMenu from '@carbon/icons/es/overflow-menu--horizontal/16.js'
 import MagicWand from '@carbon/icons/es/magic-wand/16.js'
 import Table from '@carbon/icons/es/table/16.js'
 import Document from '@carbon/icons/es/document/16.js'
+import Split from '@carbon/icons/es/split/16.js'
+import Merge from '@carbon/icons/es/direction--merge/16.js'
 
 export const icons = {
   Add, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Close, Edit, TrashCan, Launch, Locked, UserAvatar, Asleep,
@@ -54,5 +56,5 @@ export const icons = {
   ChevronRight, Copy, Settings, Checkmark, Information, TextFont, Book, Chat, Tree, ArrowsVertical,
   SettingsAdjust, Lock, IndentMore, IndentLess, Image,
   TextBold, TextItalic, TextSubscript, TextSuperscript, ListBulleted, ListNumbered, Quotes, Document, Table,
-  OverflowMenu, MagicWand,
+  OverflowMenu, MagicWand, Split, Merge,
 }

@@ -12,6 +12,18 @@ const escapeHtml = (s) => s.replace(/<!--[\s\S]*?-->/g, '')
   .split(/(<\/?(?:sup|sub|br)\s*\/?>)/i).map((part, i) => (i % 2 ? part : escape(part))).join('')
 const PLACES = new Set(['left', 'wide'])
 
+/** (token) => changes what it says if it is a link to an entry, also in bold and the like. For
+ * marked's walkTokens. */
+export const respellLinks = (entryText) => (token) => {
+  const id = token.type === 'link' && /^\/entry\/(\d+)/.exec(token.href)?.[1]
+  if (!id) return
+  const walk = (tokens) => tokens.forEach((t) => {
+    if (t.tokens?.length) walk(t.tokens)
+    else if (t.type === 'text') t.text = entryText(t.text, id)
+  })
+  walk(token.tokens)
+}
+
 /** Headings with their depth and number (1, 1.1, 1.2, 2 …), whatever levels were skipped. */
 function numbered(headings) {
   const levels = []
@@ -29,9 +41,10 @@ function numbered(headings) {
 /**
  * pictures: the library pictures by id. A picture not among them is left out, or with
  * `showMissing` (the editor's preview) marked. title: the article's, for an infobox without a heading.
+ * entryText: (text, entry id) => what a link to an entry says, for showing its word in another spelling.
  * → { html, toc: [{ id, text, depth, number }], pictures: [shown, in order] }
  */
-export function articleHtml(text, { pictures = {}, showMissing = false, title: articleTitle = '' } = {}) {
+export function articleHtml(text, { pictures = {}, showMissing = false, title: articleTitle = '', entryText = null } = {}) {
   const headings = []
   const ids = new Set()
   const shown = []
@@ -99,15 +112,17 @@ export function articleHtml(text, { pictures = {}, showMissing = false, title: a
   const renderer = {
     heading({ tokens, depth }) {
       const level = Math.max(2, depth) // the title is the page's h1
-      const plain = this.parser.parseInline(tokens, this.parser.textRenderer).replace(/<[^>]*>/g, '')
+      const words = (list) => this.parser.parseInline(list, this.parser.textRenderer).replace(/<[^>]*>/g, '')
         .replace(/&(amp|lt|gt|quot|#39);/g, (_, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[e]).trim()
+      const plain = words(tokens) // (its address stays the same in every spelling)
       // “h-”: so that no heading takes a name the page itself uses (#app, #main)
       const base = `h-${slugify(plain) || 'section'}`
       let id = base
       for (let n = 2; ids.has(id); n++) id = `${base}-${n}`
       ids.add(id)
-      headings.push({ id, text: plain, level })
-      return `<h${level} id="${id}">${this.parser.parseInline(tokens)}</h${level}>\n`
+      const html = this.parser.parseInline(tokens) // (respells the links to entries: see link)
+      headings.push({ id, text: words(tokens), level })
+      return `<h${level} id="${id}">${html}</h${level}>\n`
     },
     // pictures stand before the paragraph they are written in, which flows around them
     paragraph({ tokens }) {
@@ -123,7 +138,9 @@ export function articleHtml(text, { pictures = {}, showMissing = false, title: a
       if (inInfobox) return pictures[id] ? pictureLink(pictures[id], token.text, { cls: 'infobox-icon' }) : ''
       return figure(this.parser, token, PLACES.has(token.title) ? token.title : 'right')
     },
-    link({ href, title, tokens }) {
+    link(token) {
+      const { href, title, tokens } = token
+      if (entryText) respellLinks(entryText)(token)
       // “[above](#early-history)” leads to that heading
       const to = href.startsWith('#') ? `#h-${slugify(decode(href.slice(1)).replace(/^h-/, ''))}` : encode(href)
       const entry = /^\/entry\/\d+/.test(href) ? ' class="entry-link"' : ''

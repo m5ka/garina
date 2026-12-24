@@ -353,6 +353,7 @@ class EntryOut(Schema):
     see_also: list[SeeAlsoOut] = []
     roots: list[RootOut] = []
     notes: str
+    linked_words: dict[int, list[str]] = {}  # spellings of the entries the notes link to
     date_added: dt.date | None
     source: str
     first_period: str | None

@@ -5,6 +5,7 @@ import { api } from '../lib/api.js'
 import { store, tagById, toast } from '../lib/store.js'
 import { setTitle } from '../lib/title.js'
 import { formatDate } from '../lib/format.js'
+import { linkText } from '../lib/settings.js'
 import { renderArticle } from '../lib/markdown.js'
 import ArticleBody from '../components/ArticleBody.vue'
 import CdsIcon from '../components/CdsIcon.vue'
@@ -47,6 +48,7 @@ watch(() => route.params.slug, (slug) => {
 
 const rendered = computed(() => renderArticle(article.value.body, {
   title: article.value.title,
+  entryText: linkText(article.value.linked_words),
   pictures: Object.fromEntries(article.value.pictures.map((p) => [p.id, p])),
 }))
 const hasContents = computed(() => rendered.value.toc.length > 1)

@@ -5,6 +5,8 @@ import { computed, nextTick, ref } from 'vue'
 import { askConfirm } from '../lib/confirm.js'
 import { store, tagById, toast } from '../lib/store.js'
 import { captionOf, imageFiles, uploadPicture } from '../lib/pictures.js'
+import { classical } from '../lib/oderian.js'
+import { oderianCaption } from '../lib/settings.js'
 import ActionMenu from './ActionMenu.vue'
 import AddPicker from './AddPicker.vue'
 import CdsIcon from './CdsIcon.vue'
@@ -95,7 +97,10 @@ function movePicture(g, i, by) {
 }
 const viewing = ref(null)
 const picking = ref(null) // the meaning a picture is being chosen for
-const withCaptions = (list) => list.map((p) => ({ ...p, ...captionOf(p) }))
+const withCaptions = (list) => list.map((p) => {
+  const c = captionOf(p)
+  return { ...p, ...c, caption: oderianCaption(c.caption, c.translation) }
+})
 
 const tagOptions = (g) => [...store.meta.tags].filter((t) => !g.tags.includes(t.id)).sort((a, b) => a.name.localeCompare(b.name))
   .map((t) => ({ value: t.id, label: `${t.emoji} ${t.name}`.trim(), also: [t.name] }))
@@ -226,7 +231,7 @@ function onDrop(g, e) {
           <div v-if="g.examples.length">
             <span class="cds--label">Examples</span>
             <div v-for="(ex, ei) in g.examples" :key="ex._key" class="example">
-              <input v-model="ex.text" class="cds--text-input ex-text" placeholder="Oderian sentence" aria-label="Example sentence" />
+              <input v-model="ex.text" @change="ex.text = classical(ex.text)" class="cds--text-input ex-text" placeholder="Oderian sentence" aria-label="Example sentence" />
               <input v-model="ex.translation" class="cds--text-input" placeholder="Translation" aria-label="Translation" />
               <button type="button" class="cds--btn cds--btn--ghost cds--btn--md cds--btn--icon-only" title="Remove example" aria-label="Remove example" @click="g.examples.splice(ei, 1)"><CdsIcon name="Close" /></button>
               <input v-model="ex.note" class="cds--text-input ex-note" placeholder="Note (optional)" aria-label="Example note" />

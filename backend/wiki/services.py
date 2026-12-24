@@ -9,6 +9,7 @@ from dictionary.models import Picture, Tag
 from dictionary.services import (
     EditConflict, EntryGone, ValidationFailed, _json_safe, _ms, entry_queryset, homonym_numbers, link_summary,
 )
+from dictionary.spelling import classical_links, linked_words
 from dictionary.text import normalise
 
 from .models import Article, ArticleRevision, FormerSlug
@@ -38,7 +39,7 @@ def serialize_article(article: Article) -> dict:
     entries = list(entry_queryset().filter(see_also__article=article).distinct().order_by("search_headword", "id"))
     numbers = homonym_numbers({e.headword for e in entries})
     return {
-        **summary(article), "body": article.body,
+        **summary(article), "body": article.body, "linked_words": linked_words(article.body),
         "pictures": [picture_files.serialize(p) for p in article.pictures.all()],
         "entries": [link_summary(e, numbers) for e in entries],
     }
@@ -109,7 +110,7 @@ def save_article(data, *, user, article: Article | None = None) -> Article:
         old_slug = article.slug
         article.slug = _claim_slug(data.slug, title, article)
         article.title = title
-        article.body = data.body.replace("\r\n", "\n").strip()
+        article.body = classical_links(data.body.replace("\r\n", "\n").strip())
         article.excerpt = excerpt(article.body)
         article.sort_title = normalise(title)[:200]
         article.search_text = normalise(f"{title} {plain_text(article.body)}")

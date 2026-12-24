@@ -1,16 +1,19 @@
 <script setup>
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import { useRouter, useRoute } from 'vue-router'
-import { store, setTheme } from './lib/store.js'
+import { store } from './lib/store.js'
 import { api } from './lib/api.js'
+import { oderian } from './lib/settings.js'
 import CdsIcon from './components/CdsIcon.vue'
 import SignInModal from './components/SignInModal.vue'
 import AccountModal from './components/AccountModal.vue'
+import SettingsModal from './components/SettingsModal.vue'
 import { ref } from 'vue'
 
 const router = useRouter()
 const route = useRoute()
 const accountOpen = ref(false)
+const settingsOpen = ref(false)
 
 const sideNav = ref(null)
 const menuButton = ref(null)
@@ -40,7 +43,7 @@ async function randomWord() {
   <cds-header aria-label="Oderian dictionary">
     <a href="#main" class="skip-link">Skip to content</a>
     <cds-header-menu-button ref="menuButton" button-label-active="Close menu" button-label-inactive="Open menu"></cds-header-menu-button>
-    <cds-header-name href="/" @click="go($event, '/')">wadgarinas urdabāgs</cds-header-name>
+    <cds-header-name href="/" @click="go($event, '/')">{{ oderian('wadgarinas urdabāgs') }}</cds-header-name>
     <cds-header-nav menu-bar-label="Oderian dictionary">
       <cds-header-nav-item href="/" :is-active="(route.name === 'lexicon' || route.name === 'entry') || null" @click="go($event, '/')">Lexicon</cds-header-nav-item>
       <cds-header-nav-item href="/wiki" :is-active="String(route.name).startsWith('wiki') || null" @click="go($event, '/wiki')">Wiki</cds-header-nav-item>
@@ -69,12 +72,8 @@ async function randomWord() {
       <cds-header-global-action aria-label="Random word" tooltip-text="Random word" @click="randomWord">
         <CdsIcon slot="icon" name="Shuffle" />
       </cds-header-global-action>
-      <cds-header-global-action
-        :aria-label="store.theme === 'g100' ? 'Light theme' : 'Dark theme'"
-        :tooltip-text="store.theme === 'g100' ? 'Light theme' : 'Dark theme'"
-        @click="setTheme(store.theme === 'g100' ? 'g10' : 'g100')"
-      >
-        <CdsIcon slot="icon" :name="store.theme === 'g100' ? 'Light' : 'Asleep'" />
+      <cds-header-global-action aria-label="Settings" tooltip-text="Settings" @click="settingsOpen = true">
+        <CdsIcon slot="icon" name="Settings20" />
       </cds-header-global-action>
       <cds-header-global-action
         v-if="store.session.editor"
@@ -98,6 +97,7 @@ async function randomWord() {
 
   <SignInModal />
   <AccountModal v-model:open="accountOpen" />
+  <SettingsModal v-model:open="settingsOpen" />
   <ConfirmDialog />
 
   <div class="toasts" aria-live="polite">

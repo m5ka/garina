@@ -13,6 +13,7 @@ import { tags as t } from '@lezer/highlight'
 import { api } from '../lib/api.js'
 import { toast } from '../lib/store.js'
 import { superscript } from '../lib/format.js'
+import { oderian } from '../lib/settings.js'
 import { findInfoboxes } from '../lib/infobox.js'
 import { linkAt, linkMarkdown, linkTarget, pictureId, pictureMarkdown, plainLinkText } from '../lib/mdlink.js'
 import { imageFiles, uploadPicture } from '../lib/pictures.js'
@@ -212,7 +213,7 @@ async function nameOf(href) {
     if (target.kind === 'entry') {
       const e = await api.get(`/entries/${target.id}`)
       const gloss = e.parts_of_speech[0]?.glosses[0]
-      names[href] = `${e.headword}${superscript(e.homonym)}${gloss ? ` ‘${gloss.text}’` : ''}`
+      names[href] = `${oderian(e.headword)}${superscript(e.homonym)}${gloss ? ` ‘${gloss.text}’` : ''}`
     } else {
       names[href] = (await api.get(`/wiki/articles/${target.slug}`)).title
     }

@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from django.db.models import (
     Case, Count, Exists, F, IntegerField, OuterRef, Q, Subquery, TextField, Value, When,
 )
-from django.db.models.functions import Coalesce, Length, Lower, NullIf, TruncMonth
+from django.db.models.functions import Coalesce, Length, Lower, NullIf, StrIndex, Substr, TruncMonth
 from django.db import IntegrityError, transaction
 from django.conf import settings
 from django.shortcuts import get_object_or_404
@@ -38,6 +38,7 @@ from .services import (
     delete_entry, entry_queryset, homonym_numbers, link_summary, save_entry, serialize_entry,
     serialize_row, suggest_links,
 )
+from .spelling import caption, classical, loose, loose_column
 from .text import normalise
 
 router = Router(tags=["dictionary"])
@@ -101,6 +102,8 @@ class EntryFilters(Schema):
     """List filters. Multi-value filters take comma-separated values (pos=noun,verb)."""
 
     q: str = ""
+    # the site shows another spelling (p for f, u and i for w and j): also find words by that
+    respelled: bool = False
     # which sheet: "word" (the lexicon), "affix" (derivations) or "all"
     kind: str = "word"
     # word
@@ -207,17 +210,28 @@ def entries_with(*args, **lookups):
     return Gloss.objects.filter(*args, **lookups).values("part_of_speech__entry_id")
 
 
-def _word_filter(field_value: str, lookup: str) -> Q:
+def _word_filter(field_value: str, lookup: str, respelled: bool = False) -> Q:
     """Accent-insensitive unless the user typed accents (so “-ā” differs from “-a”)."""
     # headword keys carry no affix hyphens (see headword_sort_key)
-    value = field_value.strip().strip("-")
+    typed = field_value.strip().strip("-")
+    value = classical(typed)
     if normalise(value) != value.lower():
-        return Q(**{f"headword__i{lookup}": value})
-    return Q(**{f"search_headword__{lookup}": normalise(value)})
+        column, value = "headword", value.lower()
+        exact = Q(**{f"headword__i{lookup}": value})
+    else:
+        column, value = "search_headword", normalise(value)
+        exact = Q(**{f"search_headword__{lookup}": value}) | Q(**{f"search_headword__{lookup}": normalise(typed)})
+    return exact | Q(**{f"loose_{column}__{lookup}": loose(value)}) if respelled else exact
 
 
 def filtered_entries(request, f: EntryFilters):
     qs = Entry.objects.all()
+    if f.respelled:
+        qs = qs.alias(
+            loose_headword=loose_column("headword"), loose_search_headword=loose_column("search_headword"),
+            # the headword and other forms: search_text up to the first meaning
+            loose_forms=loose_column(Substr("search_text", 1, StrIndex("search_text", Value(" | ")))),
+        )
     if f.kind in Entry.Kind.values:
         qs = qs.filter(kind=f.kind)
     glosses = Gloss.objects.filter(part_of_speech__entry=OuterRef("pk"))
@@ -225,11 +239,11 @@ def filtered_entries(request, f: EntryFilters):
 
     # -- word
     if f.starts:
-        qs = qs.filter(_word_filter(f.starts, "startswith"))
+        qs = qs.filter(_word_filter(f.starts, "startswith", f.respelled))
     if f.ends:
-        qs = qs.filter(_word_filter(f.ends, "endswith"))
+        qs = qs.filter(_word_filter(f.ends, "endswith", f.respelled))
     if f.contains:
-        qs = qs.filter(_word_filter(f.contains, "contains"))
+        qs = qs.filter(_word_filter(f.contains, "contains", f.respelled))
     if f.homonyms:  # same spelling as another entry, as homonym_numbers counts them
         qs = qs.filter(Exists(Entry.objects.filter(headword=OuterRef("headword")).exclude(pk=OuterRef("pk"))))
 
@@ -313,15 +327,22 @@ def filtered_entries(request, f: EntryFilters):
     if needle:
         word = re.escape(needle)
         head = needle.strip("-") or needle  # “-tis” finds the suffix by its key “tis”
-        qs = qs.filter(search_text__contains=needle).annotate(
+        found, is_word = Q(search_text__contains=needle), Q(search_headword=head)
+        starts, inside = Q(search_headword__startswith=head), Q(search_headword__contains=head)
+        if f.respelled:
+            found |= Q(loose_forms__contains=loose(needle))
+            is_word |= Q(loose_search_headword=loose(head))
+            starts |= Q(loose_search_headword__startswith=loose(head))
+            inside |= Q(loose_search_headword__contains=loose(head))
+        qs = qs.filter(found).annotate(
             rank=Case(
-                When(search_headword=head, then=Value(0)),
+                When(is_word, then=Value(0)),
                 # a meaning that is exactly the search term: “sun” → sāwāl before sūnus
                 When(search_text__regex=rf"(^|\| |, ){word}(,|;| \||$)", then=Value(1)),
-                When(search_headword__startswith=head, then=Value(2)),
+                When(starts, then=Value(2)),
                 # whole word inside a meaning: “dog” ranks qān above words glossed “dogma”
                 When(search_text__regex=rf"(^|[^a-z]){word}($|[^a-z])", then=Value(3)),
-                When(search_headword__contains=head, then=Value(4)),
+                When(inside, then=Value(4)),
                 default=Value(5),
                 output_field=IntegerField(),
             )
@@ -443,12 +464,15 @@ def get_entry(request, entry_id: int):
 
 
 @router.get("/lookup", response=list[EntryLink])
-def lookup(request, q: str = "", limit: int = 15):
+def lookup(request, q: str = "", limit: int = 15, respelled: bool = False):
     """Quick headword search, e.g. for picking etymology links."""
     needle = normalise(q[:120]).strip("-")
     if not needle:
         return []
-    qs = (Entry.objects.filter(search_headword__startswith=needle)
+    match = Q(search_headword__startswith=needle) | Q(search_headword__startswith=normalise(classical(needle)))
+    if respelled:
+        match |= Q(loose_word__startswith=loose(needle))
+    qs = (Entry.objects.alias(loose_word=loose_column("search_headword")).filter(match)
           .order_by(Length("headword"), "id")[: max(1, min(limit, 50))])
     entries = list(entry_queryset().filter(pk__in=[e.pk for e in qs]).order_by(Length("headword"), "id"))
     numbers = homonym_numbers({e.headword for e in entries})
@@ -648,7 +672,7 @@ def suggest_synonyms(request, data: SynonymSuggestIn):
     """Entries with a gloss that reads the same as one of these (for the editor)."""
     from .synonyms import suggest
 
-    found = suggest(data.texts[:200], kind=data.kind, headword=data.headword.strip(), exclude_id=data.exclude_id)
+    found = suggest(data.texts[:200], kind=data.kind, headword=classical(data.headword.strip()), exclude_id=data.exclude_id)
     entries = {e.pk: e for e in entry_queryset().filter(pk__in=[e.pk for e in found])}
     numbers = homonym_numbers({e.headword for e in found})
     return [link_summary(entries[e.pk], numbers) for e in found]
@@ -1025,6 +1049,7 @@ def update_picture(request, picture_id: int, data: PictureDetailsIn):
     for field in picture_files.DETAILS:
         value = getattr(data, field)
         setattr(picture, field, value.strip() if field in ("description", "translation") else " ".join(value.split()))
+    picture.description = caption(picture.description, picture.translation)
     picture.attribution_required = data.attribution_required
     picture.save()
     return _picture_out(picture)

@@ -9,6 +9,9 @@ import { renderMarkdown } from '../lib/markdown.js'
 import { api } from '../lib/api.js'
 import { store, toast, loadMeta } from '../lib/store.js'
 import { toRasnas } from '../lib/rasnas.js'
+// (the form shows words as they are stored, whatever spelling the visitor chose: only messages use it)
+import { oderian, respelled } from '../lib/settings.js'
+import { classical } from '../lib/oderian.js'
 import { superscript } from '../lib/format.js'
 import { allGlosses, blankEntry, cognateTree, newCognate, newSeeAlso, newGloss, newPos, openInvalid, spanText, toForm, toPayload, validate } from '../lib/editing.js'
 import { safeUrl, wiktionaryUrl } from '../lib/wiktionary.js'
@@ -240,7 +243,7 @@ const newLanguage = (t) => `“${t}” will be added as a new language when you 
 // etymology links and synonyms: search entries by spelling, leaving out those already there
 const entrySearch = (taken) => async (q) => {
   const exclude = new Set([...taken().map((l) => l.id), Number(route.params.id)])
-  const found = await api.get('/lookup', { q, limit: 12 })
+  const found = await api.get('/lookup', { q, limit: 12, respelled: respelled.value })
   return found.filter((r) => !exclude.has(r.id))
     .map((r) => ({ value: r.id, label: r.headword + superscript(r.homonym), hint: r.gloss, serif: true, entry: r }))
 }
@@ -523,7 +526,7 @@ async function save({ overwrite = false } = {}) {
     original.value = JSON.stringify(toPayload(form.value, store.meta))
     loadMeta() // tag counts, new labels
     store.listVersion++
-    toast(isNew.value ? `Added ${saved.headword}` : `Saved ${saved.headword}`)
+    toast(isNew.value ? `Added ${oderian(saved.headword)}` : `Saved ${oderian(saved.headword)}`)
     router.push({ name: 'entry', params: { id: saved.id } })
   } catch (e) {
     error.value = e.message
@@ -557,7 +560,7 @@ async function remove() {
     await api.delete(`/entries/${route.params.id}`)
     original.value = JSON.stringify(toPayload(form.value, store.meta)) // not dirty any more
     confirmDelete.value = false
-    toast(`Deleted ${form.value.headword}`)
+    toast(`Deleted ${oderian(form.value.headword)}`)
     form.value = null
     store.listVersion++
     router.push({ name: 'lexicon' })
@@ -575,9 +578,9 @@ function cancel() {
   <div v-if="form" ref="editor" class="editor">
     <header ref="head" class="editor-head">
       <div class="title-row">
-        <h1>{{ form.headword || (isNew ? 'New entry' : '…') }}</h1>
+        <h1>{{ classical(form.headword) || (isNew ? 'New entry' : '…') }}</h1>
         <p class="facts">
-          <span v-if="form.headword" class="rasnas" title="In the Etruscan alphabet (generated)">{{ toRasnas(form.headword) }}</span>
+          <span v-if="form.headword" class="rasnas" title="In the Etruscan alphabet (generated)">{{ toRasnas(classical(form.headword)) }}</span>
           <span v-if="!isNew">#{{ route.params.id }}</span>
           <span v-else-if="!choosingId && idCheck">will be #{{ idCheck.next_free }} · <button type="button" class="text-button" @click="choosingId = true; focusOn('#e-id')">change</button></span>
           <span v-if="spanSummary" class="when" title="From its meanings"><PeriodTimeline :first="span.first" :last="span.last" />{{ spanSummary }}</span>
@@ -609,7 +612,7 @@ function cancel() {
       <div class="word-row">
         <div class="grow">
           <label class="cds--label" for="e-headword">{{ form.kind === 'affix' ? 'Affix, with its hyphen' : 'Word' }}</label>
-          <input id="e-headword" v-model="form.headword" class="cds--text-input headword-input" title="sraumnas" :placeholder="form.kind === 'affix' ? 'eti-, -tis' : 'sraumnas'" required autocomplete="off" spellcheck="false" />
+          <input id="e-headword" v-model="form.headword" @change="form.headword = classical(form.headword)" class="cds--text-input headword-input" title="sraumnas" :placeholder="form.kind === 'affix' ? 'eti-, -tis' : 'sraumnas'" required autocomplete="off" spellcheck="false" />
         </div>
         <div class="kind" role="radiogroup" aria-labelledby="e-kind">
           <span id="e-kind" class="cds--label">Kind</span>
@@ -623,7 +626,7 @@ function cancel() {
       <div class="word-row">
         <div class="grow">
           <label class="cds--label" for="e-forms">Other forms</label>
-          <input id="e-forms" v-model="form.forms" class="cds--text-input" autocomplete="off" spellcheck="false" :placeholder="form.kind === 'affix' ? 'e.g. -i, -us, -u' : 'other spellings, separated by commas'" />
+          <input id="e-forms" v-model="form.forms" @change="form.forms = classical(form.forms)" class="cds--text-input" autocomplete="off" spellcheck="false" :placeholder="form.kind === 'affix' ? 'e.g. -i, -us, -u' : 'other spellings, separated by commas'" />
           <div v-if="form.kind === 'affix'" class="cds--form__helper-text">Notation such as -(i)kas or -{t,d}am is understood when linking etymologies.</div>
         </div>
         <div class="coined">

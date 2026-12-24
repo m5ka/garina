@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { store, tagById, period } from '../lib/store.js'
 import { formatDate } from '../lib/format.js'
+import { oderian } from '../lib/settings.js'
 import PeriodTimeline from './PeriodTimeline.vue'
 import GlossText from './GlossText.vue'
 
@@ -52,7 +53,7 @@ const archaic = computed(() => !!props.gloss.last_period)
         <p v-if="gloss.origin" class="origin"><span class="k">sense origin</span> {{ gloss.origin }}</p>
         <ul v-if="gloss.examples.length" class="examples">
           <li v-for="ex in gloss.examples" :key="ex.id">
-            <p class="ex-text">{{ ex.text }}</p>
+            <p class="ex-text">{{ oderian(ex.text) }}</p>
             <p v-if="ex.translation" class="ex-tr">‘{{ ex.translation }}’</p>
             <p v-if="ex.note" class="ex-note">{{ ex.note }}</p>
           </li>

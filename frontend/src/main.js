@@ -12,9 +12,9 @@ import App from './App.vue'
 import AppDropdown from './components/AppDropdown.vue'
 import AppCombobox from './components/AppCombobox.vue'
 import { router } from './router.js'
-import { store, setTheme, loadMeta, loadSession } from './lib/store.js'
+import './lib/settings.js' // sets the theme
+import { loadMeta, loadSession } from './lib/store.js'
 
-setTheme(store.theme)
 Promise.all([loadMeta(), loadSession()]).catch((e) => console.error(e))
 
 // In-app dropdowns and suggestion fields, instead of the browser's <select> and <datalist>.

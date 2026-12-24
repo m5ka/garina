@@ -5,7 +5,6 @@ export const store = reactive({
   meta: null,
   listVersion: 0, // bumped when an entry is saved or deleted: the word list refreshes in place
   session: { editor: false, username: null, step: null },
-  theme: localStorage.getItem('garina-theme') || 'g10',
   signInOpen: false,
   toasts: [],
 })
@@ -16,12 +15,6 @@ export async function loadMeta() {
 
 export async function loadSession() {
   store.session = await api.get('/auth/session')
-}
-
-export function setTheme(theme) {
-  store.theme = theme
-  localStorage.setItem('garina-theme', theme)
-  document.documentElement.dataset.theme = theme
 }
 
 export function toast(title, { kind = 'success', subtitle = '' } = {}) {

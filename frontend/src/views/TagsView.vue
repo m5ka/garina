@@ -3,6 +3,7 @@ import { askConfirm } from '../lib/confirm.js'
 import { computed, ref, watch } from 'vue'
 import { api } from '../lib/api.js'
 import { store, loadMeta, toast } from '../lib/store.js'
+import { oderian } from '../lib/settings.js'
 import CdsIcon from '../components/CdsIcon.vue'
 
 const newName = ref('')
@@ -171,7 +172,7 @@ async function bulk(apply) {
         </details>
         <details v-if="preview.unaccented.length">
           <summary>Matched ignoring accents or case ({{ preview.unaccented.length }})</summary>
-          <p class="words">{{ preview.unaccented.map((u) => `${u.word} → ${u.headword}`).join(', ') }}</p>
+          <p class="words">{{ preview.unaccented.map((u) => `${u.word} → ${oderian(u.headword)}`).join(', ') }}</p>
         </details>
         <div v-if="preview.to_confirm.length" class="confirm">
           <p class="confirm-title">
@@ -181,7 +182,7 @@ async function bulk(apply) {
             <li v-for="row in preview.to_confirm" :key="row.id">
               <label class="entry-check">
                 <input type="checkbox" v-bind="entryState(row)" @change="setEntry(row, $event.target.checked)" />
-                <RouterLink :to="{ name: 'entry', params: { id: row.id } }" target="_blank">{{ row.headword }}</RouterLink>
+                <RouterLink :to="{ name: 'entry', params: { id: row.id } }" target="_blank">{{ oderian(row.headword) }}</RouterLink>
                 <span v-if="row.homonym" class="badge">homonym</span>
               </label>
               <ul>

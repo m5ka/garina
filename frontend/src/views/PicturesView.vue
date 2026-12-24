@@ -7,6 +7,7 @@ import { api } from '../lib/api.js'
 import { askConfirm } from '../lib/confirm.js'
 import { toast } from '../lib/store.js'
 import { superscript } from '../lib/format.js'
+import { oderian, oderianCaption } from '../lib/settings.js'
 import { renderInline } from '../lib/markdown.js'
 import { ACCEPT, LICENCES, importFromCommons, uploadPicture } from '../lib/pictures.js'
 import CdsIcon from '../components/CdsIcon.vue'
@@ -148,7 +149,7 @@ async function upload(e) {
   busy.value = ''
 }
 
-const forViewer = computed(() => items.value.map((p) => ({ ...p, caption: p.description || p.title, translation: p.description ? p.translation : '' })))
+const forViewer = computed(() => items.value.map((p) => ({ ...p, caption: p.description ? oderianCaption(p.description, p.translation) : p.title, translation: p.description ? p.translation : '' })))
 </script>
 
 <template>
@@ -232,7 +233,7 @@ const forViewer = computed(() => items.value.map((p) => ({ ...p, caption: p.desc
           <div v-else class="info">
             <p class="title">{{ p.title || 'Untitled' }}</p>
             <!-- eslint-disable vue/no-v-html -- sanitised: bold and italics only -->
-            <p v-if="p.description" class="desc inline-md" v-html="renderInline(p.description)"></p>
+            <p v-if="p.description" class="desc inline-md" v-html="renderInline(oderianCaption(p.description, p.translation))"></p>
             <p v-if="p.translation" class="desc translation inline-md" v-html="renderInline(p.translation)"></p>
             <!-- eslint-enable vue/no-v-html -->
             <p class="credit"><PictureCredit :picture="p" warn /></p>
@@ -240,7 +241,7 @@ const forViewer = computed(() => items.value.map((p) => ({ ...p, caption: p.desc
               <template v-if="p.uses.length">
                 Shown with
                 <template v-for="(u, ui) in p.uses" :key="ui">
-                  <RouterLink :to="{ name: 'entry', params: { id: u.entry_id } }" :title="u.meaning">{{ u.headword }}<sup v-if="u.homonym">{{ superscript(u.homonym) }}</sup></RouterLink><span class="muted"> ‘{{ u.meaning }}’</span>{{ ui < p.uses.length - 1 ? ', ' : '' }}
+                  <RouterLink :to="{ name: 'entry', params: { id: u.entry_id } }" :title="u.meaning">{{ oderian(u.headword) }}<sup v-if="u.homonym">{{ superscript(u.homonym) }}</sup></RouterLink><span class="muted"> ‘{{ u.meaning }}’</span>{{ ui < p.uses.length - 1 ? ', ' : '' }}
                 </template>
               </template>
               <span v-if="p.articles?.length" class="in-articles">

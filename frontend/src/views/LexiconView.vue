@@ -4,7 +4,7 @@ import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, r
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../lib/api.js'
 import { store, tagById, labelKind, period } from '../lib/store.js'
-import { toRasnas } from '../lib/rasnas.js'
+import { oderian, rasnas, respelled } from '../lib/settings.js'
 import { affixType, formatDate, genderAbbr, posAbbr, superscript, transAbbr } from '../lib/format.js'
 import CdsIcon from '../components/CdsIcon.vue'
 import PeriodTimeline from '../components/PeriodTimeline.vue'
@@ -54,14 +54,16 @@ function writeQuery(patch) {
   router.replace({ name: route.name, params: route.params, query: next })
 }
 
-const filterKey = computed(() => JSON.stringify(filters))
+// words are found by the spelling they are shown in, too
+const respelledSearch = computed(() => respelled.value && !!(filters.q || filters.starts || filters.ends || filters.contains))
+const filterKey = computed(() => JSON.stringify([filters, respelledSearch.value]))
 
 async function load(reset) {
   const seq = ++requestSeq
   loading.value = true
   failed.value = ''
   try {
-    const params = { q: filters.q, kind: filters.kind || 'word', sort: filters.sort, offset: reset ? 0 : rows.value.length, limit: PAGE }
+    const params = { q: filters.q, kind: filters.kind || 'word', sort: filters.sort, respelled: respelledSearch.value, offset: reset ? 0 : rows.value.length, limit: PAGE }
     for (const k of FILTER_PARAMS) {
       if (filters[k]) params[k] = BOOLEAN_PARAMS.has(k) ? 'true' : filters[k]
     }
@@ -84,7 +86,7 @@ watch(() => store.session.editor, () => load(true))
 // An entry was saved or deleted (in the pane): fetch the rows shown again, keeping the scroll.
 async function refresh() {
   const seq = ++requestSeq
-  const params = { q: filters.q, kind: filters.kind || 'word', sort: filters.sort }
+  const params = { q: filters.q, kind: filters.kind || 'word', sort: filters.sort, respelled: respelledSearch.value }
   for (const k of FILTER_PARAMS) {
     if (filters[k]) params[k] = BOOLEAN_PARAMS.has(k) ? 'true' : filters[k]
   }
@@ -299,10 +301,11 @@ function headerTitle(c) {
 // --- active filter chips
 const chips = computed(() =>
   FILTER_PARAMS.filter((k) => filters[k] && (k !== 'review' || store.session.editor))
-    .map((k) => ({ param: k, ...describeFilter(k, filters[k], GROUPS.value, entryNames) })),
+    .map((k) => ({ param: k, ...describeFilter(k, filters[k], GROUPS.value, shownNames.value) })),
 )
 // Headwords for “formed with #id” chips.
 const entryNames = reactive({})
+const shownNames = computed(() => Object.fromEntries(Object.entries(entryNames).map(([id, word]) => [id, oderian(word)])))
 watch(() => filters.formed_with, async (id) => {
   if (id && !entryNames[id]) {
     try {
@@ -463,7 +466,7 @@ watch([selectedId, listTitle], () => {
                   @click="toggleMenu(c)"
                 >
                   <span class="col-text">
-                    <span class="col-name">{{ c.label }}</span><span v-if="c.key !== 'id'" class="col-en">{{ c.en }}</span>
+                    <span class="col-name">{{ oderian(c.label) }}</span><span v-if="c.key !== 'id'" class="col-en">{{ c.en }}</span>
                   </span>
                   <span class="col-state">
                     <CdsIcon v-if="isFiltered(c)" name="Filter" class="state-on" label="Filtered" />
@@ -485,11 +488,11 @@ watch([selectedId, listTitle], () => {
             >
               <th class="gutter mono" scope="row">{{ r.id }}</th>
               <td class="c-word">
-                <RouterLink :to="{ name: 'entry', params: { id: r.id }, query: route.query }" class="word" @click.stop="activeIndex = i">{{ r.headword }}<sup v-if="r.homonym">{{ superscript(r.homonym) }}</sup></RouterLink>
-                <span v-if="r.forms.length" class="other-forms" :title="`Also ${r.forms.join(', ')}`"><span aria-hidden="true">+{{ r.forms.length }}</span><span class="visually-hidden">, also {{ r.forms.join(', ') }}</span></span>
+                <RouterLink :to="{ name: 'entry', params: { id: r.id }, query: route.query }" class="word" @click.stop="activeIndex = i">{{ oderian(r.headword) }}<sup v-if="r.homonym">{{ superscript(r.homonym) }}</sup></RouterLink>
+                <span v-if="r.forms.length" class="other-forms" :title="`Also ${oderian(r.forms.join(', '))}`"><span aria-hidden="true">+{{ r.forms.length }}</span><span class="visually-hidden">, also {{ oderian(r.forms.join(', ')) }}</span></span>
                 <span v-if="r.kind === 'affix' && !affixSheet" class="kind-tag">{{ affixType(r.headword) }}</span>
                 <CdsIcon v-if="r.needs_review" name="WarningAlt" class="review-icon" label="Needs review" />
-                <span class="rasnas word-rasnas" aria-hidden="true">{{ toRasnas(r.headword) }}</span>
+                <span class="rasnas word-rasnas" aria-hidden="true">{{ rasnas(r.headword) }}</span>
               </td>
               <td class="c-grammar">
                 <span v-for="(g, gi) in grammarLines(r)" :key="gi" class="gram-line"><span v-if="g.pos" class="gram-pos">{{ g.pos }}</span> <span class="gram-rest">{{ g.rest }}</span></span>
@@ -518,7 +521,7 @@ watch([selectedId, listTitle], () => {
         <div v-if="!loading && !rows.length && !failed" class="empty">
           <p class="cds--type-heading-03">No words found</p>
           <p v-if="chips.length">No {{ affixSheet ? 'affix' : 'word' }} matches all of these filters. <button type="button" class="linkish" @click="openFilters()">Change filters</button> or <button type="button" class="linkish" @click="clearAll">clear them all</button>.</p>
-          <p v-else>Try a different spelling: accents are optional, so <em>bags</em> finds <em>bāgs</em>.</p>
+          <p v-else>Try a different spelling: accents are optional, so <em>bags</em> finds <em>{{ oderian('bāgs') }}</em>.</p>
         </div>
         <div v-if="failed" class="empty error">{{ failed }}</div>
         <div ref="sentinel" class="sentinel">

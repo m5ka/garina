@@ -8,7 +8,7 @@ import { withoutMarks } from '../lib/scripts.js'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../lib/api.js'
 import { store, loadMeta, period, toast } from '../lib/store.js'
-import { toRasnas } from '../lib/rasnas.js'
+import { linkText, oderian, oderianCaption, oderianForms, rasnas } from '../lib/settings.js'
 import { affixType, formatDate, formatYear, formsWhat, superscript } from '../lib/format.js'
 import ActionMenu from './ActionMenu.vue'
 import CdsIcon from './CdsIcon.vue'
@@ -34,7 +34,6 @@ async function load() {
   revisions.value = null
   try {
     entry.value = await api.get(`/entries/${props.id}`)
-    setTitle(entry.value.headword)
     emit('loaded', entry.value)
   } catch (e) {
     entry.value = null
@@ -43,6 +42,7 @@ async function load() {
   }
 }
 watch(() => [props.id, store.session.editor], load, { immediate: true })
+watch(() => entry.value && oderian(entry.value.headword), (word) => { if (word) setTitle(word) })
 
 const first = computed(() => period(entry.value?.first_period))
 const isAffix = computed(() => entry.value?.kind === 'affix')
@@ -55,7 +55,7 @@ const derived = computed(() => {
   const all = entry.value?.derivatives || []
   return showAllDerived.value ? all : all.slice(0, DERIVED_PREVIEW)
 })
-const notesHtml = computed(() => renderMarkdown(entry.value?.notes))
+const notesHtml = computed(() => renderMarkdown(entry.value?.notes, { entryText: linkText(entry.value?.linked_words) }))
 
 // Pictures belong to meanings, but are shown together, floated beside the meanings (as on
 // Wiktionary): the first one, small, and the others as a row of tiny thumbnails; each says
@@ -69,7 +69,8 @@ const pictures = computed(() => {
     pos.glosses.forEach((g, gi) => {
       const walk = (gloss, label) => {
         for (const p of gloss.pictures || []) {
-          out.push({ ...p, ...captionOf(p), sense: meanings > 1 || label.includes('.') ? `${prefix}${label}` : '', meaning: gloss.text })
+          const c = captionOf(p)
+          out.push({ ...p, ...c, caption: oderianCaption(c.caption, c.translation), sense: meanings > 1 || label.includes('.') ? `${prefix}${label}` : '', meaning: gloss.text })
         }
         gloss.subsenses.forEach((s, si) => walk(s, `${label}.${si + 1}`))
       }
@@ -108,7 +109,7 @@ async function copyLink() {
 }
 
 // --- parts of speech in the wrong entry: split one off, or merge the entry into a homonym
-const numbered = (e) => e.headword + superscript(e.homonym)
+const numbered = (e) => oderian(e.headword) + superscript(e.homonym)
 const splittable = computed(() => {
   const parts = entry.value?.parts_of_speech.filter((p) => p.glosses.length) || []
   return parts.length > 1 ? parts : []
@@ -151,13 +152,13 @@ function split(pos) {
   const { id } = entry.value
   choosing.value = ''
   const etymology = splitOrigin.value
-  const subtitle = etymology === 'derived' ? `Its etymology is now just “${entry.value.headword}”.` : 'Check the etymology of both entries.'
+  const subtitle = etymology === 'derived' ? `Its etymology is now just “${oderian(entry.value.headword)}”.` : 'Check the etymology of both entries.'
   restructure(id, `/entries/${id}/split`, { pos_id: pos, etymology }, (e) => [`Split into ${numbered(e)}`, { subtitle }])
 }
 function merge(into) {
   const { id, headword } = entry.value
   choosing.value = ''
-  restructure(id, `/entries/${id}/merge`, { into }, () => [`Merged into one entry ${headword}`, { subtitle: 'Check its etymology.' }])
+  restructure(id, `/entries/${id}/merge`, { into }, () => [`Merged into one entry ${oderian(headword)}`, { subtitle: 'Check its etymology.' }])
 }
 
 async function loadRevisions() {
@@ -177,10 +178,10 @@ function senseNumbers(pos) {
         <CdsIcon name="Close" />
       </button>
       <template v-if="back != null || forward != null">
-        <button class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only" :disabled="back == null" :title="back ? `Back to ${back}` : 'Back'" aria-label="Back" @click="emit('back')">
+        <button class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only" :disabled="back == null" :title="back ? `Back to ${oderian(back)}` : 'Back'" aria-label="Back" @click="emit('back')">
           <CdsIcon name="ArrowLeft" />
         </button>
-        <button class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only" :disabled="forward == null" :title="forward ? `Forward to ${forward}` : 'Forward'" aria-label="Forward" @click="emit('forward')">
+        <button class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only" :disabled="forward == null" :title="forward ? `Forward to ${oderian(forward)}` : 'Forward'" aria-label="Forward" @click="emit('forward')">
           <CdsIcon name="ArrowRight" />
         </button>
       </template>
@@ -203,7 +204,7 @@ function senseNumbers(pos) {
       @close="choosing = ''"
       @choose="split"
     >
-      The part of speech you choose moves, with its meanings, to a new entry <strong>{{ entry.headword }}</strong>. Notes, see-also links and derived terms stay here.
+      The part of speech you choose moves, with its meanings, to a new entry <strong>{{ oderian(entry.headword) }}</strong>. Notes, see-also links and derived terms stay here.
       <template #more>
         <fieldset class="origins">
           <legend class="cds--label">Etymology of the new entry</legend>
@@ -244,11 +245,11 @@ function senseNumbers(pos) {
       </div>
 
       <header class="head">
-        <p class="rasnas big-rasnas" :title="`${entry.headword} in the Etruscan alphabet`">{{ toRasnas(entry.headword) }}</p>
-        <h1 class="headword">{{ entry.headword }}<sup v-if="entry.homonym">{{ superscript(entry.homonym) }}</sup></h1>
+        <p class="rasnas big-rasnas" :title="`${oderian(entry.headword)} in the Etruscan alphabet`">{{ rasnas(entry.headword) }}</p>
+        <h1 class="headword">{{ oderian(entry.headword) }}<sup v-if="entry.homonym">{{ superscript(entry.homonym) }}</sup></h1>
         <p v-if="isAffix || entry.forms.length" class="kind-line">
           <span v-if="isAffix" class="kind-badge">{{ affixKind }}</span>
-          <span v-if="entry.forms.length" class="forms">also <strong v-for="(f, i) in entry.forms" :key="f">{{ f }}{{ i < entry.forms.length - 1 ? ', ' : '' }}</strong></span>
+          <span v-if="entry.forms.length" class="forms">also <strong v-for="(f, i) in entry.forms" :key="f">{{ oderian(f) }}{{ i < entry.forms.length - 1 ? ', ' : '' }}</strong></span>
         </p>
         <div class="period-line">
           <PeriodTimeline :first="entry.first_period" :last="entry.last_period" size="lg" show-names />
@@ -285,7 +286,7 @@ function senseNumbers(pos) {
           <span class="pos-name">{{ isAffix ? (formsWhat(pos.pos) || affixKind) : (pos.pos || 'word') }}</span>
           <span v-if="grammarLine(pos)" class="pos-grammar">{{ grammarLine(pos) }}</span>
         </h2>
-        <p v-if="pos.inflection_notes" class="inflection"><span class="k">irregular / stem</span> <span class="mono">{{ pos.inflection_notes }}</span></p>
+        <p v-if="pos.inflection_notes" class="inflection"><span class="k">irregular / stem</span> <span class="mono">{{ oderianForms(pos.inflection_notes) }}</span></p>
         <ol class="senses">
           <GlossItem
             v-for="(g, gi) in pos.glosses"
@@ -349,7 +350,7 @@ function senseNumbers(pos) {
 
       <section v-if="entry.derivatives.length" class="block">
         <h3 class="block-title">
-          {{ isAffix ? `Words formed with ${entry.headword}` : 'Derived terms' }}
+          {{ isAffix ? `Words formed with ${oderian(entry.headword)}` : 'Derived terms' }}
           <span class="count">{{ entry.derivatives.length }}</span>
         </h3>
         <div class="chips"><EntryLinkChip v-for="d in derived" :key="d.id" :link="d" /></div>

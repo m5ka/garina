@@ -14,6 +14,7 @@ from . import wiktionary
 from .borrowings import LanguageIndex, language_key
 from .cognates import cognate_link, safe_url, wiktionary_page
 from .models import Borrowing, Cognate, Entry, EntryRoot, EtymologyLink, Example, Gloss, GlossPicture, Label, PartOfSpeech, Period, Picture, Revision, Root, SeeAlso, Tag
+from .spelling import caption, classical, classical_etymology, classical_forms, classical_links, known_spellings, linked_words
 from .text import (
     etymology_mentions, expand_form, gloss_key, headword_search_text, headword_sort_key, meaning_sort_key,
     normalise,
@@ -187,6 +188,8 @@ def _context(entry: Entry | None, index: LinkIndex) -> dict:
 
 def suggest_links(text: str, exclude_id: int | None = None) -> list[Entry]:
     """Find entries mentioned in an etymology text (for the editor); each with .derived set."""
+    known = known_spellings()
+    text = classical_etymology(text, known, known)
     index = LinkIndex()
     entry = Entry.objects.filter(pk=exclude_id).first() if exclude_id else None
     found, ambiguous = index.links_for(text, **_context(entry, index))
@@ -432,6 +435,7 @@ def serialize_entry(entry: Entry, *, editor: bool = False) -> dict:
         ],
         "roots": _serialize_entry_roots(entry),
         "notes": entry.notes,
+        "linked_words": linked_words(entry.notes),
         "date_added": entry.date_added,
         "source": entry.source,
         "first_period": first.slug if first else None,
@@ -550,7 +554,8 @@ def save_entry(data, *, user, entry: Entry | None = None, new_id: int | None = N
     periods = {p.slug: p for p in Period.objects.all()}
     tag_map = {t.id: t for t in Tag.objects.all()}
 
-    headword = _clean(data.headword)
+    # Oderian is stored in the classical spelling, however it was typed (see spelling.py)
+    headword = classical(_clean(data.headword))
     if not headword:
         raise ValidationFailed("The word itself (headword) can't be empty.")
     if not data.parts_of_speech:
@@ -584,9 +589,10 @@ def save_entry(data, *, user, entry: Entry | None = None, new_id: int | None = N
         entry = entry or Entry(pk=new_id, source=Entry.Source.MANUAL)
         entry.headword = headword
         entry.kind = data.kind
-        entry.forms = [f for f in (_clean(f) for f in data.forms) if f and f != headword]
-        entry.etymology = data.etymology or ""
-        entry.notes = data.notes or ""
+        entry.forms = [f for f in (classical(_clean(f)) for f in data.forms) if f and f != headword]
+        entry.etymology = classical_etymology(
+            data.etymology, known_spellings(pk__in=data.etymology_link_ids), known_spellings())
+        entry.notes = classical_links(data.notes or "")
         entry.date_added = data.date_added
         entry.needs_review = data.needs_review
         entry.review_note = data.review_note or ""
@@ -686,7 +692,7 @@ def save_entry(data, *, user, entry: Entry | None = None, new_id: int | None = N
                 ex = (old_examples.get(exdata.id) if exdata.id else None) or Example()
                 ex.gloss = g
                 ex.order = i
-                ex.text = exdata.text.strip()
+                ex.text = classical(exdata.text.strip())
                 ex.translation = exdata.translation or ""
                 ex.note = exdata.note or ""
                 ex.save()
@@ -702,7 +708,8 @@ def save_entry(data, *, user, entry: Entry | None = None, new_id: int | None = N
                         continue
                     kept.add(pdata.id)
                     link = links.get(pdata.id) or GlossPicture(gloss=g, picture_id=pdata.id)
-                    link.order, link.caption, link.translation = i, _clean(pdata.caption), _clean(pdata.translation)
+                    link.order, link.translation = i, _clean(pdata.translation)
+                    link.caption = caption(_clean(pdata.caption), link.translation)
                     link.save()
                 GlossPicture.objects.filter(gloss=g).exclude(picture_id__in=kept).delete()
 
@@ -717,7 +724,7 @@ def save_entry(data, *, user, entry: Entry | None = None, new_id: int | None = N
             p.gender = pdata.gender or ""
             p.transitivity = pdata.transitivity or ""
             p.stem = pdata.stem or ""
-            p.inflection_notes = pdata.inflection_notes or ""
+            p.inflection_notes = classical_forms(pdata.inflection_notes)
             for field, choices in (("pos", PartOfSpeech.Pos), ("gender", PartOfSpeech.Gender),
                                    ("transitivity", PartOfSpeech.Transitivity), ("stem", PartOfSpeech.Stem)):
                 value = getattr(p, field)

@@ -33,6 +33,7 @@ class ArticleLink(Schema):
 class ArticleOut(ArticleSummary):
     body: str
     pictures: list[PictureOut]  # the library pictures its body shows
+    linked_words: dict[int, list[str]] = {}  # spellings of the entries its body links to
     entries: list[EntryLink]  # entries that link here under “See also”
 
 

@@ -1,11 +1,12 @@
 <script setup>
 import { superscript } from '../lib/format.js'
+import { oderian } from '../lib/settings.js'
 defineProps({ link: Object })
 </script>
 
 <template>
   <RouterLink :to="{ name: 'entry', params: { id: link.id } }" class="link-chip">
-    <strong>{{ link.headword }}{{ superscript(link.homonym) }}</strong>
+    <strong>{{ oderian(link.headword) }}{{ superscript(link.homonym) }}</strong>
     <span class="g">{{ link.gloss }}</span>
   </RouterLink>
 </template>

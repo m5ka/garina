@@ -4,6 +4,7 @@
 import { computed } from 'vue'
 import { entryMatches, unmentionedLinks } from '../lib/etymology.js'
 import { superscript } from '../lib/format.js'
+import { oderian } from '../lib/settings.js'
 import CdsIcon from './CdsIcon.vue'
 
 const props = defineProps({
@@ -41,7 +42,7 @@ const unmentioned = computed(() => unmentionedLinks(props.text || '', props.link
 <template>
   <span class="etymology">
     <template v-for="(p, i) in parts" :key="i">
-      <RouterLink v-if="p.link" :to="{ name: 'entry', params: { id: p.link.id } }" class="ety-link" :title="p.form ? `${p.link.headword}${superscript(p.link.homonym)}: ${p.link.gloss}` : p.link.gloss">{{ p.text }}{{ p.form ? '' : superscript(p.link.homonym) }}</RouterLink>
+      <RouterLink v-if="p.link" :to="{ name: 'entry', params: { id: p.link.id } }" class="ety-link" :title="p.form ? `${oderian(p.link.headword)}${superscript(p.link.homonym)}: ${p.link.gloss}` : p.link.gloss">{{ oderian(p.text) }}{{ p.form ? '' : superscript(p.link.homonym) }}</RouterLink>
       <a
         v-else-if="p.wiki"
         :href="p.wiki.url"
@@ -55,7 +56,7 @@ const unmentioned = computed(() => unmentionedLinks(props.text || '', props.link
     <template v-if="unmentioned.length">
       <span class="see"> · see </span>
       <template v-for="(l, i) in unmentioned" :key="l.id">
-        <RouterLink :to="{ name: 'entry', params: { id: l.id } }" class="ety-link" :title="l.gloss">{{ l.headword }}{{ superscript(l.homonym) }}</RouterLink><template v-if="i < unmentioned.length - 1">, </template>
+        <RouterLink :to="{ name: 'entry', params: { id: l.id } }" class="ety-link" :title="l.gloss">{{ oderian(l.headword) }}{{ superscript(l.homonym) }}</RouterLink><template v-if="i < unmentioned.length - 1">, </template>
       </template>
     </template>
   </span>

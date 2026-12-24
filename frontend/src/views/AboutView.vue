@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { api } from '../lib/api.js'
 import { store } from '../lib/store.js'
 import { formatYear } from '../lib/format.js'
+import { oderian } from '../lib/settings.js'
 
 const stats = ref(null)
 onMounted(async () => {
@@ -42,7 +43,7 @@ const total = computed(() => months.value.reduce((a, b) => a + b.count, 0))
       Oderian is a fictional western Indo-European language. It took shape in the 6th century BC as the koiné of a trading
       culture on the river Oder, where speakers of early Celtic, Germanic and Balto-Slavic met, and grew into the language
       of a distinct Oderian people. They wrote it in a variation of the Etruscan alphabet, and the writings of the
-      traveller Glatēs in the 4th century BC set its literary standard.
+      traveller {{ oderian('Glatēs') }} in the 4th century BC set its literary standard.
     </p>
     <p class="lead">
       Classical Oderian died out as a living language at the end of the 1st century BC, but its written tradition carried

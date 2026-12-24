@@ -5,6 +5,7 @@ import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import CdsIcon from './CdsIcon.vue'
 import FilterFields from './FilterFields.vue'
 import { sectionParams } from '../lib/columns.js'
+import { oderian } from '../lib/settings.js'
 
 const props = defineProps({
   groups: { type: Array, required: true },
@@ -91,7 +92,7 @@ onMounted(async () => {
           >
             <CdsIcon :name="g.icon" class="group-icon" />
             <span class="group-label">{{ g.label }}</span>
-            <span v-if="g.native" class="native">{{ g.native }}</span>
+            <span v-if="g.native" class="native">{{ oderian(g.native) }}</span>
             <span v-if="activeIn(g)" class="badge" :aria-label="`${activeIn(g)} active`">{{ activeIn(g) }}</span>
             <CdsIcon name="ChevronDown" class="chev" />
           </button>

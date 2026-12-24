@@ -4,6 +4,7 @@
 import { onBeforeUnmount, reactive, watch } from 'vue'
 import { api } from '../lib/api.js'
 import { superscript } from '../lib/format.js'
+import { oderian, respelled } from '../lib/settings.js'
 import { splitList } from '../lib/columns.js'
 import CdsIcon from './CdsIcon.vue'
 
@@ -61,11 +62,11 @@ function visibleOptions(s) {
 
 // “Formed with”: pick an entry by typing its spelling
 async function findEntries(q) {
-  const found = await api.get('/lookup', { q, limit: 8 })
-  return found.map((e) => ({ value: e.id, label: e.headword + superscript(e.homonym), hint: e.gloss, serif: true }))
+  const found = await api.get('/lookup', { q, limit: 8, respelled: respelled.value })
+  return found.map((e) => ({ value: e.id, label: oderian(e.headword) + superscript(e.homonym), headword: e.headword, hint: e.gloss, serif: true }))
 }
 function pickEntry(s, o) {
-  props.names[o.value] = o.label
+  props.names[o.value] = o.headword
   emit('update', { [s.param]: String(o.value) })
 }
 </script>
@@ -159,7 +160,7 @@ function pickEntry(s, o) {
       <template v-else-if="s.type === 'entry'">
         <label class="cds--label" :for="`${idPrefix}-${s.param}`">{{ s.label }}</label>
         <div v-if="query[s.param]" class="picked-entry">
-          <RouterLink :to="{ name: 'entry', params: { id: query[s.param] } }" class="picked-name">{{ names[query[s.param]] || `#${query[s.param]}` }}</RouterLink>
+          <RouterLink :to="{ name: 'entry', params: { id: query[s.param] } }" class="picked-name">{{ oderian(names[query[s.param]]) || `#${query[s.param]}` }}</RouterLink>
           <button type="button" class="clear-text" :aria-label="`Clear ${s.label.toLowerCase()}`" @click="emit('update', { [s.param]: '' })"><CdsIcon name="Close" /></button>
         </div>
         <AppCombobox

@@ -2,7 +2,7 @@
 // giving that page access to this one (noopener) or telling it where the visitor came from.
 import { Marked, marked } from 'marked'
 import DOMPurify from 'dompurify'
-import { articleHtml } from './article.js'
+import { articleHtml, respellLinks } from './article.js'
 import { scripts } from './scripts.js'
 
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
@@ -32,8 +32,11 @@ const ALLOWED = {
   ADD_URI_SAFE_ATTR: ['start', 'align'],
 }
 
-export function renderMarkdown(text) {
-  return text ? DOMPurify.sanitize(marked.parse(text, { breaks: true }), ALLOWED) : ''
+// entryText: (text, entry id) => what a link to an entry says (see linkText in settings.js)
+export function renderMarkdown(text, { entryText } = {}) {
+  if (!text) return ''
+  const walkTokens = entryText && respellLinks(entryText)
+  return DOMPurify.sanitize(marked.parse(text, { breaks: true, walkTokens }), ALLOWED)
 }
 
 // One line of text with **bold**, *italics*, sub~script~ and super^script^ only (picture captions):

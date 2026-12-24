@@ -34,6 +34,19 @@ neo) are seeded by a migration.
 Beside the entries stands the **wiki** (`backend/wiki`): `Article` (title, address, Markdown text,
 topics as its categories), linked from entries under “See also”. See [The wiki](#the-wiki).
 
+## Spelling
+
+Oderian is stored in one spelling, the classical one (macrons, w and j, f). Visitors can choose
+another in the Settings, kept in their browser: medieval (acutes, u and i for w and j), and p for f.
+Only the site's display changes (`frontend/src/lib/oderian.js`, `settings.js`): wrap Oderian text in
+`oderian(…)` where it is shown, never where it is saved or compared. Editing forms always show the
+stored spelling.
+
+When an editor saves, the server puts what they typed back into the classical spelling
+(`backend/dictionary/spelling.py`): á → ā and p → f in headwords, other forms, irregular forms,
+examples and captions with a translation; in etymologies and links to entries, only in words the
+dictionary knows. A u or i typed for w or j can't be told from the vowel and stays as typed.
+
 ## Development
 
 Needs Python 3.14 with [uv](https://docs.astral.sh/uv/), and Node 20+ with npm.

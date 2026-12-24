@@ -11,8 +11,6 @@ import Launch from '@carbon/icons/es/launch/16.js'
 import Locked from '@carbon/icons/es/locked/20.js'
 import Lock from '@carbon/icons/es/locked/16.js'
 import UserAvatar from '@carbon/icons/es/user--avatar/20.js'
-import Asleep from '@carbon/icons/es/asleep/20.js'
-import Light from '@carbon/icons/es/light/20.js'
 import Shuffle from '@carbon/icons/es/shuffle/20.js'
 import ChartColumn from '@carbon/icons/es/chart--column/20.js'
 import Search from '@carbon/icons/es/search/16.js'
@@ -25,6 +23,7 @@ import ChevronDown from '@carbon/icons/es/chevron--down/16.js'
 import ChevronRight from '@carbon/icons/es/chevron--right/16.js'
 import Copy from '@carbon/icons/es/copy/16.js'
 import Settings from '@carbon/icons/es/settings/16.js'
+import Settings20 from '@carbon/icons/es/settings/20.js'
 import Checkmark from '@carbon/icons/es/checkmark/16.js'
 import Information from '@carbon/icons/es/information/16.js'
 import TextFont from '@carbon/icons/es/text--font/16.js'
@@ -51,9 +50,9 @@ import Split from '@carbon/icons/es/split/16.js'
 import Merge from '@carbon/icons/es/direction--merge/16.js'
 
 export const icons = {
-  Add, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Close, Edit, TrashCan, Launch, Locked, UserAvatar, Asleep,
-  Light, Shuffle, ChartColumn, Search, Filter, Tag, WarningAlt, Link, Time, ChevronDown,
-  ChevronRight, Copy, Settings, Checkmark, Information, TextFont, Book, Chat, Tree, ArrowsVertical,
+  Add, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Close, Edit, TrashCan, Launch, Locked, UserAvatar,
+  Shuffle, ChartColumn, Search, Filter, Tag, WarningAlt, Link, Time, ChevronDown,
+  ChevronRight, Copy, Settings, Settings20, Checkmark, Information, TextFont, Book, Chat, Tree, ArrowsVertical,
   SettingsAdjust, Lock, IndentMore, IndentLess, Image,
   TextBold, TextItalic, TextSubscript, TextSuperscript, ListBulleted, ListNumbered, Quotes, Document, Table,
   OverflowMenu, MagicWand, Split, Merge,

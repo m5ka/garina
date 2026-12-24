@@ -406,6 +406,11 @@ function senseNumbers(pos) {
   background: var(--cds-background);
   border-bottom: 1px solid var(--cds-border-subtle-01);
 }
+/* the “⋯” menu, as large as the Carbon buttons beside it */
+.entry-toolbar :deep(.dots) {
+  width: 3rem;
+  height: 3rem;
+}
 .spacer {
   flex: 1;
 }

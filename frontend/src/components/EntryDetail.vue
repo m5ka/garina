@@ -18,6 +18,7 @@ import GlossItem from './GlossItem.vue'
 import EtymologyText from './EtymologyText.vue'
 import EntryLinkChip from './EntryLinkChip.vue'
 import PictureViewer from './PictureViewer.vue'
+import SplitModal from './SplitModal.vue'
 
 // back / forward: null when there is nowhere to go, else the headword there ('' if not known yet)
 const props = defineProps({ id: Number, query: Object, back: String, forward: String })
@@ -108,7 +109,6 @@ async function copyLink() {
 }
 
 // --- parts of speech in the wrong entry: split one off, or merge the entry into a homonym
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 const shorten = (text) => (text.length > 40 ? `${text.slice(0, 39).trimEnd()}…` : text)
 const numbered = (e) => e.headword + superscript(e.homonym)
 const splittable = computed(() => {
@@ -116,10 +116,12 @@ const splittable = computed(() => {
   return parts.length > 1 ? parts : []
 })
 const actions = computed(() => [
-  ...splittable.value.map((p) => ({ label: `Split off ${p.pos || 'part of speech'} “${shorten(p.glosses[0].text)}”`, icon: 'Split', run: () => split(p) })),
+  ...(splittable.value.length ? [{ label: 'Split entry…', icon: 'Split', run: () => { splitting.value = true } }] : []),
   ...(entry.value?.homonyms || []).map((h) => ({ label: `Merge into ${numbered(h)} “${shorten(h.gloss)}”`, icon: 'Merge', run: () => merge(h) })),
 ])
 const working = ref(false)
+const splitting = ref(false) // choosing what to split off
+watch(() => props.id, () => { splitting.value = false })
 async function restructure(id, url, body, done) {
   if (working.value) return
   working.value = true
@@ -137,15 +139,10 @@ async function restructure(id, url, body, done) {
     working.value = false
   }
 }
-async function split(p) {
-  const { id, headword } = entry.value
-  const ok = await askConfirm({
-    label: headword,
-    title: `Make the ${p.pos || 'part of speech'} an entry of its own?`,
-    body: `“${shorten(p.glosses[0].text)}”${p.glosses.length > 1 ? ` and ${plural(p.glosses.length - 1, 'other meaning', 'other meanings')}` : ''} will move to a new entry ${headword}. It gets a copy of the etymology and cognates; notes, see-also links and derived terms stay here.`,
-    confirmText: 'Split',
-  })
-  if (ok) restructure(id, `/entries/${id}/split`, { pos_id: p.id }, (e) => [`Split into ${numbered(e)}`, { subtitle: 'Check the etymology of both entries.' }])
+function split(p) {
+  const { id } = entry.value
+  splitting.value = false
+  restructure(id, `/entries/${id}/split`, { pos_id: p.id }, (e) => [`Split into ${numbered(e)}`, { subtitle: 'Check the etymology of both entries.' }])
 }
 async function merge(h) {
   const { id, headword } = entry.value
@@ -190,6 +187,8 @@ function senseNumbers(pos) {
       </RouterLink>
       <ActionMenu v-if="store.session.editor && actions.length" :items="actions" label="Split or merge this entry" />
     </div>
+
+    <SplitModal v-if="splitting && entry" :entry="entry" :parts="splittable" @close="splitting = false" @split="split" />
 
     <div v-if="error" class="pad error">{{ error }}</div>
     <div v-else-if="!entry" class="pad"><cds-skeleton-text heading></cds-skeleton-text><cds-skeleton-text paragraph lines="6"></cds-skeleton-text></div>

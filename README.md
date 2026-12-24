@@ -174,7 +174,7 @@ What the importer does:
 - **Merging rows.** Rows with the same spelling become one entry with several parts of speech when
   their etymology is identical, or when one row's etymology is just the other word (alnas adj. → alnas
   pron.). Otherwise they stay separate homonyms.
-  Where that went wrong, editors correct it with “⋯” on the word's page. *Split off* makes a part of
+  Where that went wrong, editors correct it with “⋯” on the word's page. *Split entry* makes a part of
   speech an entry of its own, with a copy of the etymology, languages, roots and cognates. *Merge
   into* adds the entry's parts of speech to a homonym: what both have is joined, links to the entry
   (etymologies, synonyms, notes, wiki articles) lead to the homonym, and the entry is removed. A

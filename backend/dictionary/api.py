@@ -108,6 +108,7 @@ class EntryFilters(Schema):
     contains: str = ""
     # grammar
     pos: str = ""
+    multi_pos: bool = False  # more than one part of speech, e.g. both noun and adjective
     gender: str = ""
     transitivity: str = ""
     stem: str = ""
@@ -234,6 +235,9 @@ def filtered_entries(request, f: EntryFilters):
     # -- grammar
     if f.pos:
         qs = qs.filter(Exists(poses.filter(pos__in=_list(f.pos))))
+    if f.multi_pos:  # different ones: two noun sections (say, of different genders) don't count
+        qs = qs.filter(pk__in=PartOfSpeech.objects.exclude(pos="").values("entry_id")
+                       .annotate(kinds=Count("pos", distinct=True)).filter(kinds__gt=1).values("entry_id"))
     if f.gender or f.transitivity:
         # one column (bugatis): picking “feminine” and “transitive” shows either
         qs = qs.filter(Exists(poses.filter(

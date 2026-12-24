@@ -169,6 +169,24 @@ class EditingTests(TestCase):
         # an explicit sort overrides search relevance
         self.assertEqual(words(q="e", sort="-headword"), ["gentis", "bugatei", "arnilaubam"])
 
+    def test_multiple_parts_of_speech_filter(self):
+        def create(headword, *parts):
+            self.create(headword=headword, etymology="", parts_of_speech=[
+                {**p, "glosses": [{"text": "x", "first_period": "classical"}]} for p in parts])
+
+        create("noun", {"pos": "noun"})
+        create("twonouns", {"pos": "noun", "gender": "masculine"}, {"pos": "noun", "gender": "feminine"})
+        create("nounadjective", {"pos": "noun"}, {"pos": "adjective"})
+        create("verbadverb", {"pos": "verb"}, {"pos": "adverb"})
+
+        def words(**params):
+            r = self.client.get("/api/entries", {"multi_pos": "1", "sort": "headword", **params}).json()
+            self.assertEqual(r["count"], len(r["items"]))
+            return [i["headword"] for i in r["items"]]
+
+        self.assertEqual(words(), ["nounadjective", "verbadverb"])
+        self.assertEqual(words(pos="noun"), ["nounadjective"])  # a noun and something else
+
     def test_etymology_links_and_derivatives(self):
         base = self.create(headword="laubam", etymology="", parts_of_speech=[{"pos": "noun", "glosses": [
             {"text": "leaf", "first_period": "classical"}]}])

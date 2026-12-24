@@ -344,11 +344,12 @@ function onDrop(g, e) {
   color: var(--cds-text-helper);
   font-size: 0.75rem;
 }
+/* framed in its period's colour, continuing the bar on the left; blue is left to the focused field */
 .open {
-  outline: 2px solid var(--cds-focus);
-  outline-offset: -2px;
+  border: 1px solid color-mix(in srgb, var(--period) 60%, transparent);
+  border-left: 0;
   margin-bottom: 0.25rem;
-  &.dropping { outline-style: dashed; }
+  &.dropping { outline: 2px dashed var(--cds-focus); outline-offset: -2px; }
 }
 .main {
   padding: 0.75rem 0.5rem 0 0.5rem;

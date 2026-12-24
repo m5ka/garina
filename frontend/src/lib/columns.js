@@ -39,6 +39,7 @@ export function filterGroups(meta, { affixes = false, editor = false } = {}) {
       key: 'grammar', label: 'Grammar', native: 'gnātis', icon: 'Book',
       sections: [
         { type: 'multi', param: 'pos', label: 'Part of speech', options: meta.pos, columns: 2 },
+        { type: 'check', param: 'multi_pos', label: 'Multiple parts of speech', help: 'Used as more than one, e.g. both noun and adjective.' },
         { type: 'multi', param: 'gender', label: 'Gender', options: meta.genders, columns: 2 },
         { type: 'multi', param: 'transitivity', label: 'Valency', options: meta.transitivities, columns: 2 },
         { type: 'multi', param: 'stem', label: 'Stem', options: meta.stems, columns: 2 },
@@ -157,7 +158,7 @@ export function columns(meta, opts = {}) {
     col('word', 'urdā', affixes ? 'affix' : 'word', 'c-word', 'headword', ['starts', 'ends', 'contains', 'homonyms']),
     // part of speech, gender or valency, and stem in one column: “n. m · a-stem”
     col('grammar', 'gnātis', affixes ? 'forms' : 'grammar', 'c-grammar', ['pos', 'gender', 'stem'],
-      ['pos', 'gender', 'transitivity', 'stem']),
+      ['pos', 'multi_pos', 'gender', 'transitivity', 'stem']),
     col('meaning', 'meinam', affixes ? 'usage' : 'meaning', 'c-meaning', 'meaning', ['meaning', 'label', 'examples', 'synonyms']),
     col('period', 'laiqam', 'period', 'c-period', 'period', ['origin', 'period', 'later', 'obsolete']),
     col('tags', 'genai', 'topics', 'c-tags', 'tags', ['tag']),
@@ -167,11 +168,11 @@ export function columns(meta, opts = {}) {
 
 /** Every filter parameter, in the order chips are shown. */
 export const FILTER_PARAMS = [
-  'starts', 'ends', 'contains', 'homonyms', 'pos', 'gender', 'transitivity', 'stem', 'meaning', 'tag', 'label',
+  'starts', 'ends', 'contains', 'homonyms', 'pos', 'multi_pos', 'gender', 'transitivity', 'stem', 'meaning', 'tag', 'label',
   'examples', 'synonyms', 'origin', 'period', 'later', 'obsolete', 'date_from', 'date_to', 'etym_type', 'language', 'cognate',
   'root', 'borrow_kind', 'borrowed', 'formed_with', 'etymology', 'review', 'no_root',
 ]
-export const BOOLEAN_PARAMS = new Set(['examples', 'synonyms', 'homonyms', 'later', 'obsolete', 'review', 'borrowed', 'no_root'])
+export const BOOLEAN_PARAMS = new Set(['examples', 'synonyms', 'homonyms', 'multi_pos', 'later', 'obsolete', 'review', 'borrowed', 'no_root'])
 
 /** Query parameters a section writes (a date range writes two). */
 export const sectionParams = (s) => (s.to ? [s.param, s.to] : [s.param])
@@ -189,6 +190,7 @@ export function describeFilter(param, value, groups, names = {}) {
     ends: () => `ends with “${value}”`,
     contains: () => `contains “${value}”`,
     pos: list,
+    multi_pos: () => 'multiple parts of speech',
     gender: list,
     transitivity: list,
     stem: () => `${list()} stem`,

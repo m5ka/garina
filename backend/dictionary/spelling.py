@@ -1,9 +1,9 @@
 """Keeping Oderian words in one spelling.
 
 The site can show Oderian in other spellings (frontend/src/lib/oderian.js): p for f, and medieval
-acutes for macrons, with u and i for w and j. What is stored is always the classical one, so an
-editor who types what they see (“pátar”) saves “fātar”. A u or i standing for w or j can't be told
-from the vowel, so those are left as typed.
+acutes for macrons, with u and i for w and j. What is stored is what an editor typed, but for the
+acutes, which become macrons: “pátar” is saved as “pātar”. Nothing else is changed: a p is a p (a
+dialect may have one), and a u or i standing for w or j can't be told from the vowel.
 """
 
 import re
@@ -19,9 +19,15 @@ _P = str.maketrans("pP", "fF")
 
 
 def classical(text: str | None) -> str:
-    """A text that is all Oderian, in the classical spelling: pátar → fātar."""
+    """A text that is all Oderian, with macrons for acutes: fátar → fātar."""
     decomposed = unicodedata.normalize("NFD", text or "")
-    return unicodedata.normalize("NFC", _ACUTE.sub("\u0304", decomposed)).translate(_P)
+    return unicodedata.normalize("NFC", _ACUTE.sub("\u0304", decomposed))
+
+
+def f_for_p(text: str) -> str:
+    """The same with f for p, as a visitor may see fātar as pātar. Only for finding words: what is
+    saved keeps its p."""
+    return classical(text).translate(_P)
 
 
 # English in the notes on irregular forms (“pl. patres”, “i-stem, past only”).
@@ -72,7 +78,7 @@ def classical_etymology(text: str, linked: set[str], known: set[str]) -> str:
 
     It also has English and words of other languages in it, so a word is only respelled when that
     gives a word of the dictionary: one the entry is linked to, or any that stands by itself
-    between separators (“patar "father" + -is”). Quoted glosses, reconstructions and the words
+    between separators (“fátar "father" + -is”). Quoted glosses, reconstructions and the words
     after a language's name (latin pater) stay as they are.
     """
     text = text or ""

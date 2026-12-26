@@ -7,6 +7,8 @@ const editorOnly = async (to) => {
   if (!store.session.editor) await loadSession()
   if (!store.session.editor) {
     store.signInOpen = true
+    if (to.name === 'variety-edit') return { name: 'variety', params: { slug: to.params.slug } }
+    if (to.name === 'variety-new') return { name: 'about' }
     if (to.params.slug) return { name: 'wiki-article', params: { slug: to.params.slug } }
     if (to.name === 'wiki-new') return { name: 'wiki' }
     return to.params.id ? { name: 'entry', params: { id: to.params.id } } : { name: 'lexicon' }
@@ -24,7 +26,7 @@ function whenTallEnough(position) {
     check()
   })
 }
-const isWiki = (route) => String(route.name || '').startsWith('wiki')
+const isPage = (route) => /^(wiki|variety)/.test(String(route.name || ''))
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -35,7 +37,7 @@ export const router = createRouter({
       return heading ? { el: heading, top: 64 } : false // 64: below the site's header
     }
     // (the word list scrolls within itself)
-    return isWiki(to) || isWiki(from) ? { top: 0 } : false
+    return isPage(to) || isPage(from) ? { top: 0 } : false
   },
   routes: [
     { path: '/', name: 'lexicon', component: LexiconView },
@@ -56,6 +58,10 @@ export const router = createRouter({
     { path: '/wiki/new', name: 'wiki-new', component: () => import('./views/WikiEditor.vue'), beforeEnter: editorOnly },
     { path: '/wiki/:slug', name: 'wiki-article', component: () => import('./views/WikiArticle.vue') },
     { path: '/wiki/:slug/edit', name: 'wiki-edit', component: () => import('./views/WikiEditor.vue'), beforeEnter: editorOnly },
+    // “new” is not an address a variety can have: see RESERVED_SLUGS in backend/dictionary/varieties.py
+    { path: '/variety/new', name: 'variety-new', component: () => import('./views/VarietyEditor.vue'), beforeEnter: editorOnly },
+    { path: '/variety/:slug', name: 'variety', component: () => import('./views/VarietyView.vue') },
+    { path: '/variety/:slug/edit', name: 'variety-edit', component: () => import('./views/VarietyEditor.vue'), beforeEnter: editorOnly },
     { path: '/about', name: 'about', component: () => import('./views/AboutView.vue'), meta: { title: 'About' } },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

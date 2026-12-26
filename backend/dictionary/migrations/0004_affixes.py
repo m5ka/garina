@@ -28,13 +28,5 @@ class Migration(migrations.Migration):
     ]
 
 
-def fill(apps, schema_editor):
-    # Uses the real model to share the computation with the importer (hyphen-free sort keys,
-    # search text including other forms). If a later migration changes the Entry fields this
-    # reads, turn this into a no-op and refresh there instead.
-    from dictionary.services import refresh_all_search
-
-    refresh_all_search()
-
-
-Migration.operations.append(migrations.RunPython(fill, migrations.RunPython.noop))
+# The search and sort fields were filled in here with refresh_all_search(). It now also reads the
+# forms in varieties, so 0019 does it, once their table exists.

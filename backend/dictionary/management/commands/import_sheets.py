@@ -21,7 +21,7 @@ from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.db import connection, transaction
 
-from dictionary.models import Entry, Example, Gloss, Label, Language, PartOfSpeech, Period, Revision, Tag
+from dictionary.models import Entry, Example, Gloss, Label, Language, PartOfSpeech, Period, Revision, Tag, Variety
 from dictionary.borrowings import LanguageIndex
 from dictionary.services import refresh_all_search, relink_etymologies
 from dictionary.text import add_pie_prefix, flatten, gloss_key, label_kind, normalise, parse_gloss_cell, split_forms
@@ -471,6 +471,12 @@ class Command(BaseCommand):
                     f"The wiki has {articles} articles. --replace gives entries and topics new numbers, so "
                     "the articles would lose their categories and their links to entries could lead to "
                     "other words. If that is really what you want, add --discard-app-edits.")
+            varieties = Variety.objects.count()
+            if varieties and not opts["discard_app_edits"]:
+                raise CommandError(
+                    f"There are {varieties} varieties of Oderian. --replace would delete the words' forms in "
+                    "them, and links to entries on their pages could lead to other words. If that is really "
+                    "what you want, add --discard-app-edits.")
             call_command("backup_db", label="pre-import", stdout=self.stdout)
 
         with transaction.atomic():

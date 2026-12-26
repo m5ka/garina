@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from .models import Entry, Gloss, Revision, Tag
 from .services import _json_safe, entry_queryset, serialize_entry
-from .spelling import classical
+from .spelling import classical, f_for_p
 from .text import normalise
 
 MAX_WORDS = 5000
@@ -38,9 +38,9 @@ def match_words(words: list[str]) -> dict:
 
     found, unaccented, missing, ambiguous = {}, [], [], []
     for word in words:
-        ids = next((exact[w] for w in (word, word.lower(), classical(word), classical(word.lower())) if w in exact), None)
+        ids = next((exact[w] for w in (word, word.lower(), classical(word), classical(word.lower()), f_for_p(word), f_for_p(word.lower())) if w in exact), None)
         if not ids:
-            spellings = loose.get(normalise(word)) or loose.get(normalise(classical(word)), set())
+            spellings = loose.get(normalise(word)) or loose.get(normalise(f_for_p(word)), set())
             if len(spellings) > 1:
                 ambiguous.append(word)  # several accented spellings: don't guess
                 continue

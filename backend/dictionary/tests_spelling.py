@@ -1,4 +1,4 @@
-"""Oderian typed in another spelling is stored in the classical one."""
+"""Oderian is stored as typed, but with macrons for acutes; searches also know its other spellings."""
 
 from django.test import TestCase, override_settings
 
@@ -9,12 +9,12 @@ from .tests import SignedInEditor
 
 class ClassicalTests(TestCase):
     def test_words(self):
-        for typed, stored in [("pátar", "fātar"), ("Pa\u0301tar", "Fātar"), ("fātar", "fātar"), ("-{p,d}ám", "-{f,d}ām"),
+        for typed, stored in [("pátar", "pātar"), ("Pa\u0301tar", "Pātar"), ("fātar", "fātar"), ("-{p,d}ám", "-{p,d}ām"),
                               ("ćhaj", "ćhaj"), ("wadjas", "wadjas"), ("", ""), (None, "")]:
             self.assertEqual(classical(typed), stored)
 
     def test_irregular_forms(self):
-        self.assertEqual(classical_forms("pl. pátres, past pepar·, i-stem"), "pl. fātres, past fefar·, i-stem")
+        self.assertEqual(classical_forms("pl. pátres, past pepar·, i-stem"), "pl. pātres, past pepar·, i-stem")
 
 
 @override_settings(GARINA_REQUIRE_2FA=False)
@@ -33,17 +33,17 @@ class SpellingApiTests(SignedInEditor, TestCase):
             "examples": [{"text": "Pátar esti", "translation": "papa is"}],
             "pictures": [{"id": picture.id, "caption": "**pátar**", "translation": "a papa"}]})
         g = e["parts_of_speech"][0]["glosses"][0]
-        self.assertEqual((e["headword"], e["forms"]), ("fātar", ["fāter"]))
-        self.assertEqual(e["parts_of_speech"][0]["inflection_notes"], "pl. fātres")
-        self.assertEqual((g["text"], g["examples"][0]["text"], g["examples"][0]["translation"]), ("papa, père", "Fātar esti", "papa is"))
-        self.assertEqual(g["pictures"][0]["caption"], "**fātar**")
+        self.assertEqual((e["headword"], e["forms"]), ("pātar", ["pāter", "fātar"]))
+        self.assertEqual(e["parts_of_speech"][0]["inflection_notes"], "pl. pātres")
+        self.assertEqual((g["text"], g["examples"][0]["text"], g["examples"][0]["translation"]), ("papa, père", "Pātar esti", "papa is"))
+        self.assertEqual(g["pictures"][0]["caption"], "**pātar**")
 
     def test_untranslated_caption_is_kept(self):
         picture = Picture.objects.create(name="a", width=1, height=1, thumb_width=1, thumb_height=1)
         r = self.client.put(f"/api/pictures/{picture.id}", {"description": "A café, Paris"}, content_type="application/json")
         self.assertEqual(r.json()["description"], "A café, Paris")
         r = self.client.put(f"/api/pictures/{picture.id}", {"description": "pátar", "translation": "papa"}, content_type="application/json")
-        self.assertEqual(r.json()["description"], "fātar")
+        self.assertEqual(r.json()["description"], "pātar")
 
     def test_etymology(self):
         Language.objects.get_or_create(name="latin")
@@ -52,22 +52,24 @@ class SpellingApiTests(SignedInEditor, TestCase):
         self.word("fater")
         self.word("-fis", kind="affix")
         for typed, stored in [
-            ('pátar "papa pátar" + -pis', 'fātar "papa pátar" + -fis'),
-            ("p[á]tar + -pis; cf. pátar", "f[ā]tar + -fis; cf. fātar"),
+            ('fátar "papa fátar" + -pis', 'fātar "papa fátar" + -pis'),
+            ("f[á]tar + -fis; cf. fátar", "f[ā]tar + -fis; cf. fātar"),
+            ("patar + -pis; cf. pātar", "patar + -pis; cf. pātar"),
             ("latin pater; pie *ph₂tḗr", "latin pater; pie *ph₂tḗr"),
-            ("part of a compound, perhaps pátar", "part of a compound, perhaps pátar"),
-            ("nopar + pátar", "nopar + fātar"),
+            ("part of a compound, perhaps fátar", "part of a compound, perhaps fátar"),
+            ("nopar + fátar", "nopar + fātar"),
         ]:
             self.assertEqual(self.word("x", etymology=typed)["etymology"], stored)
-        e = self.word("y", etymology="perhaps from pátar, in part", etymology_link_ids=[father["id"]])
+        e = self.word("y", etymology="perhaps from fátar, in part", etymology_link_ids=[father["id"]])
         self.assertEqual(e["etymology"], "perhaps from fātar, in part")
-        r = self.client.post("/api/etymology/suggest", {"text": "from pátar"}, content_type="application/json")
+        r = self.client.post("/api/etymology/suggest", {"text": "from fátar"}, content_type="application/json")
         self.assertEqual([x["id"] for x in r.json()], [father["id"]])
 
     def test_links_in_markdown(self):
         father = self.word("fātar")["id"]
-        text = f"[pátar](/entry/{father}), [the papa word](/entry/{father}), [pátar](https://a.example), pátar"
-        fixed = text.replace("[pátar](/entry", "[fātar](/entry")
+        text = (f"[fátar](/entry/{father}), [the papa word](/entry/{father}), [patar](/entry/{father}), "
+                "[fátar](https://a.example), fátar")
+        fixed = text.replace("[fátar](/entry", "[fātar](/entry")
         e = self.word("x", notes=text)
         self.assertEqual(e["notes"], fixed)
         self.assertEqual(e["linked_words"], {str(father): ["fātar"]})
@@ -94,6 +96,20 @@ class SpellingApiTests(SignedInEditor, TestCase):
         self.assertEqual(words("/api/lookup", q="pát"), ["fātar"])
         self.assertEqual(words("/api/lookup", q="uad"), [])
         self.assertEqual(words("/api/lookup", q="uad", respelled=True), ["wādjas"])
+
+    def test_words_with_a_p(self):
+        self.word("pātar")
+        self.word("fātar")
+        for respelled in (False, True):
+            for q in ("pā", "pá"):
+                found = self.client.get("/api/entries", {"starts": q, "respelled": respelled}).json()["items"]
+                self.assertEqual({i["headword"] for i in found}, {"pātar", "fātar"})
+        self.assertEqual(self.ids(starts="fā"), ["fātar"])
+        self.assertEqual(self.ids(q="patar"), ["pātar"])
+        from .bulk import match_words
+
+        by_id = dict(Entry.objects.values_list("pk", "headword"))
+        self.assertEqual([by_id[pk] for pk in match_words(["pátar"])["found"]["pátar"]], ["pātar"])
 
     def test_pasted_words(self):
         self.word("fātar")

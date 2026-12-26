@@ -23,4 +23,4 @@ class Migration(migrations.Migration):
     ]
 
 
-# The new fields are filled by 0004, which runs refresh_all_search() once all fields exist.
+# The new fields are filled by 0019, which runs refresh_all_search() once all it reads exists.

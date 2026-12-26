@@ -1,6 +1,6 @@
-// Oderian words in another spelling than the one they are stored in, which is always the
-// classical one (macrons, w and j, f): this is only how they are shown. What an editor types in
-// another spelling is put back by the server (backend/dictionary/spelling.py).
+// Oderian words in another spelling than the one they are stored in, normally the classical one
+// (macrons, w and j, f): this is only how they are shown. What an editor types is saved as it is,
+// but with macrons for acutes (backend/dictionary/spelling.py).
 
 export const ORTHOGRAPHIES = ['classical', 'medieval']
 export const REFLEXES = ['f', 'p'] // of Proto-Indo-European *p
@@ -15,11 +15,10 @@ export function respell(text, { orthography = 'classical', reflex = 'f' } = {}) 
   return out
 }
 
-/** The spelling that is stored, from any other: pátar → fātar. (A u or i for w or j can't be told
- * from the vowel.) Keep in step with `classical` in backend/dictionary/spelling.py. */
+/** What is stored of what an editor types: macrons for acutes, fátar → fātar; anything else stays,
+ * a p too. Keep in step with `classical` in backend/dictionary/spelling.py. */
 export function classical(text) {
   return String(text ?? '').normalize('NFD').replace(/([aeiouyv])\u0301/gi, '$1\u0304').normalize('NFC')
-    .replace(/p/g, 'f').replace(/P/g, 'F')
 }
 
 const LETTERS = /[\p{L}\p{M}]+/gu

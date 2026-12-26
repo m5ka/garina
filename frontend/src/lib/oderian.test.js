@@ -22,10 +22,10 @@ test('p for f, alone and with the medieval spelling', () => {
   assert.equal(respell('fātar', { ...medieval, reflex: 'p' }), 'pátar')
 })
 
-test('back to the classical spelling', () => {
-  assert.equal(classical('Pátar -{p,d}ám'), 'Fātar -{f,d}ām')
+test('typed words get macrons for acutes, and keep their p', () => {
+  assert.equal(classical('Pátar -{p,d}ám'), 'Pātar -{p,d}ām')
   assert.equal(classical('ćhaj'), 'ćhaj')
-  assert.equal(classical(respell('fātar', { ...medieval, reflex: 'p' })), 'fātar')
+  assert.equal(classical(respell('fātar', medieval)), 'fātar')
 })
 
 test('irregular forms keep their grammar terms', () => {

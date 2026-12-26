@@ -29,17 +29,19 @@ from .homonyms import merge_entry, split_entry
 from .roots import fill_status, root_clash, serialize_roots, starred, start_fill
 from .borrowings import LanguageIndex, detect, language_key
 from .cognates import wiktionary_name
-from .models import Borrowing, Cognate, Entry, EntryRoot, EtymologyLink, Example, Gloss, Label, Language, PartOfSpeech, Period, Revision, Root, Tag
+from .models import Borrowing, Cognate, Entry, EntryRoot, EtymologyLink, Example, Gloss, Label, Language, PartOfSpeech, Period, Revision, Root, Tag, Variety
 from .schemas import (
     DetectedBorrowing, EntryIdCheck, EntryIn, RootIn, RootOut, EntryLink, EntryOut, EntryPage, LabelIn, LabelOut, LanguageIn,
-    CommonsIn, LanguageMergeIn, LanguageOut, MetaOut, PictureDetailsIn, PictureOut, RevisionOut, TagIn, TagOut, WiktionaryPreview,
+    CommonsIn, LanguageMergeIn, LanguageOut, MetaOut, PictureDetailsIn, PictureOut, RevisionOut, TagIn, TagOut, VarietyIn, VarietyOut, VarietyPage,
+    WiktionaryPreview,
 )
 from .services import (
     delete_entry, entry_queryset, homonym_numbers, link_summary, save_entry, serialize_entry,
     serialize_row, suggest_links,
 )
-from .spelling import caption, classical, loose, loose_column
+from .spelling import caption, classical, f_for_p, loose, loose_column
 from .text import normalise
+from .varieties import delete_variety, find_variety, save_variety, serialize_varieties, serialize_variety
 
 router = Router(tags=["dictionary"])
 
@@ -91,6 +93,7 @@ def meta(request):
             for lang in Language.objects.annotate(entry_count=Count("borrowings__entry", distinct=True),
                                                   cognate_count=Count("cognates__entry", distinct=True))
         ],
+        "varieties": serialize_varieties(),
     }
 
 
@@ -217,10 +220,10 @@ def _word_filter(field_value: str, lookup: str, respelled: bool = False) -> Q:
     value = classical(typed)
     if normalise(value) != value.lower():
         column, value = "headword", value.lower()
-        exact = Q(**{f"headword__i{lookup}": value})
+        exact = Q(**{f"headword__i{lookup}": value}) | Q(**{f"headword__i{lookup}": f_for_p(value)})
     else:
         column, value = "search_headword", normalise(value)
-        exact = Q(**{f"search_headword__{lookup}": value}) | Q(**{f"search_headword__{lookup}": normalise(typed)})
+        exact = Q(**{f"search_headword__{lookup}": value}) | Q(**{f"search_headword__{lookup}": f_for_p(value)})
     return exact | Q(**{f"loose_{column}__{lookup}": loose(value)}) if respelled else exact
 
 
@@ -469,7 +472,7 @@ def lookup(request, q: str = "", limit: int = 15, respelled: bool = False):
     needle = normalise(q[:120]).strip("-")
     if not needle:
         return []
-    match = Q(search_headword__startswith=needle) | Q(search_headword__startswith=normalise(classical(needle)))
+    match = Q(search_headword__startswith=needle) | Q(search_headword__startswith=f_for_p(needle))
     if respelled:
         match |= Q(loose_word__startswith=loose(needle))
     qs = (Entry.objects.alias(loose_word=loose_column("search_headword")).filter(match)
@@ -945,6 +948,36 @@ def roots_fill(request):
 
 
 # ---------------------------------------------------------------------------
+# Varieties (dialects) of Oderian, each with a page about it
+# ---------------------------------------------------------------------------
+
+@router.get("/varieties", response=list[VarietyOut])
+def list_varieties(request):
+    return serialize_varieties()
+
+
+@router.post("/varieties", response={201: VarietyPage}, auth=editor_auth)
+def create_variety(request, data: VarietyIn):
+    return 201, serialize_variety(save_variety(data, user=request.auth))
+
+
+@router.get("/varieties/{slug}", response=VarietyPage)
+def get_variety(request, slug: str):
+    return serialize_variety(find_variety(slug))
+
+
+@router.put("/varieties/{slug}", response=VarietyPage, auth=editor_auth)
+def update_variety(request, slug: str, data: VarietyIn):
+    return serialize_variety(save_variety(data, user=request.auth, variety=find_variety(slug)))
+
+
+@router.delete("/varieties/{slug}", response={204: None}, auth=editor_auth)
+def remove_variety(request, slug: str):
+    delete_variety(find_variety(slug))
+    return 204, None
+
+
+# ---------------------------------------------------------------------------
 # The picture library (pictures for meanings)
 # ---------------------------------------------------------------------------
 
@@ -968,12 +1001,16 @@ def _picture_out(picture) -> dict:
 
 
 def _pictures_out(pictures) -> list[dict]:
-    """Library pictures with the meanings and the wiki articles that show them."""
-    uses, articles = _picture_uses(pictures), {}
+    """Library pictures with the meanings, the wiki articles and the varieties that show them."""
+    uses, articles, varieties = _picture_uses(pictures), {}, {}
+    for link in (Variety.pictures.through.objects.filter(picture__in=pictures).order_by("variety__name")
+                 .values("picture_id", "variety__slug", "variety__name")):
+        varieties.setdefault(link["picture_id"], []).append({"slug": link["variety__slug"], "title": link["variety__name"]})
     for link in (Article.pictures.through.objects.filter(picture__in=pictures).order_by("article__sort_title")
                  .values("picture_id", "article__slug", "article__title")):
         articles.setdefault(link["picture_id"], []).append({"slug": link["article__slug"], "title": link["article__title"]})
-    return [{**picture_files.serialize(p, uses=uses.get(p.id, [])), "articles": articles.get(p.id, [])} for p in pictures]
+    return [{**picture_files.serialize(p, uses=uses.get(p.id, [])), "articles": articles.get(p.id, []),
+             "varieties": varieties.get(p.id, [])} for p in pictures]
 
 
 class PicturePage(Schema):
@@ -989,9 +1026,9 @@ def list_pictures(request, q: str = "", unused: bool = False, no_licence: bool =
     for word in q.split()[:8]:
         qs = qs.filter(Q(title__icontains=word) | Q(description__icontains=word) | Q(author__icontains=word)
                        | Q(uses__gloss__text__icontains=word) | Q(uses__gloss__part_of_speech__entry__headword__icontains=word)
-                       | Q(articles__title__icontains=word))
+                       | Q(articles__title__icontains=word) | Q(varieties__name__icontains=word))
     if unused:
-        qs = qs.filter(uses__isnull=True, articles__isnull=True)
+        qs = qs.filter(uses__isnull=True, articles__isnull=True, varieties__isnull=True)
     if no_licence:
         qs = qs.filter(licence="")
     qs = qs.distinct()

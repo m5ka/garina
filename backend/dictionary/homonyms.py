@@ -9,7 +9,7 @@ import re
 from django.db import transaction
 from django.utils import timezone
 
-from .models import Borrowing, Entry, EntryRoot, EtymologyLink, Gloss, Revision
+from .models import Borrowing, Entry, EntryRoot, EtymologyLink, Gloss, Revision, Variety, VarietyForms
 from .services import MAX_GLOSSES, EntryGone, ValidationFailed, _json_safe, entry_queryset, serialize_entry
 from .synonyms import gloss_key
 
@@ -79,6 +79,9 @@ def split_entry(entry_id: int, pos_id: int, *, etymology: str = "copy", user) ->
             etymology=entry.headword if etymology == "derived" else entry.etymology,
             date_added=coined or entry.date_added, source=entry.source, updated_by=user,
         )
+        VarietyForms.objects.bulk_create([
+            VarietyForms(entry=new, variety_id=v.variety_id, forms=v.forms) for v in entry.variety_forms.all()
+        ])
         pos.entry, pos.order = new, 0
         pos.save(update_fields=["entry", "order"])
 
@@ -166,11 +169,17 @@ def merge_entry(entry_id: int, into_id: int, *, user) -> Entry:
         _move_rows(entry.root_links.all(), into.root_links.all(), into, lambda r: r.root_id)
         _move_rows(entry.see_also.all(), into.see_also.all(), into, lambda s: (s.url, s.article_id))
         _move_cognates(entry, into)
+        _join_variety_forms(entry, into)
         relink_entry(entry.pk, into.pk, user=user)
         for other in Entry.objects.filter(notes__contains=f"/entry/{entry.pk}"):
             notes = relink(other.notes, entry.pk, into.pk)
             if notes != other.notes:
                 Entry.objects.filter(pk=other.pk).update(notes=notes, updated_at=timezone.now())
+        for variety in Variety.objects.filter(body__contains=f"/entry/{entry.pk}"):
+            body = relink(variety.body, entry.pk, into.pk)
+            if body != variety.body:
+                variety.body, variety.updated_by = body, user
+                variety.save(update_fields=["body", "updated_by", "updated_at"])
 
         entry.delete()
         into.refresh_search()
@@ -209,6 +218,18 @@ def _move_rows(rows, existing, into: Entry, key) -> None:
             row.entry, row.order = into, order
             row.save(update_fields=["entry", "order"])
             order += 1
+
+
+def _join_variety_forms(entry: Entry, into: Entry) -> None:
+    have = {v.variety_id: v for v in into.variety_forms.all()}
+    for row in entry.variety_forms.all():
+        same = have.get(row.variety_id)
+        if same:
+            same.forms = list(dict.fromkeys([*same.forms, *row.forms]))
+            same.save(update_fields=["forms"])
+        else:
+            row.entry = into
+            row.save(update_fields=["entry"])
 
 
 def _move_cognates(entry: Entry, into: Entry) -> None:

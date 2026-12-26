@@ -111,7 +111,7 @@ const total = computed(() => months.value.reduce((a, b) => a + b.count, 0))
         <dt>𐌀𐌁𐌂</dt><dd>The word in the Etruscan alphabet (rasnas), generated from the spelling.</dd>
         <dt>Period bar</dt><dd>Filled cells show the periods in which the word or meaning is attested. A meaning newer than the word itself is marked with its period.</dd>
         <dt>(poetic)</dt><dd>Labels before a meaning describe its register, connotation, grammar or variety.</dd>
-        <dt>Varieties</dt><dd>Below the word, its forms in varieties of Oderian; the name of a variety leads to a page about it.</dd>
+        <dt>Varieties</dt><dd>Below the word, its forms in varieties of Oderian; the name of a variety leads to a page about it. The word list can be shown in a variety: choose it among the filters.</dd>
         <dt>[+DAT]</dt><dd>Grammatical notes in brackets, such as the case a word takes.</dd>
         <dt>Search</dt><dd>Search for Oderian words or English meanings; accents are optional. Press <kbd>/</kbd> to jump to the search box and use the arrow keys to move through results.</dd>
       </dl>

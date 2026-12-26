@@ -467,8 +467,8 @@ def serialize_entry(entry: Entry, *, editor: bool = False) -> dict:
     return data
 
 
-def serialize_row(entry: Entry, numbers: dict[int, int], tags: dict[int, Tag]) -> dict:
-    """Compact form for the spreadsheet-style list."""
+def serialize_row(entry: Entry, numbers: dict[int, int], tags: dict[int, Tag], variety_forms=()) -> dict:
+    """Compact form for the spreadsheet-style list; variety_forms: in the variety it is shown in."""
     first, last = _period_span(entry)
     tag_ids: list[int] = []
     glosses = []
@@ -493,6 +493,7 @@ def serialize_row(entry: Entry, numbers: dict[int, int], tags: dict[int, Tag]) -
         "kind": entry.kind,
         "headword": entry.headword,
         "forms": entry.forms,
+        "variety_forms": list(variety_forms),
         "homonym": numbers.get(entry.id),
         "parts_of_speech": poses,
         "glosses": glosses,
@@ -538,7 +539,7 @@ def save_variety_forms(entry, rows) -> None:
             wanted[row.variety_id] += [f for f in (classical(_clean(f)) for f in row.forms) if f]
     entry.variety_forms.all().delete()
     VarietyForms.objects.bulk_create([
-        VarietyForms(entry=entry, variety_id=pk, forms=list(dict.fromkeys(forms)))
+        VarietyForms(entry=entry, variety_id=pk, forms=list(dict.fromkeys(forms))).with_key()
         for pk, forms in wanted.items() if forms
     ])
 

@@ -1,12 +1,11 @@
 <script setup>
-// The page about a variety (dialect) of Oderian, with the words that have a form in it.
+// The page about a variety (dialect) of Oderian; its words are in the word list, which can be shown in it.
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '../lib/api.js'
 import { store } from '../lib/store.js'
 import { setTitle } from '../lib/title.js'
-import { superscript } from '../lib/format.js'
-import { linkText, oderian } from '../lib/settings.js'
+import { linkText } from '../lib/settings.js'
 import { renderArticle } from '../lib/markdown.js'
 import ArticleBody from '../components/ArticleBody.vue'
 import CdsIcon from '../components/CdsIcon.vue'
@@ -14,15 +13,12 @@ import CdsIcon from '../components/CdsIcon.vue'
 const route = useRoute()
 const variety = ref(null)
 const error = ref('')
-const PREVIEW = 50
-const showAll = ref(false)
 
 let seq = 0
 async function load() {
   const mine = ++seq
   error.value = ''
   variety.value = null
-  showAll.value = false
   try {
     const found = await api.get(`/varieties/${encodeURIComponent(route.params.slug)}`)
     if (mine !== seq) return
@@ -41,7 +37,6 @@ const rendered = computed(() => renderArticle(variety.value.body, {
   entryText: linkText(variety.value.linked_words),
   pictures: Object.fromEntries(variety.value.pictures.map((p) => [p.id, p])),
 }))
-const words = computed(() => (showAll.value ? variety.value.words : variety.value.words.slice(0, PREVIEW)))
 </script>
 
 <template>
@@ -60,20 +55,9 @@ const words = computed(() => (showAll.value ? variety.value.words : variety.valu
       <ArticleBody v-if="variety.body" :article="rendered" />
       <p v-else class="gone">Nothing has been written about this variety yet.</p>
 
-      <section v-if="variety.words.length" class="words">
-        <h2>Words <span class="mono">{{ variety.words.length }}</span></h2>
-        <table>
-          <thead><tr><th>{{ variety.name }}</th><th>standard</th><th>meaning</th></tr></thead>
-          <tbody>
-            <tr v-for="w in words" :key="w.id">
-              <td class="form">{{ w.forms.map(oderian).join(', ') }}</td>
-              <td class="form"><RouterLink :to="{ name: 'entry', params: { id: w.id } }">{{ oderian(w.headword) }}{{ superscript(w.homonym) }}</RouterLink></td>
-              <td>{{ w.gloss }}</td>
-            </tr>
-          </tbody>
-        </table>
-        <button v-if="words.length < variety.words.length" type="button" class="cds--btn cds--btn--ghost cds--btn--sm" @click="showAll = true">Show all {{ variety.words.length }}</button>
-      </section>
+      <p v-if="variety.entry_count" class="words">
+        <RouterLink :to="{ name: 'lexicon', query: { variety: variety.slug, variety_only: '1' } }">Words in this variety in the dictionary →</RouterLink>
+      </p>
     </article>
   </div>
 </template>
@@ -109,40 +93,6 @@ const words = computed(() => (showAll.value ? variety.value.words : variety.valu
 }
 .words {
   clear: both;
-  margin-top: 2.5rem;
-}
-.words h2 {
-  margin-bottom: 0.5rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--cds-text-secondary);
-}
-.words h2 span {
-  margin-left: 0.375rem;
-  font-weight: 400;
-  color: var(--cds-text-helper);
-}
-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.875rem;
-}
-th,
-td {
-  padding: 0.375rem 0.75rem;
-  border: 1px solid var(--garina-grid-line);
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-th {
-  background: var(--garina-gutter);
-  font-weight: 600;
-}
-.form {
-  font-family: var(--garina-serif);
-  font-size: 1rem;
-  font-weight: 600;
+  margin-top: 2rem;
 }
 </style>

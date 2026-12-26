@@ -1,14 +1,14 @@
-"""Varieties (dialects) of Oderian: their pages, and the words that have a form in them."""
+"""Varieties (dialects) of Oderian and the pages about them."""
 
 from django.db import transaction
-from django.db.models import Count, Prefetch
+from django.db.models import Count
 from django.utils import timezone
 
 from wiki.text import excerpt, picture_ids, slugify
 
 from . import pictures as picture_files
-from .models import Entry, Picture, Variety, VarietyForms
-from .services import EditConflict, EntryGone, ValidationFailed, _ms, homonym_numbers, link_summary
+from .models import Entry, Picture, Variety
+from .services import EditConflict, EntryGone, ValidationFailed, _ms
 from .spelling import classical_links, linked_words
 
 RESERVED_SLUGS = {"new"}  # an address the app uses itself: /variety/new
@@ -31,17 +31,10 @@ def serialize_varieties() -> list[dict]:
 
 
 def serialize_variety(variety: Variety) -> dict:
-    words = Entry.objects.filter(variety_forms__variety=variety).order_by("search_headword", "id").prefetch_related(
-        "parts_of_speech__glosses",
-        Prefetch("variety_forms", queryset=VarietyForms.objects.filter(variety=variety), to_attr="here"),
-    )
-    words = list(words)
-    numbers = homonym_numbers({e.headword for e in words})
     return {
-        **_summary(variety, len(words)), "body": variety.body, "updated_at": variety.updated_at,
+        **_summary(variety, variety.entry_forms.count()), "body": variety.body, "updated_at": variety.updated_at,
         "linked_words": linked_words(variety.body),
         "pictures": [picture_files.serialize(p) for p in variety.pictures.all()],
-        "words": [{**link_summary(e, numbers), "forms": e.here[0].forms} for e in words],
     }
 
 

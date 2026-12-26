@@ -80,7 +80,7 @@ def split_entry(entry_id: int, pos_id: int, *, etymology: str = "copy", user) ->
             date_added=coined or entry.date_added, source=entry.source, updated_by=user,
         )
         VarietyForms.objects.bulk_create([
-            VarietyForms(entry=new, variety_id=v.variety_id, forms=v.forms) for v in entry.variety_forms.all()
+            VarietyForms(entry=new, variety_id=v.variety_id, forms=v.forms).with_key() for v in entry.variety_forms.all()
         ])
         pos.entry, pos.order = new, 0
         pos.save(update_fields=["entry", "order"])

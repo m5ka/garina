@@ -253,7 +253,7 @@ function senseNumbers(pos) {
         </p>
         <dl v-if="entry.variety_forms?.length" class="varieties" aria-label="In varieties of Oderian">
           <div v-for="v in entry.variety_forms" :key="v.variety_id">
-            <dt><RouterLink :to="{ name: 'variety', params: { slug: v.slug } }" :title="`About ${v.variety}`">{{ v.variety }}</RouterLink></dt>
+            <dt><RouterLink class="variety-badge" :to="{ name: 'variety', params: { slug: v.slug } }" :title="`About ${v.variety}`">{{ v.variety }}</RouterLink></dt>
             <dd>{{ v.forms.map(oderian).join(', ') }}</dd>
           </div>
         </dl>
@@ -601,28 +601,40 @@ function senseNumbers(pos) {
   font-family: var(--garina-serif);
   color: var(--cds-text-primary);
 }
+/* a line for each variety: its badge, then its forms, lined up below each other */
 .varieties {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1.25rem;
-  margin: -0.5rem 0 1rem;
+  display: grid;
+  grid-template-columns: fit-content(50%) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.375rem 0.625rem;
+  margin: -0.375rem 0 1.125rem;
 }
 .varieties > div {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 0.375rem;
+  display: contents;
 }
-.varieties a {
-  color: var(--cds-link-primary);
+.variety-badge {
+  display: inline-block;
+  padding: 0 0.625rem;
+  border-radius: 0.75rem;
+  background: var(--cds-layer-accent-01);
+  color: var(--cds-text-primary);
+  font-size: 0.75rem;
+  line-height: 1.5rem;
   text-decoration: none;
+  overflow-wrap: anywhere;
 }
-.varieties a:hover {
+.variety-badge:hover {
+  background: var(--cds-layer-accent-hover-01, var(--cds-layer-hover-01));
   text-decoration: underline;
+}
+.variety-badge:focus-visible {
+  outline: 2px solid var(--cds-focus);
+  outline-offset: 1px;
 }
 .varieties dd {
   margin: 0;
   font-family: var(--garina-serif);
+  font-size: 1.0625rem;
   font-weight: 600;
   overflow-wrap: anywhere;
 }

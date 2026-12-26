@@ -155,14 +155,6 @@ class VarietyOut(Schema):
     entry_count: int = 0  # words with a form in it
 
 
-class VarietyWord(Schema):
-    id: int
-    headword: str
-    homonym: int | None
-    gloss: str
-    forms: list[str]  # in the variety
-
-
 class VarietyIn(Schema):
     name: str = Field(max_length=80)
     slug: str = Field(default="", max_length=200)  # empty: made from the name
@@ -225,6 +217,7 @@ class EntryRow(Schema):
     kind: str
     headword: str
     forms: list[str]
+    variety_forms: list[str] = []  # in the variety the list is shown in
     homonym: int | None
     parts_of_speech: list[RowPos]
     glosses: list[RowGloss]
@@ -282,7 +275,6 @@ class VarietyPage(VarietyOut):
     updated_at: dt.datetime
     pictures: list[PictureOut]  # the library pictures its body shows
     linked_words: dict[int, list[str]] = {}  # spellings of the entries its body links to
-    words: list[VarietyWord]
 
 
 class GlossPictureOut(PictureOut):

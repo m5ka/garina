@@ -50,8 +50,8 @@ A word that belongs to a variety altogether, or a meaning a word only has there,
 merged, the marks go to their meanings, so that neither changes variety.
 
 The word list can be shown in a variety (`?variety=<address>`), chosen in the Filters panel: words
-with a form in it are then shown, sorted and filtered by that form, with the standard word beside
-it, and words of other varieties are left out. “Only words of this variety” (`variety_only=1`) also
+with a form in it are then shown, sorted and filtered by that form (the standard word is in its
+tooltip), and words of other varieties are left out. “Only words of this variety” (`variety_only=1`) also
 leaves out standard words without a form or meaning in it. A variety's page links to its words this way.
 
 Deleting a variety deletes the forms in it too; words and meanings marked with it stay, unmarked.

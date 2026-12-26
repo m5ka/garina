@@ -494,9 +494,8 @@ watch([selectedId, listTitle], () => {
             >
               <th class="gutter mono" scope="row">{{ r.id }}</th>
               <td class="c-word">
-                <RouterLink :to="{ name: 'entry', params: { id: r.id }, query: route.query }" class="word" @click.stop="activeIndex = i">{{ oderian(shownWord(r)) }}<sup v-if="r.homonym && !r.variety_forms.length">{{ superscript(r.homonym) }}</sup></RouterLink>
+                <RouterLink :to="{ name: 'entry', params: { id: r.id }, query: route.query }" class="word" :title="r.variety_forms.length ? `Standard Oderian: ${oderian(r.headword)}` : null" @click.stop="activeIndex = i">{{ oderian(shownWord(r)) }}<sup v-if="r.homonym && !r.variety_forms.length">{{ superscript(r.homonym) }}</sup></RouterLink>
                 <span v-if="moreForms(r)" class="other-forms" :title="`Also ${moreForms(r)}`"><span aria-hidden="true">+{{ moreForms(r).split(', ').length }}</span><span class="visually-hidden">, also {{ moreForms(r) }}</span></span>
-                <span v-if="r.variety_forms.length" class="standard" title="The word in standard Oderian"><span class="visually-hidden">, in standard Oderian </span>{{ oderian(r.headword) }}<sup v-if="r.homonym">{{ superscript(r.homonym) }}</sup></span>
                 <span v-if="r.kind === 'affix' && !affixSheet" class="kind-tag">{{ affixType(r.headword) }}</span>
                 <span v-for="v in r.varieties" :key="v.id" class="kind-tag" :title="`Belongs to ${v.name}, a variety of Oderian`">{{ v.name }}</span>
                 <CdsIcon v-if="r.needs_review" name="WarningAlt" class="review-icon" label="Needs review" />
@@ -1127,13 +1126,6 @@ tbody tr.selected .gutter {
 .word:hover {
   color: var(--cds-link-primary);
   text-decoration: underline;
-}
-/* the standard word beside its form in the chosen variety */
-.standard {
-  display: inline-block; /* wraps to the next line whole */
-  font-family: var(--garina-serif);
-  font-size: 0.875rem;
-  color: var(--cds-text-helper);
 }
 .kind-tag {
   display: inline-block; /* wraps to the next line whole */

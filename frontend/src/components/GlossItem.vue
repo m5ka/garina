@@ -5,6 +5,7 @@ import { formatDate } from '../lib/format.js'
 import { oderian } from '../lib/settings.js'
 import PeriodTimeline from './PeriodTimeline.vue'
 import GlossText from './GlossText.vue'
+import VarietyBadge from './VarietyBadge.vue'
 
 const props = defineProps({
   gloss: Object,
@@ -31,6 +32,7 @@ const archaic = computed(() => !!props.gloss.last_period)
       <span class="emoji" aria-hidden="true">{{ gloss.emoji }}</span>
       <div class="sense-body">
         <p class="sense-text">
+          <VarietyBadge v-for="v in gloss.varieties" :key="v.id" :variety="v" :title="`Only in ${v.name}, a variety of Oderian`" class="sense-variety" />
           <span v-for="l in gloss.labels" :key="l.name" class="gloss-label" :class="`kind-${l.kind}`">({{ l.name }}) </span>
           <GlossText :text="gloss.text" />
         </p>
@@ -117,6 +119,9 @@ const archaic = computed(() => !!props.gloss.last_period)
 .sense-text {
   font-size: 1rem;
   line-height: 1.5;
+}
+.sense-variety {
+  margin-right: 0.375rem;
 }
 .sense-meta {
   display: flex;

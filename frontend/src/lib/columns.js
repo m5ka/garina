@@ -107,12 +107,12 @@ export function filterGroups(meta, { affixes = false, editor = false } = {}) {
       key: 'variety', label: 'Variety', icon: 'Language',
       sections: [
         {
-          type: 'select', param: 'variety', label: 'Show words in', empty: 'Standard Oderian',
+          type: 'select', param: 'variety', label: 'Show words in', empty: 'Any variety',
           options: meta.varieties.map((v) => ({ value: v.slug, label: v.name })),
         },
         {
-          type: 'check', param: 'variety_only', needs: 'variety', label: 'Only words with a form in this variety',
-          help: 'Otherwise the other words are shown too, in standard Oderian.',
+          type: 'check', param: 'variety_only', needs: 'variety', label: 'Only words of this variety',
+          help: 'Those that belong to it, or have a form or a meaning in it. Otherwise standard words are shown too.',
         },
       ],
     })

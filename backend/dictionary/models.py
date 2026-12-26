@@ -97,6 +97,9 @@ class Entry(models.Model):
     # `manage.py link_synonyms` links entries that share a gloss.
     synonyms = models.ManyToManyField("self", symmetrical=True, blank=True)
     notes = models.TextField(blank=True, help_text="Free text shown on the entry page (Markdown).")
+    # The word belongs to these varieties, not to the standard language. (What a standard word is in
+    # a variety: VarietyForms; a meaning it only has there: Gloss.varieties.)
+    varieties = models.ManyToManyField("Variety", blank=True, related_name="entries")
 
     date_added = models.DateField(null=True, blank=True, help_text="Date the word was coined.")
     source = models.CharField(max_length=30, choices=Source.choices, default=Source.MANUAL)
@@ -308,6 +311,9 @@ class Gloss(models.Model):
     )
     labels = models.ManyToManyField(Label, blank=True, related_name="glosses")
     tags = models.ManyToManyField(Tag, blank=True, related_name="glosses")
+    varieties = models.ManyToManyField(
+        Variety, blank=True, related_name="glosses", help_text="The word has this meaning only in these varieties."
+    )
     date_added = models.DateField(null=True, blank=True, help_text="Date this sense was coined.")
 
     class Meta:

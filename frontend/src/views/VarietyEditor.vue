@@ -136,7 +136,7 @@ async function remove() {
   const n = loaded.value.entry_count
   const ok = await askConfirm({
     label: 'Delete variety', title: `Delete “${loaded.value.name}”?`,
-    body: `Its page will be gone${n ? `, and so will the forms in it of ${n} ${n === 1 ? 'word' : 'words'} (the ${n === 1 ? 'word stays' : 'words stay'})` : ''}.`,
+    body: `Its page will be gone${n ? `, and so will any forms in it. ${n} ${n === 1 ? 'word is' : 'words are'} marked as having to do with it: ${n === 1 ? 'it stays' : 'they stay'}, but as standard Oderian` : ''}.`,
     confirmText: 'Delete', danger: true,
   })
   if (!ok) return

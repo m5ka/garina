@@ -19,6 +19,7 @@ import ActionMenu from '../components/ActionMenu.vue'
 import AddPicker from '../components/AddPicker.vue'
 import CdsIcon from '../components/CdsIcon.vue'
 import EditChip from '../components/EditChip.vue'
+import VarietyPicker from '../components/VarietyPicker.vue'
 import GlossEditor from '../components/GlossEditor.vue'
 import PeriodTimeline from '../components/PeriodTimeline.vue'
 
@@ -208,20 +209,8 @@ const posActions = (i) => [
 ]
 
 // --- what the word is in varieties (dialects): a line for each
-const varietyOptions = computed(() => store.meta.varieties
-  .filter((v) => !form.value.variety_forms.some((f) => f.variety_id === v.id)).map((v) => ({ value: v.id, label: v.name, variety: v })))
-async function addVariety(option) {
-  let { variety } = option
-  if (option.create) {
-    try {
-      variety = await api.post('/varieties', { name: option.create })
-      await loadMeta()
-    } catch (e) {
-      toast('Could not add the variety', { kind: 'error', subtitle: e.message })
-      return
-    }
-  }
-  if (!form.value.variety_forms.some((f) => f.variety_id === variety.id)) form.value.variety_forms.push(newVarietyForms(variety))
+function addVarietyForms(variety) {
+  form.value.variety_forms.push(newVarietyForms(variety))
   focusOn(`#e-variety-${variety.id}`)
 }
 
@@ -658,7 +647,17 @@ function cancel() {
           <input :id="`e-variety-${v.variety_id}`" v-model="v.forms" @change="v.forms = classical(v.forms)" class="cds--text-input" autocomplete="off" spellcheck="false" placeholder="forms in this variety, separated by commas" />
           <button type="button" class="cds--btn cds--btn--ghost cds--btn--md cds--btn--icon-only" :title="`Remove ${v.variety}`" :aria-label="`Remove ${v.variety}`" @click="without(form.variety_forms, v)"><CdsIcon name="Close" /></button>
         </div>
-        <AddPicker label="Form in a variety" name="Add a form in a variety of Oderian" placeholder="name of the variety" :options="varietyOptions" :create-label="(t) => `Add “${t}” as a new variety`" @pick="addVariety" />
+        <div v-if="form.varieties.length">
+          <span class="cds--label">Belongs to</span>
+          <div class="chips">
+            <EditChip v-for="v in form.varieties" :key="v.id" :name="v.name" @remove="without(form.varieties, v)">{{ v.name }}</EditChip>
+          </div>
+          <div class="cds--form__helper-text">Not a word of standard Oderian. For a meaning that only a variety has, open the meaning.</div>
+        </div>
+        <div class="chips">
+          <VarietyPicker label="Form in a variety" name="Add a form in a variety of Oderian" :taken="form.variety_forms.map((v) => v.variety_id)" @pick="addVarietyForms" />
+          <VarietyPicker label="Belongs to a variety" name="Add a variety of Oderian this belongs to" :taken="form.varieties.map((v) => v.id)" @pick="(v) => form.varieties.push(v)" />
+        </div>
       </div>
       <div v-if="isNew && choosingId" class="id-field">
         <label class="cds--label" for="e-id">Number</label>

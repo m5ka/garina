@@ -1,13 +1,14 @@
 """Varieties (dialects) of Oderian and the pages about them."""
 
+from collections import Counter
+
 from django.db import transaction
-from django.db.models import Count
 from django.utils import timezone
 
 from wiki.text import excerpt, picture_ids, slugify
 
 from . import pictures as picture_files
-from .models import Entry, Picture, Variety
+from .models import Entry, Gloss, Picture, Variety, VarietyForms
 from .services import EditConflict, EntryGone, ValidationFailed, _ms
 from .spelling import classical_links, linked_words
 
@@ -26,13 +27,23 @@ def _summary(variety: Variety, count: int) -> dict:
             "entry_count": count}
 
 
+def _words(**lookup) -> set[tuple[int, int]]:
+    """(variety id, entry id) of the words that belong to a variety, or have a form or meaning in it."""
+    return {
+        *VarietyForms.objects.filter(**lookup).values_list("variety_id", "entry_id"),
+        *Entry.varieties.through.objects.filter(**lookup).values_list("variety_id", "entry_id"),
+        *Gloss.varieties.through.objects.filter(**lookup).values_list("variety_id", "gloss__part_of_speech__entry_id"),
+    }
+
+
 def serialize_varieties() -> list[dict]:
-    return [_summary(v, v.n) for v in Variety.objects.defer("body").annotate(n=Count("entry_forms")).order_by("name")]
+    counts = Counter(variety_id for variety_id, _ in _words())
+    return [_summary(v, counts[v.pk]) for v in Variety.objects.defer("body")]
 
 
 def serialize_variety(variety: Variety) -> dict:
     return {
-        **_summary(variety, variety.entry_forms.count()), "body": variety.body, "updated_at": variety.updated_at,
+        **_summary(variety, len(_words(variety=variety))), "body": variety.body, "updated_at": variety.updated_at,
         "linked_words": linked_words(variety.body),
         "pictures": [picture_files.serialize(p) for p in variety.pictures.all()],
     }
@@ -72,9 +83,9 @@ def save_variety(data, *, user, variety: Variety | None = None) -> Variety:
 
 
 def delete_variety(variety: Variety) -> None:
-    """Delete a variety and the forms in it; the words themselves stay."""
+    """Delete a variety and the forms in it; its words and meanings stay, without the mark."""
     with transaction.atomic():
-        entries = list(Entry.objects.filter(variety_forms__variety=variety))
+        entries = list(Entry.objects.filter(pk__in=[entry_id for _, entry_id in _words(variety=variety)]))
         variety.delete()
         for entry in entries:
             entry.refresh_search()

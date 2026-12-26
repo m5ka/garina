@@ -19,7 +19,7 @@ export function spanText(first, last, periods) {
 export function newGloss(period = DEFAULT_PERIOD) {
   return {
     _key: key(), _open: true, _show: {}, id: null, emoji: '', text: '', labelsText: '', note: '', origin: '',
-    first_period: period, last_period: null, tags: [], date_added: '', examples: [], pictures: [], subsenses: [],
+    first_period: period, last_period: null, tags: [], varieties: [], date_added: '', examples: [], pictures: [], subsenses: [],
   }
 }
 
@@ -36,7 +36,7 @@ export const newSeeAlso = (article = null, url = '') => ({ _key: key(), _open: !
 export function blankEntry(kind = 'word') {
   return {
     id: '', // new entries only: a chosen number (#id); empty = the next free one
-    kind, headword: '', forms: '', variety_forms: [], etymology: '', etymology_links: [], roots: [], synonyms: [], borrowings: [], cognates: [], see_also: [], notes: '',
+    kind, headword: '', forms: '', variety_forms: [], varieties: [], etymology: '', etymology_links: [], roots: [], synonyms: [], borrowings: [], cognates: [], see_also: [], notes: '',
     date_added: new Date().toISOString().slice(0, 10),
     needs_review: false, review_note: '', parts_of_speech: [newPos()],
   }
@@ -46,7 +46,7 @@ function glossToForm(g) {
   return {
     _key: key(), _open: false, _show: { note: !!g.note, origin: !!g.origin, date: !!g.date_added }, id: g.id, emoji: g.emoji, text: g.text,
     labelsText: g.labels.map((l) => l.name).join(', '), note: g.note, origin: g.origin,
-    first_period: g.first_period, last_period: g.last_period, tags: [...g.tags], date_added: g.date_added || '',
+    first_period: g.first_period, last_period: g.last_period, tags: [...g.tags], varieties: [...(g.varieties || [])], date_added: g.date_added || '',
     examples: g.examples.map((e) => ({ ...e, _key: key() })), subsenses: g.subsenses.map(glossToForm),
     pictures: (g.pictures || []).map((p) => ({ ...p })),
   }
@@ -76,6 +76,7 @@ export function toForm(entry) {
   const form = {
     kind: entry.kind, headword: entry.headword, forms: entry.forms.join(', '),
     variety_forms: (entry.variety_forms || []).map((v) => newVarietyForms({ id: v.variety_id, name: v.variety }, v.forms.join(', '))),
+    varieties: [...(entry.varieties || [])],
     etymology: entry.etymology, etymology_links: entry.etymology_links.map((l) => ({ ...l, derived: l.derived !== false })),
     roots: [...(entry.roots || [])], synonyms: [...(entry.synonyms || [])],
     borrowings: entry.borrowings.map((b) => ({ _key: key(), language: b.language, kind: b.kind })),
@@ -121,7 +122,7 @@ function glossToPayload(g) {
   return {
     id: g.id, emoji: g.emoji.trim(), text: g.text.trim(), note: g.note, origin: g.origin,
     labels: g.labelsText.split(',').map((s) => s.trim()).filter(Boolean),
-    first_period: g.first_period, last_period: g.last_period || null, tags: g.tags,
+    first_period: g.first_period, last_period: g.last_period || null, tags: g.tags, variety_ids: g.varieties.map((v) => v.id),
     date_added: g.date_added || null,
     examples: g.examples.filter((e) => e.text.trim()).map(({ id, text, translation, note }) => ({ id: id ?? null, text, translation, note })),
     pictures: (g.pictures || []).map(({ id, caption, caption_translation }) => ({ id, caption: (caption || '').trim(), translation: (caption_translation || '').trim() })),
@@ -133,6 +134,7 @@ export function toPayload(form, meta) {
   return {
     kind: form.kind, headword: form.headword.trim(), forms: splitForms(form.forms),
     variety_forms: form.variety_forms.map((v) => ({ variety_id: v.variety_id, forms: splitForms(v.forms) })).filter((v) => v.forms.length),
+    variety_ids: form.varieties.map((v) => v.id),
     etymology: form.etymology, notes: form.notes,
     etymology_link_ids: form.etymology_links.map((l) => l.id),
     etymology_compare_ids: form.etymology_links.filter((l) => !l.derived).map((l) => l.id),

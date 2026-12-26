@@ -111,9 +111,10 @@ class EntryFilters(Schema):
     # which sheet: "word" (the lexicon), "affix" (derivations) or "all"
     kind: str = "word"
     # address of a variety to show the words in: a word with a form in it is shown, sorted and
-    # filtered by that form, any other by its headword
+    # filtered by that form, any other by its headword. Words of other varieties are left out.
     variety: str = ""
-    variety_only: bool = False  # leave out the words without a form in the variety
+    # leave out standard words too, unless they have a form or a meaning in the variety
+    variety_only: bool = False
     # word
     starts: str = ""
     ends: str = ""
@@ -244,13 +245,16 @@ def filtered_entries(request, f: EntryFilters):
     qs = Entry.objects.all()
     word, key = _word_columns(f)
     if f.variety:
-        rows = VarietyForms.objects.filter(entry=OuterRef("pk"), variety=find_variety(f.variety))
+        variety = find_variety(f.variety)
+        rows = VarietyForms.objects.filter(entry=OuterRef("pk"), variety=variety)
         qs = qs.alias(
             shown_word=Coalesce(Subquery(rows.values(form=KeyTextTransform("0", "forms"))[:1]), "headword", output_field=TextField()),
             shown_key=Coalesce(Subquery(rows.values("search_form")[:1]), "search_headword", output_field=TextField()),
         )
-        if f.variety_only:
-            qs = qs.filter(Exists(rows))
+        of_varieties = Entry.varieties.through.objects
+        here = (Q(Exists(rows)) | Q(pk__in=of_varieties.filter(variety=variety).values("entry_id"))
+                | Q(pk__in=entries_with(varieties=variety)))
+        qs = qs.filter(here if f.variety_only else here | ~Q(pk__in=of_varieties.values("entry_id")))
     if f.respelled:
         qs = qs.alias(
             loose_headword=loose_column(word), loose_search_headword=loose_column(key),

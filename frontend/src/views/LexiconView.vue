@@ -498,6 +498,7 @@ watch([selectedId, listTitle], () => {
                 <span v-if="moreForms(r)" class="other-forms" :title="`Also ${moreForms(r)}`"><span aria-hidden="true">+{{ moreForms(r).split(', ').length }}</span><span class="visually-hidden">, also {{ moreForms(r) }}</span></span>
                 <span v-if="r.variety_forms.length" class="standard" title="The word in standard Oderian"><span class="visually-hidden">, in standard Oderian </span>{{ oderian(r.headword) }}<sup v-if="r.homonym">{{ superscript(r.homonym) }}</sup></span>
                 <span v-if="r.kind === 'affix' && !affixSheet" class="kind-tag">{{ affixType(r.headword) }}</span>
+                <span v-for="v in r.varieties" :key="v.id" class="kind-tag" :title="`Belongs to ${v.name}, a variety of Oderian`">{{ v.name }}</span>
                 <CdsIcon v-if="r.needs_review" name="WarningAlt" class="review-icon" label="Needs review" />
                 <span class="rasnas word-rasnas" aria-hidden="true">{{ rasnas(shownWord(r)) }}</span>
               </td>
@@ -508,6 +509,7 @@ watch([selectedId, listTitle], () => {
                 <ul class="glosses">
                   <li v-for="(g, gi) in r.glosses.slice(0, 4)" :key="gi" :class="`period-${g.first_period}`">
                     <span class="emoji" aria-hidden="true">{{ g.emoji }}</span>
+                    <span v-for="v in g.varieties" :key="v.id" class="kind-tag meaning-tag" :title="`Only in ${v.name}, a variety of Oderian`">{{ v.name }}</span>
                     <span v-for="l in g.labels" :key="l" class="gloss-label" :class="`kind-${labelKind(l)}`">({{ l }})</span>
                     <GlossText :text="g.text" />
                     <span v-if="g.first_period !== r.first_period" class="sense-period" :title="`This meaning is first attested in the ${period(g.first_period)?.name} period`"><span aria-hidden="true">{{ period(g.first_period)?.emoji }}</span> {{ period(g.first_period)?.name }}</span>
@@ -1134,12 +1136,17 @@ tbody tr.selected .gutter {
   color: var(--cds-text-helper);
 }
 .kind-tag {
+  display: inline-block; /* wraps to the next line whole */
+  max-width: 100%;
   margin-left: 0.375rem;
   padding: 0 0.375rem;
   border-radius: 0.75rem;
   background: var(--cds-layer-accent-01);
   font-size: 0.6875rem;
   color: var(--cds-text-secondary);
+}
+.meaning-tag {
+  margin: 0 0.25rem 0 0;
 }
 /* other forms collapse to a “+1” beside the headword; hover lists them, the entry spells them out */
 .other-forms {

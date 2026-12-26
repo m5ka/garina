@@ -1,7 +1,7 @@
 <script setup>
 // The fields of a list of filter sections (see lib/columns.js), shared by the column menus and
 // the Filters panel. Every change is emitted at once as a query patch; text after a short pause.
-import { onBeforeUnmount, reactive, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, watch } from 'vue'
 import { api } from '../lib/api.js'
 import { superscript } from '../lib/format.js'
 import { oderian, respelled } from '../lib/settings.js'
@@ -16,6 +16,9 @@ const props = defineProps({
   compact: Boolean, // column menu: smaller fields
 })
 const emit = defineEmits(['update', 'submit'])
+
+// a section that `needs` another filter shows once that is set
+const shownSections = computed(() => props.sections.filter((s) => !s.needs || props.query[s.needs]))
 
 const drafts = reactive({})
 const searches = reactive({})
@@ -73,7 +76,7 @@ function pickEntry(s, o) {
 
 <template>
   <div class="filter-fields" :class="{ compact }">
-    <div v-for="s in sections" :key="s.param" class="field" :data-param="s.param">
+    <div v-for="s in shownSections" :key="s.param" class="field" :data-param="s.param">
       <!-- free text -->
       <template v-if="s.type === 'text'">
         <label class="cds--label" :for="`${idPrefix}-${s.param}`">{{ s.label }}</label>

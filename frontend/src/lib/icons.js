@@ -31,6 +31,7 @@ import Image from '@carbon/icons/es/image/16.js'
 import Book from '@carbon/icons/es/book/16.js'
 import Chat from '@carbon/icons/es/chat/16.js'
 import Tree from '@carbon/icons/es/tree-view/16.js'
+import Language from '@carbon/icons/es/language/16.js'
 import ArrowsVertical from '@carbon/icons/es/arrows--vertical/16.js'
 import SettingsAdjust from '@carbon/icons/es/settings--adjust/16.js'
 import IndentMore from '@carbon/icons/es/text--indent--more/16.js'
@@ -52,7 +53,7 @@ import Merge from '@carbon/icons/es/direction--merge/16.js'
 export const icons = {
   Add, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Close, Edit, TrashCan, Launch, Locked, UserAvatar,
   Shuffle, ChartColumn, Search, Filter, Tag, WarningAlt, Link, Time, ChevronDown,
-  ChevronRight, Copy, Settings, Settings20, Checkmark, Information, TextFont, Book, Chat, Tree, ArrowsVertical,
+  ChevronRight, Copy, Settings, Settings20, Checkmark, Information, TextFont, Book, Chat, Tree, Language, ArrowsVertical,
   SettingsAdjust, Lock, IndentMore, IndentLess, Image,
   TextBold, TextItalic, TextSubscript, TextSuperscript, ListBulleted, ListNumbered, Quotes, Document, Table,
   OverflowMenu, MagicWand, Split, Merge,

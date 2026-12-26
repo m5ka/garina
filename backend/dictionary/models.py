@@ -194,6 +194,8 @@ class VarietyForms(models.Model):
     entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name="variety_forms")
     variety = models.ForeignKey(Variety, on_delete=models.CASCADE, related_name="entry_forms")
     forms = models.JSONField(default=list)
+    # sort and search key of the first form, as Entry.search_headword is of the headword
+    search_form = models.TextField(default="", editable=False)
 
     class Meta:
         ordering = ["entry", "variety__name"]
@@ -202,6 +204,17 @@ class VarietyForms(models.Model):
 
     def __str__(self):
         return f"{self.entry} ({self.variety}): {', '.join(self.forms)}"
+
+    def with_key(self):
+        """Itself with search_form filled in, for bulk_create (which doesn't call save)."""
+        self.search_form = headword_sort_key(self.forms[0]) if self.forms else ""
+        return self
+
+    def save(self, *args, update_fields=None, **kwargs):
+        self.with_key()
+        if update_fields is not None and "forms" in update_fields:
+            update_fields = {*update_fields, "search_form"}
+        super().save(*args, update_fields=update_fields, **kwargs)
 
 
 class PartOfSpeech(models.Model):

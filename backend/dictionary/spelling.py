@@ -9,7 +9,7 @@ dialect may have one), and a u or i standing for w or j can't be told from the v
 import re
 import unicodedata
 
-from django.db.models import F, Value
+from django.db.models import F, TextField, Value
 from django.db.models.functions import Replace
 
 from .text import _ETY_STOPWORDS, expand_form
@@ -159,7 +159,7 @@ def loose_column(column):
     """The same for a column (or expression) of search keys."""
     column = F(column) if isinstance(column, str) else column
     for a, b in _LOOSE.items():
-        column = Replace(column, Value(a), Value(b))
+        column = Replace(column, Value(a), Value(b), output_field=TextField())
     return column
 
 

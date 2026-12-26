@@ -102,6 +102,21 @@ export function filterGroups(meta, { affixes = false, editor = false } = {}) {
       ],
     },
   ]
+  if (meta.varieties.length) {
+    groups.splice(1, 0, {
+      key: 'variety', label: 'Variety', icon: 'Language',
+      sections: [
+        {
+          type: 'select', param: 'variety', label: 'Show words in', empty: 'Standard Oderian',
+          options: meta.varieties.map((v) => ({ value: v.slug, label: v.name })),
+        },
+        {
+          type: 'check', param: 'variety_only', needs: 'variety', label: 'Only words with a form in this variety',
+          help: 'Otherwise the other words are shown too, in standard Oderian.',
+        },
+      ],
+    })
+  }
   if (editor) {
     groups.push({
       key: 'editorial', label: 'Editorial', native: 'frmeditis', icon: 'WarningAlt',
@@ -168,11 +183,11 @@ export function columns(meta, opts = {}) {
 
 /** Every filter parameter, in the order chips are shown. */
 export const FILTER_PARAMS = [
-  'starts', 'ends', 'contains', 'homonyms', 'pos', 'multi_pos', 'gender', 'transitivity', 'stem', 'meaning', 'tag', 'label',
+  'variety', 'variety_only', 'starts', 'ends', 'contains', 'homonyms', 'pos', 'multi_pos', 'gender', 'transitivity', 'stem', 'meaning', 'tag', 'label',
   'examples', 'synonyms', 'origin', 'period', 'later', 'obsolete', 'date_from', 'date_to', 'etym_type', 'language', 'cognate',
   'root', 'borrow_kind', 'borrowed', 'formed_with', 'etymology', 'review', 'no_root',
 ]
-export const BOOLEAN_PARAMS = new Set(['examples', 'synonyms', 'homonyms', 'multi_pos', 'later', 'obsolete', 'review', 'borrowed', 'no_root'])
+export const BOOLEAN_PARAMS = new Set(['examples', 'synonyms', 'homonyms', 'multi_pos', 'later', 'obsolete', 'review', 'borrowed', 'no_root', 'variety_only'])
 
 /** Query parameters a section writes (a date range writes two). */
 export const sectionParams = (s) => (s.to ? [s.param, s.to] : [s.param])
@@ -186,6 +201,8 @@ export function describeFilter(param, value, groups, names = {}) {
   const labelFor = (v) => section?.options?.find((o) => o.value === v)?.label ?? v
   const list = () => splitList(value).map(labelFor).join(' or ')
   const text = {
+    variety: () => `in ${labelFor(value)}`,
+    variety_only: () => 'only this variety',
     starts: () => `starts with “${value}”`,
     ends: () => `ends with “${value}”`,
     contains: () => `contains “${value}”`,

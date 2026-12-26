@@ -44,12 +44,14 @@ function readQuery() {
   filters.kind = q.kind === 'affix' ? 'affix' : '' // which sheet: words or derivations
   filters.sort = q.sort && q.sort !== DEFAULT_SORT ? String(q.sort) : ''
   for (const k of FILTER_PARAMS) filters[k] = q[k] ? String(q[k]) : ''
+  if (!filters.variety) filters.variety_only = ''
   searchText.value = filters.q
 }
 
 function writeQuery(patch) {
   const next = { ...route.query, ...patch }
   for (const k of Object.keys(next)) if (next[k] === '' || next[k] == null || next[k] === false) delete next[k]
+  if (!next.variety) delete next.variety_only
   if (next.sort === DEFAULT_SORT) delete next.sort
   router.replace({ name: route.name, params: route.params, query: next })
 }
@@ -58,16 +60,20 @@ function writeQuery(patch) {
 const respelledSearch = computed(() => respelled.value && !!(filters.q || filters.starts || filters.ends || filters.contains))
 const filterKey = computed(() => JSON.stringify([filters, respelledSearch.value]))
 
+function listParams() {
+  const params = { q: filters.q, kind: filters.kind || 'word', sort: filters.sort, respelled: respelledSearch.value }
+  for (const k of FILTER_PARAMS) {
+    if (filters[k]) params[k] = BOOLEAN_PARAMS.has(k) ? 'true' : filters[k]
+  }
+  return params
+}
+
 async function load(reset) {
   const seq = ++requestSeq
   loading.value = true
   failed.value = ''
   try {
-    const params = { q: filters.q, kind: filters.kind || 'word', sort: filters.sort, respelled: respelledSearch.value, offset: reset ? 0 : rows.value.length, limit: PAGE }
-    for (const k of FILTER_PARAMS) {
-      if (filters[k]) params[k] = BOOLEAN_PARAMS.has(k) ? 'true' : filters[k]
-    }
-    const page = await api.get('/entries', params)
+    const page = await api.get('/entries', { ...listParams(), offset: reset ? 0 : rows.value.length, limit: PAGE })
     if (seq !== requestSeq) return
     rows.value = reset ? page.items : rows.value.concat(page.items)
     count.value = page.count
@@ -86,10 +92,7 @@ watch(() => store.session.editor, () => load(true))
 // An entry was saved or deleted (in the pane): fetch the rows shown again, keeping the scroll.
 async function refresh() {
   const seq = ++requestSeq
-  const params = { q: filters.q, kind: filters.kind || 'word', sort: filters.sort, respelled: respelledSearch.value }
-  for (const k of FILTER_PARAMS) {
-    if (filters[k]) params[k] = BOOLEAN_PARAMS.has(k) ? 'true' : filters[k]
-  }
+  const params = listParams()
   const want = Math.max(rows.value.length, PAGE)
   try {
     let items = []
@@ -316,6 +319,9 @@ watch(() => filters.formed_with, async (id) => {
 function showSheet(patch) {
   writeQuery({ origin: '', kind: '', formed_with: '', ...patch })
 }
+// the word as the list shows it: its first form in the chosen variety, if it has one
+const shownWord = (r) => r.variety_forms[0] || r.headword
+const moreForms = (r) => oderian((r.variety_forms.length ? r.variety_forms.slice(1) : r.forms).join(', '))
 const hasFilters = computed(() => filters.q || chips.value.length || filters.sort)
 function clearAll() {
   const patch = { q: '', sort: '' }
@@ -488,11 +494,12 @@ watch([selectedId, listTitle], () => {
             >
               <th class="gutter mono" scope="row">{{ r.id }}</th>
               <td class="c-word">
-                <RouterLink :to="{ name: 'entry', params: { id: r.id }, query: route.query }" class="word" @click.stop="activeIndex = i">{{ oderian(r.headword) }}<sup v-if="r.homonym">{{ superscript(r.homonym) }}</sup></RouterLink>
-                <span v-if="r.forms.length" class="other-forms" :title="`Also ${oderian(r.forms.join(', '))}`"><span aria-hidden="true">+{{ r.forms.length }}</span><span class="visually-hidden">, also {{ oderian(r.forms.join(', ')) }}</span></span>
+                <RouterLink :to="{ name: 'entry', params: { id: r.id }, query: route.query }" class="word" @click.stop="activeIndex = i">{{ oderian(shownWord(r)) }}<sup v-if="r.homonym && !r.variety_forms.length">{{ superscript(r.homonym) }}</sup></RouterLink>
+                <span v-if="moreForms(r)" class="other-forms" :title="`Also ${moreForms(r)}`"><span aria-hidden="true">+{{ moreForms(r).split(', ').length }}</span><span class="visually-hidden">, also {{ moreForms(r) }}</span></span>
+                <span v-if="r.variety_forms.length" class="standard" title="The word in standard Oderian"><span class="visually-hidden">, in standard Oderian </span>{{ oderian(r.headword) }}<sup v-if="r.homonym">{{ superscript(r.homonym) }}</sup></span>
                 <span v-if="r.kind === 'affix' && !affixSheet" class="kind-tag">{{ affixType(r.headword) }}</span>
                 <CdsIcon v-if="r.needs_review" name="WarningAlt" class="review-icon" label="Needs review" />
-                <span class="rasnas word-rasnas" aria-hidden="true">{{ rasnas(r.headword) }}</span>
+                <span class="rasnas word-rasnas" aria-hidden="true">{{ rasnas(shownWord(r)) }}</span>
               </td>
               <td class="c-grammar">
                 <span v-for="(g, gi) in grammarLines(r)" :key="gi" class="gram-line"><span v-if="g.pos" class="gram-pos">{{ g.pos }}</span> <span class="gram-rest">{{ g.rest }}</span></span>
@@ -1118,6 +1125,13 @@ tbody tr.selected .gutter {
 .word:hover {
   color: var(--cds-link-primary);
   text-decoration: underline;
+}
+/* the standard word beside its form in the chosen variety */
+.standard {
+  display: inline-block; /* wraps to the next line whole */
+  font-family: var(--garina-serif);
+  font-size: 0.875rem;
+  color: var(--cds-text-helper);
 }
 .kind-tag {
   margin-left: 0.375rem;

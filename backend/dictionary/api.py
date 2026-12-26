@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 from django.db.models import (
     Case, Count, Exists, F, IntegerField, OuterRef, Q, Subquery, TextField, Value, When,
 )
+from django.db.models.fields.json import KeyTextTransform
 from django.db.models.functions import Coalesce, Length, Lower, NullIf, StrIndex, Substr, TruncMonth
 from django.db import IntegrityError, transaction
 from django.conf import settings
@@ -29,7 +30,7 @@ from .homonyms import merge_entry, split_entry
 from .roots import fill_status, root_clash, serialize_roots, starred, start_fill
 from .borrowings import LanguageIndex, detect, language_key
 from .cognates import wiktionary_name
-from .models import Borrowing, Cognate, Entry, EntryRoot, EtymologyLink, Example, Gloss, Label, Language, PartOfSpeech, Period, Revision, Root, Tag, Variety
+from .models import Borrowing, Cognate, Entry, EntryRoot, EtymologyLink, Example, Gloss, Label, Language, PartOfSpeech, Period, Revision, Root, Tag, Variety, VarietyForms
 from .schemas import (
     DetectedBorrowing, EntryIdCheck, EntryIn, RootIn, RootOut, EntryLink, EntryOut, EntryPage, LabelIn, LabelOut, LanguageIn,
     CommonsIn, LanguageMergeIn, LanguageOut, MetaOut, PictureDetailsIn, PictureOut, RevisionOut, TagIn, TagOut, VarietyIn, VarietyOut, VarietyPage,
@@ -109,6 +110,10 @@ class EntryFilters(Schema):
     respelled: bool = False
     # which sheet: "word" (the lexicon), "affix" (derivations) or "all"
     kind: str = "word"
+    # address of a variety to show the words in: a word with a form in it is shown, sorted and
+    # filtered by that form, any other by its headword
+    variety: str = ""
+    variety_only: bool = False  # leave out the words without a form in the variety
     # word
     starts: str = ""
     ends: str = ""
@@ -213,25 +218,42 @@ def entries_with(*args, **lookups):
     return Gloss.objects.filter(*args, **lookups).values("part_of_speech__entry_id")
 
 
-def _word_filter(field_value: str, lookup: str, respelled: bool = False) -> Q:
+def _word_columns(f: EntryFilters) -> tuple[str, str]:
+    """The columns with the word as the list shows it, and its sort key."""
+    return ("shown_word", "shown_key") if f.variety else ("headword", "search_headword")
+
+
+def _word_filter(field_value: str, lookup: str, f: EntryFilters) -> Q:
     """Accent-insensitive unless the user typed accents (so “-ā” differs from “-a”)."""
+    word, key = _word_columns(f)
     # headword keys carry no affix hyphens (see headword_sort_key)
     typed = field_value.strip().strip("-")
     value = classical(typed)
     if normalise(value) != value.lower():
-        column, value = "headword", value.lower()
-        exact = Q(**{f"headword__i{lookup}": value}) | Q(**{f"headword__i{lookup}": f_for_p(value)})
+        value = value.lower()
+        exact = Q(**{f"{word}__i{lookup}": value}) | Q(**{f"{word}__i{lookup}": f_for_p(value)})
+        loose_name = "loose_headword"
     else:
-        column, value = "search_headword", normalise(value)
-        exact = Q(**{f"search_headword__{lookup}": value}) | Q(**{f"search_headword__{lookup}": f_for_p(value)})
-    return exact | Q(**{f"loose_{column}__{lookup}": loose(value)}) if respelled else exact
+        value = normalise(value)
+        exact = Q(**{f"{key}__{lookup}": value}) | Q(**{f"{key}__{lookup}": f_for_p(value)})
+        loose_name = "loose_search_headword"
+    return exact | Q(**{f"{loose_name}__{lookup}": loose(value)}) if f.respelled else exact
 
 
 def filtered_entries(request, f: EntryFilters):
     qs = Entry.objects.all()
+    word, key = _word_columns(f)
+    if f.variety:
+        rows = VarietyForms.objects.filter(entry=OuterRef("pk"), variety=find_variety(f.variety))
+        qs = qs.alias(
+            shown_word=Coalesce(Subquery(rows.values(form=KeyTextTransform("0", "forms"))[:1]), "headword", output_field=TextField()),
+            shown_key=Coalesce(Subquery(rows.values("search_form")[:1]), "search_headword", output_field=TextField()),
+        )
+        if f.variety_only:
+            qs = qs.filter(Exists(rows))
     if f.respelled:
         qs = qs.alias(
-            loose_headword=loose_column("headword"), loose_search_headword=loose_column("search_headword"),
+            loose_headword=loose_column(word), loose_search_headword=loose_column(key),
             # the headword and other forms: search_text up to the first meaning
             loose_forms=loose_column(Substr("search_text", 1, StrIndex("search_text", Value(" | ")))),
         )
@@ -242,11 +264,11 @@ def filtered_entries(request, f: EntryFilters):
 
     # -- word
     if f.starts:
-        qs = qs.filter(_word_filter(f.starts, "startswith", f.respelled))
+        qs = qs.filter(_word_filter(f.starts, "startswith", f))
     if f.ends:
-        qs = qs.filter(_word_filter(f.ends, "endswith", f.respelled))
+        qs = qs.filter(_word_filter(f.ends, "endswith", f))
     if f.contains:
-        qs = qs.filter(_word_filter(f.contains, "contains", f.respelled))
+        qs = qs.filter(_word_filter(f.contains, "contains", f))
     if f.homonyms:  # same spelling as another entry, as homonym_numbers counts them
         qs = qs.filter(Exists(Entry.objects.filter(headword=OuterRef("headword")).exclude(pk=OuterRef("pk"))))
 
@@ -328,10 +350,10 @@ def filtered_entries(request, f: EntryFilters):
 
     needle = normalise(f.q)
     if needle:
-        word = re.escape(needle)
+        term = re.escape(needle)
         head = needle.strip("-") or needle  # “-tis” finds the suffix by its key “tis”
-        found, is_word = Q(search_text__contains=needle), Q(search_headword=head)
-        starts, inside = Q(search_headword__startswith=head), Q(search_headword__contains=head)
+        found, is_word = Q(search_text__contains=needle), Q(**{key: head})
+        starts, inside = Q(**{f"{key}__startswith": head}), Q(**{f"{key}__contains": head})
         if f.respelled:
             found |= Q(loose_forms__contains=loose(needle))
             is_word |= Q(loose_search_headword=loose(head))
@@ -341,22 +363,23 @@ def filtered_entries(request, f: EntryFilters):
             rank=Case(
                 When(is_word, then=Value(0)),
                 # a meaning that is exactly the search term: “sun” → sāwāl before sūnus
-                When(search_text__regex=rf"(^|\| |, ){word}(,|;| \||$)", then=Value(1)),
+                When(search_text__regex=rf"(^|\| |, ){term}(,|;| \||$)", then=Value(1)),
                 When(starts, then=Value(2)),
                 # whole word inside a meaning: “dog” ranks qān above words glossed “dogma”
-                When(search_text__regex=rf"(^|[^a-z]){word}($|[^a-z])", then=Value(3)),
+                When(search_text__regex=rf"(^|[^a-z]){term}($|[^a-z])", then=Value(3)),
                 When(inside, then=Value(4)),
                 default=Value(5),
                 output_field=IntegerField(),
             )
         )
         if not f.sort:
-            return qs.order_by("rank", Length("headword"), "id")
+            return qs.order_by("rank", Length(word), "id")
 
-    return apply_sort(qs, f.sort or DEFAULT_SORT)
+    return apply_sort(qs, f.sort or DEFAULT_SORT, word, key)
 
 
-def apply_sort(qs, sort: str):
+def apply_sort(qs, sort: str, word: str = "headword", word_key: str = "search_headword"):
+    """word and word_key: the columns to sort words by (see _word_columns)."""
     key = sort.lstrip("-")
     descending = sort.startswith("-")
     if key not in SORTS:
@@ -375,7 +398,7 @@ def apply_sort(qs, sort: str):
         qs = qs.annotate(sort_tags=Count("parts_of_speech__glosses__tags", distinct=True))
         descending = not descending  # most-tagged first reads more naturally
     elif key == "length":
-        qs = qs.annotate(sort_length=Length("search_headword"))
+        qs = qs.annotate(sort_length=Length(word_key))
     elif key == "meanings":
         qs = qs.annotate(sort_meanings=Coalesce(Subquery(
             Gloss.objects.filter(part_of_speech__entry=OuterRef("pk")).values("part_of_speech__entry")
@@ -411,7 +434,8 @@ def apply_sort(qs, sort: str):
             default=Value(5),
             output_field=IntegerField(),
         ))
-    primary, tiebreak = SORTS[key]
+    shown = {"headword": word, "search_headword": word_key}
+    primary, tiebreak = ([shown.get(n, n) for n in names] for names in SORTS[key])
     # empty values (no gender, no date …) always go last
     ordering = [F(n).desc(nulls_last=True) if descending else F(n).asc(nulls_last=True) for n in primary]
     return qs.order_by(*ordering, *tiebreak)
@@ -427,10 +451,12 @@ def list_entries(request, f: Query[EntryFilters]):
     entries = {e.pk: e for e in entry_queryset().filter(pk__in=ids)}
     numbers = homonym_numbers({e.headword for e in entries.values()})
     tags = {t.pk: t for t in Tag.objects.all()}
+    in_variety = dict(VarietyForms.objects.filter(variety__slug=f.variety, entry__in=ids).values_list("entry_id", "forms")
+                      if f.variety else ())
     editor = is_editor(request)
     items = []
     for pk in ids:
-        row = serialize_row(entries[pk], numbers, tags)
+        row = serialize_row(entries[pk], numbers, tags, in_variety.get(pk, ()))
         if not editor:
             row["needs_review"] = False
         items.append(row)

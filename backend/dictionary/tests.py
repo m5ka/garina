@@ -6,7 +6,7 @@ from django.test import TestCase, override_settings
 from django_otp.plugins.otp_totp.models import TOTPDevice
 
 from accounts.tests import current_code
-from dictionary.models import Entry, Example, Gloss, PartOfSpeech, Period, Revision, Tag
+from dictionary.models import Entry, Example, Gloss, PartOfSpeech, Period, Revision, Tag, VarietyForms
 from dictionary.services import refresh_all_search, relink_etymologies
 from dictionary.text import expand_form, headword_sort_key, normalise, parse_gloss_cell, split_forms
 
@@ -1584,9 +1584,7 @@ class VarietyTests(SignedInEditor, TestCase):
         self.assertEqual(self.ids(q="vadar"), ["fātar"])
         refresh_all_search()
         self.assertEqual(self.ids(q="vadar"), ["fātar"])
-        page = self.get("/varieties/western")
-        self.assertEqual([(w["headword"], w["gloss"], w["forms"]) for w in page["words"]],
-                         [("fātar", "father", ["patrs", "vādar"])])
+        self.assertEqual(self.get("/varieties/western")["entry_count"], 1)
         self.assertEqual([(v["name"], v["entry_count"]) for v in self.get("/meta")["varieties"]], [("Eastern", 1), ("Western", 1)])
 
         # a save without them (an older client) keeps them; an empty list takes them off
@@ -1596,6 +1594,37 @@ class VarietyTests(SignedInEditor, TestCase):
         self.assertEqual([v["variety"] for v in self.get(f"/entries/{e['id']}")["variety_forms"]], ["Eastern"])
         self.assertEqual(self.ids(q="vadar"), [])
         self.assertEqual(self.send("put", f"/api/entries/{e['id']}", {**body, "variety_forms": []}, 200)["variety_forms"], [])
+
+    def test_list_in_a_variety(self):
+        west = self.variety("Western")["id"]
+        self.entry("fātar", [{"variety_id": west, "forms": ["pātrs", "atrs"]}])
+        self.entry("gards", [])
+        self.entry("zals", [{"variety_id": west, "forms": ["ālz"]}])
+
+        def shown(**params):
+            r = self.client.get("/api/entries", {"variety": "western", **params})
+            self.assertEqual(r.status_code, 200, r.content)
+            page = r.json()
+            self.assertEqual(page["count"], len(page["items"]))
+            return [(i["variety_forms"] or [i["headword"]])[0] for i in page["items"]]
+
+        # in the order of what is shown, words without a form in between
+        self.assertEqual(shown(), ["ālz", "gards", "pātrs"])
+        self.assertEqual(shown(sort="-headword"), ["pātrs", "gards", "ālz"])
+        self.assertEqual(shown(sort="length"), ["ālz", "gards", "pātrs"])
+        self.assertEqual(shown(variety_only=True), ["ālz", "pātrs"])
+        self.assertEqual(self.ids(), ["fātar", "gards", "zals"])
+        self.assertEqual(self.ids(variety_only=True), ["fātar", "gards", "zals"])  # of no variety
+        # filtered by what is shown, too
+        for respelled in (False, True):
+            self.assertEqual(shown(starts="pat", respelled=respelled), ["pātrs"])
+            self.assertEqual(shown(starts="pā", respelled=respelled), ["pātrs"])
+            self.assertEqual(shown(ends="ar", respelled=respelled), [])
+            self.assertEqual(shown(q="fatar", respelled=respelled), ["pātrs"])  # the standard word finds it still
+        self.assertEqual(shown(q="alz"), ["ālz"])
+        items = self.get("/entries?variety=western")["items"]
+        self.assertEqual([i["variety_forms"] for i in items], [["ālz"], [], ["pātrs", "atrs"]])
+        self.assertEqual(self.client.get("/api/entries?variety=nowhere").status_code, 404)
 
     def test_split_and_merge(self):
         west, east = self.variety("Western")["id"], self.variety("Eastern")["id"]
@@ -1608,3 +1637,5 @@ class VarietyTests(SignedInEditor, TestCase):
         self.assertEqual(self.ids(q="elnas"), ["alnas"])
         new = self.send("post", f"/api/entries/{a['id']}/split", {"pos_id": merged["parts_of_speech"][1]["id"]}, 201)
         self.assertEqual(new["variety_forms"], merged["variety_forms"])
+        keys = VarietyForms.objects.filter(entry=new["id"]).values_list("search_form", flat=True)
+        self.assertEqual(sorted(keys), ["alns", "elnas"])

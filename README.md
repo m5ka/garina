@@ -38,12 +38,17 @@ topics as its categories), linked from entries under “See also”. See [The wi
 ## Varieties
 
 A `Variety` is a dialect of Oderian beside the standard language. It has a name, an address and a
-page about it (`/variety/<address>`) in the wiki's Markdown, which also lists the words that have a
-form in it. The About page lists the varieties; editors add them there, or while editing a word.
+page about it (`/variety/<address>`) in the wiki's Markdown. The About page lists the varieties;
+editors add them there, or while editing a word.
 
 A word's forms in varieties are entered under its other forms, and shown below the word, each
 variety linking to its page. Search finds the word by them. They are saved as typed, with macrons
 for acutes, like the rest of Oderian (see below). Etymologies do not link to them.
+
+The word list can be shown in a variety (`?variety=<address>`), chosen in the Filters panel: words
+with a form in it are then shown, sorted and filtered by that form, with the standard word beside
+it, and others as usual; “Only words with a form in this variety” (`variety_only=1`) leaves those
+out. A variety's page links to its words this way.
 
 Deleting a variety deletes the forms in it too. Its page has no revision history of its own.
 

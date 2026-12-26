@@ -1576,17 +1576,17 @@ class VarietyTests(SignedInEditor, TestCase):
 
     def test_forms_of_a_word(self):
         west, east = self.variety("Western"), self.variety("Eastern")
-        e = self.entry("fātar", [{"variety_id": west["id"], "forms": [" fatrs ", "vádar", "", "fatrs"]},
+        e = self.entry("fātar", [{"variety_id": west["id"], "forms": [" patrs ", "vádar", "", "patrs"]},
                                  {"variety_id": east["id"], "forms": ["atar"]}, {"variety_id": 999, "forms": ["x"]}])
         self.assertEqual(e["variety_forms"], [
             {"variety_id": east["id"], "variety": "Eastern", "slug": "eastern", "forms": ["atar"]},
-            {"variety_id": west["id"], "variety": "Western", "slug": "western", "forms": ["fatrs", "vādar"]}])
+            {"variety_id": west["id"], "variety": "Western", "slug": "western", "forms": ["patrs", "vādar"]}])
         self.assertEqual(self.ids(q="vadar"), ["fātar"])
         refresh_all_search()
         self.assertEqual(self.ids(q="vadar"), ["fātar"])
         page = self.get("/varieties/western")
         self.assertEqual([(w["headword"], w["gloss"], w["forms"]) for w in page["words"]],
-                         [("fātar", "father", ["fatrs", "vādar"])])
+                         [("fātar", "father", ["patrs", "vādar"])])
         self.assertEqual([(v["name"], v["entry_count"]) for v in self.get("/meta")["varieties"]], [("Eastern", 1), ("Western", 1)])
 
         # a save without them (an older client) keeps them; an empty list takes them off

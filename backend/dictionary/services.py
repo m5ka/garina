@@ -577,7 +577,7 @@ def save_entry(data, *, user, entry: Entry | None = None, new_id: int | None = N
     periods = {p.slug: p for p in Period.objects.all()}
     tag_map = {t.id: t for t in Tag.objects.all()}
 
-    # Oderian is stored in the classical spelling, however it was typed (see spelling.py)
+    # Oderian is stored as typed, but with macrons for acutes (see spelling.py)
     headword = classical(_clean(data.headword))
     if not headword:
         raise ValidationFailed("The word itself (headword) can't be empty.")

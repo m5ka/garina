@@ -42,23 +42,24 @@ page about it (`/variety/<address>`) in the wiki's Markdown, which also lists th
 form in it. The About page lists the varieties; editors add them there, or while editing a word.
 
 A word's forms in varieties are entered under its other forms, and shown below the word, each
-variety linking to its page. Search finds the word by them. They are stored in the classical spelling
-like the rest of Oderian (see below). Etymologies do not link to them.
+variety linking to its page. Search finds the word by them. They are saved as typed, with macrons
+for acutes, like the rest of Oderian (see below). Etymologies do not link to them.
 
 Deleting a variety deletes the forms in it too. Its page has no revision history of its own.
 
 ## Spelling
 
-Oderian is stored in one spelling, the classical one (macrons, w and j, f). Visitors can choose
+Oderian is normally written and stored in the classical spelling (macrons, w and j, f). Visitors can choose
 another in the Settings, kept in their browser: medieval (acutes, u and i for w and j), and p for f.
 Only the site's display changes (`frontend/src/lib/oderian.js`, `settings.js`): wrap Oderian text in
 `oderian(…)` where it is shown, never where it is saved or compared. Editing forms always show the
 stored spelling.
 
-When an editor saves, the server puts what they typed back into the classical spelling
-(`backend/dictionary/spelling.py`): á → ā and p → f in headwords, other forms, irregular forms,
-examples and captions with a translation; in etymologies and links to entries, only in words the
-dictionary knows. A u or i typed for w or j can't be told from the vowel and stays as typed.
+When an editor saves, what they typed is kept as it is, except that acutes become macrons
+(`backend/dictionary/spelling.py`): á → ā in headwords, other forms, forms in varieties, irregular
+forms, examples and captions with a translation; in etymologies and links to entries, only in words
+the dictionary knows. A p stays a p, also when the editor has chosen to see f as p, so type f where
+f is meant. Searches still find *fātar* by *patar* for visitors who see it that way.
 
 ## Development
 

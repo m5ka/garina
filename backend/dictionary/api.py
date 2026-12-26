@@ -39,7 +39,7 @@ from .services import (
     delete_entry, entry_queryset, homonym_numbers, link_summary, save_entry, serialize_entry,
     serialize_row, suggest_links,
 )
-from .spelling import caption, classical, loose, loose_column
+from .spelling import caption, classical, f_for_p, loose, loose_column
 from .text import normalise
 from .varieties import delete_variety, find_variety, save_variety, serialize_varieties, serialize_variety
 
@@ -220,10 +220,10 @@ def _word_filter(field_value: str, lookup: str, respelled: bool = False) -> Q:
     value = classical(typed)
     if normalise(value) != value.lower():
         column, value = "headword", value.lower()
-        exact = Q(**{f"headword__i{lookup}": value})
+        exact = Q(**{f"headword__i{lookup}": value}) | Q(**{f"headword__i{lookup}": f_for_p(value)})
     else:
         column, value = "search_headword", normalise(value)
-        exact = Q(**{f"search_headword__{lookup}": value}) | Q(**{f"search_headword__{lookup}": normalise(typed)})
+        exact = Q(**{f"search_headword__{lookup}": value}) | Q(**{f"search_headword__{lookup}": f_for_p(value)})
     return exact | Q(**{f"loose_{column}__{lookup}": loose(value)}) if respelled else exact
 
 
@@ -472,7 +472,7 @@ def lookup(request, q: str = "", limit: int = 15, respelled: bool = False):
     needle = normalise(q[:120]).strip("-")
     if not needle:
         return []
-    match = Q(search_headword__startswith=needle) | Q(search_headword__startswith=normalise(classical(needle)))
+    match = Q(search_headword__startswith=needle) | Q(search_headword__startswith=f_for_p(needle))
     if respelled:
         match |= Q(loose_word__startswith=loose(needle))
     qs = (Entry.objects.alias(loose_word=loose_column("search_headword")).filter(match)

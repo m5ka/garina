@@ -13,6 +13,7 @@ import EditChip from './EditChip.vue'
 import PictureCredit from './PictureCredit.vue'
 import PicturePicker from './PicturePicker.vue'
 import PictureViewer from './PictureViewer.vue'
+import VarietyPicker from './VarietyPicker.vue'
 import { newGloss, spanText } from '../lib/editing.js'
 
 const props = defineProps({
@@ -182,6 +183,7 @@ function onDrop(g, e) {
           <span class="num mono">{{ number(i) }}</span>
           <span v-if="g.emoji">{{ g.emoji }}</span>
           <span class="what">
+            <span v-if="g.varieties.length" class="in-variety">{{ g.varieties.map((v) => v.name).join(', ') }}</span>
             <template v-if="g.text.trim()">{{ g.text }}</template><em v-else class="missing">no meaning yet</em>
             <em v-if="g.labelsText" class="quiet">{{ g.labelsText }}</em>
           </span>
@@ -261,8 +263,16 @@ function onDrop(g, e) {
             </div>
           </div>
 
+          <div v-if="g.varieties.length">
+            <span class="cds--label">Only in</span>
+            <div class="chips">
+              <EditChip v-for="v in g.varieties" :key="v.id" :name="v.name" @remove="g.varieties.splice(g.varieties.indexOf(v), 1)">{{ v.name }}</EditChip>
+            </div>
+          </div>
+
           <div class="chips">
             <AddPicker label="Topic" name="Add a topic" placeholder="find a topic" :options="tagOptions(g)" @pick="(o) => g.tags.push(o.value)" />
+            <VarietyPicker label="Variety" name="Add a variety of Oderian that has this meaning" :taken="g.varieties.map((v) => v.id)" @pick="(v) => g.varieties.push(v)" />
             <button v-if="!g._show.note" type="button" class="add-chip" @click="addField(g, 'note')">+ Note</button>
             <button type="button" class="add-chip" @click="addExample(g)">+ Example</button>
             <button v-if="depth < MAX_DEPTH" type="button" class="add-chip" @click="addSub(g)">+ Sub-sense</button>
@@ -327,6 +337,14 @@ function onDrop(g, e) {
   flex: 1 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.in-variety {
+  margin-right: 0.375rem;
+  padding: 0 0.375rem;
+  border-radius: 0.75rem;
+  background: var(--cds-layer-accent-01);
+  color: var(--cds-text-secondary);
+  font-size: 0.75rem;
 }
 .quiet,
 .missing {

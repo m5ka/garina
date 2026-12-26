@@ -45,12 +45,17 @@ A word's forms in varieties are entered under its other forms, and shown below t
 variety linking to its page. Search finds the word by them. They are saved as typed, with macrons
 for acutes, like the rest of Oderian (see below). Etymologies do not link to them.
 
+A word that belongs to a variety altogether, or a meaning a word only has there, is marked with it
+(`Entry.varieties`, `Gloss.varieties`; one or several). When two entries of different varieties are
+merged, the marks go to their meanings, so that neither changes variety.
+
 The word list can be shown in a variety (`?variety=<address>`), chosen in the Filters panel: words
 with a form in it are then shown, sorted and filtered by that form, with the standard word beside
-it, and others as usual; “Only words with a form in this variety” (`variety_only=1`) leaves those
-out. A variety's page links to its words this way.
+it, and words of other varieties are left out. “Only words of this variety” (`variety_only=1`) also
+leaves out standard words without a form or meaning in it. A variety's page links to its words this way.
 
-Deleting a variety deletes the forms in it too. Its page has no revision history of its own.
+Deleting a variety deletes the forms in it too; words and meanings marked with it stay, unmarked.
+Its page has no revision history of its own.
 
 ## Spelling
 

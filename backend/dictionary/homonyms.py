@@ -82,6 +82,7 @@ def split_entry(entry_id: int, pos_id: int, *, etymology: str = "copy", user) ->
         VarietyForms.objects.bulk_create([
             VarietyForms(entry=new, variety_id=v.variety_id, forms=v.forms).with_key() for v in entry.variety_forms.all()
         ])
+        new.varieties.set(entry.varieties.all())
         pos.entry, pos.order = new, 0
         pos.save(update_fields=["entry", "order"])
 
@@ -138,6 +139,7 @@ def merge_entry(entry_id: int, into_id: int, *, user) -> Entry:
         for e in (entry, into):
             if e.date_added and e.date_added != coined:
                 Gloss.objects.filter(part_of_speech__entry=e, date_added=None).update(date_added=e.date_added)
+        _join_varieties(entry, into)
         start = max((p.order for p in parts), default=-1) + 1
         for i, pos in enumerate(added):
             pos.entry, pos.order = into, start + i
@@ -218,6 +220,18 @@ def _move_rows(rows, existing, into: Entry, key) -> None:
             row.entry, row.order = into, order
             row.save(update_fields=["entry", "order"])
             order += 1
+
+
+def _join_varieties(entry: Entry, into: Entry) -> None:
+    """If the two belong to different varieties (or one to none), say so of their meanings, before
+    these are joined: else the standard ones would become dialectal, or the other way round."""
+    theirs, ours = set(entry.varieties.all()), set(into.varieties.all())
+    if theirs == ours:
+        return
+    for e, varieties in ((entry, theirs), (into, ours)):
+        for gloss in Gloss.objects.filter(part_of_speech__entry=e, parent=None, varieties=None):
+            gloss.varieties.set(varieties)
+    into.varieties.set(theirs | ours if theirs and ours else ())
 
 
 def _join_variety_forms(entry: Entry, into: Entry) -> None:

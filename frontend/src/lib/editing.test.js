@@ -50,3 +50,12 @@ test('forms in varieties, back and forth; a variety without any is left out', ()
   const meta = { gendered_pos: [], verbal_pos: [], stemmed_pos: [] }
   assert.deepEqual(toPayload(form, meta).variety_forms, [{ variety_id: 3, forms: ['obal', '-{t,d}am'] }])
 })
+
+test('the varieties of a word and of a meaning are sent back as their ids', () => {
+  const [west, east] = [{ id: 3, slug: 'western', name: 'Western' }, { id: 4, slug: 'eastern', name: 'Eastern' }]
+  const form = toForm({ ...entry([{ ...gloss('apple', [gloss('crab')]), varieties: [east] }]), varieties: [west] })
+  const sent = toPayload(form, { gendered_pos: [], verbal_pos: [], stemmed_pos: [] })
+  assert.deepEqual(sent.variety_ids, [3])
+  assert.deepEqual(sent.parts_of_speech[0].glosses[0].variety_ids, [4])
+  assert.deepEqual(sent.parts_of_speech[0].glosses[0].subsenses[0].variety_ids, [])
+})

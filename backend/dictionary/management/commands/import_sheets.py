@@ -474,8 +474,8 @@ class Command(BaseCommand):
             varieties = Variety.objects.count()
             if varieties and not opts["discard_app_edits"]:
                 raise CommandError(
-                    f"There are {varieties} varieties of Oderian. --replace would delete the words' forms in "
-                    "them, and links to entries on their pages could lead to other words. If that is really "
+                    f"There are {varieties} varieties of Oderian. --replace would delete what "
+                    "the words are in them, and links to entries on their pages could lead to other words. If that is really "
                     "what you want, add --discard-app-edits.")
             call_command("backup_db", label="pre-import", stdout=self.stdout)
 

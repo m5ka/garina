@@ -255,12 +255,21 @@ def refresh_all_search():
 # Reading
 # ---------------------------------------------------------------------------
 
+def _varieties():
+    return Prefetch("varieties", queryset=Variety.objects.defer("body"))
+
+
+def _variety_refs(thing: Entry | Gloss) -> list[dict]:
+    return [{"id": v.id, "slug": v.slug, "name": v.name} for v in thing.varieties.all()]
+
+
 def entry_queryset():
     gloss_qs = Gloss.objects.select_related("first_period", "last_period").prefetch_related(
-        "labels", "tags", "examples",
+        "labels", "tags", "examples", _varieties(),
         Prefetch("picture_links", queryset=GlossPicture.objects.select_related("picture")),
     )
     return Entry.objects.prefetch_related(
+        _varieties(),
         Prefetch("parts_of_speech", queryset=PartOfSpeech.objects.prefetch_related(
             Prefetch("glosses", queryset=gloss_qs)
         )),
@@ -304,6 +313,7 @@ def _gloss_tree(glosses):
                 "last_period": g.last_period.slug if g.last_period else None,
                 "labels": [{"name": lbl.name, "kind": lbl.kind} for lbl in g.labels.all()],
                 "tags": [t.id for t in g.tags.all()],
+                "varieties": _variety_refs(g),
                 "date_added": g.date_added,
                 "examples": [
                     {"id": ex.id, "text": ex.text, "translation": ex.translation, "note": ex.note}
@@ -421,6 +431,7 @@ def serialize_entry(entry: Entry, *, editor: bool = False) -> dict:
             {"variety_id": v.variety_id, "variety": v.variety.name, "slug": v.variety.slug, "forms": v.forms}
             for v in entry.variety_forms.all()
         ],
+        "varieties": _variety_refs(entry),
         "homonym": numbers.get(entry.id),
         "etymology": entry.etymology,
         "etymology_links": [
@@ -487,6 +498,7 @@ def serialize_row(entry: Entry, numbers: dict[int, int], tags: dict[int, Tag], v
                     "first_period": g.first_period.slug,
                     "last_period": g.last_period.slug if g.last_period else None,
                     "labels": [lbl.name for lbl in g.labels.all()],
+                    "varieties": _variety_refs(g),
                 })
     return {
         "id": entry.id,
@@ -494,6 +506,7 @@ def serialize_row(entry: Entry, numbers: dict[int, int], tags: dict[int, Tag], v
         "headword": entry.headword,
         "forms": entry.forms,
         "variety_forms": list(variety_forms),
+        "varieties": _variety_refs(entry),
         "homonym": numbers.get(entry.id),
         "parts_of_speech": poses,
         "glosses": glosses,
@@ -610,6 +623,7 @@ def save_entry(data, *, user, entry: Entry | None = None, new_id: int | None = N
                     "saved yet: reload to see theirs, or save yours over them.")
         elif new_id is not None and Entry.objects.filter(pk=new_id).exists():
             raise EditConflict(f"#{new_id} has just been taken by another entry. Pick another number.")
+        varieties = set(Variety.objects.values_list("pk", flat=True))
         entry = entry or Entry(pk=new_id, source=Entry.Source.MANUAL)
         entry.headword = headword
         entry.kind = data.kind
@@ -667,6 +681,8 @@ def save_entry(data, *, user, entry: Entry | None = None, new_id: int | None = N
         save_cognates(entry, data.cognates, languages)
         if data.variety_forms is not None:
             save_variety_forms(entry, data.variety_forms)
+        if data.variety_ids is not None:
+            entry.varieties.set(varieties & set(data.variety_ids))
         if data.see_also is not None:
             save_see_also(entry, data.see_also)
 
@@ -711,6 +727,8 @@ def save_entry(data, *, user, entry: Entry | None = None, new_id: int | None = N
                     labels.append(Label.objects.get_or_create(name=name)[0])
             g.labels.set(labels)
             g.tags.set([tag_map[t] for t in gdata.tags if t in tag_map])
+            if gdata.variety_ids is not None:
+                g.varieties.set(varieties & set(gdata.variety_ids))
 
             for i, exdata in enumerate(gdata.examples):
                 if not _clean(exdata.text):

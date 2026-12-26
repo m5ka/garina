@@ -12,6 +12,7 @@ import { linkText, oderian, oderianCaption, oderianForms, rasnas } from '../lib/
 import { affixType, formatDate, formatYear, formsWhat, superscript } from '../lib/format.js'
 import ActionMenu from './ActionMenu.vue'
 import CdsIcon from './CdsIcon.vue'
+import VarietyBadge from './VarietyBadge.vue'
 import ChoiceModal from './ChoiceModal.vue'
 import PeriodTimeline from './PeriodTimeline.vue'
 import GlossItem from './GlossItem.vue'
@@ -247,13 +248,14 @@ function senseNumbers(pos) {
       <header class="head">
         <p class="rasnas big-rasnas" :title="`${oderian(entry.headword)} in the Etruscan alphabet`">{{ rasnas(entry.headword) }}</p>
         <h1 class="headword">{{ oderian(entry.headword) }}<sup v-if="entry.homonym">{{ superscript(entry.homonym) }}</sup></h1>
-        <p v-if="isAffix || entry.forms.length" class="kind-line">
+        <p v-if="isAffix || entry.varieties?.length || entry.forms.length" class="kind-line">
           <span v-if="isAffix" class="kind-badge">{{ affixKind }}</span>
+          <VarietyBadge v-for="v in entry.varieties" :key="v.id" :variety="v" :title="`This ${isAffix ? 'affix' : 'word'} belongs to ${v.name}, a variety of Oderian`" />
           <span v-if="entry.forms.length" class="forms">also <strong v-for="(f, i) in entry.forms" :key="f">{{ oderian(f) }}{{ i < entry.forms.length - 1 ? ', ' : '' }}</strong></span>
         </p>
         <dl v-if="entry.variety_forms?.length" class="varieties" aria-label="In varieties of Oderian">
           <div v-for="v in entry.variety_forms" :key="v.variety_id">
-            <dt><RouterLink class="variety-badge" :to="{ name: 'variety', params: { slug: v.slug } }" :title="`About ${v.variety}`">{{ v.variety }}</RouterLink></dt>
+            <dt><VarietyBadge :variety="{ slug: v.slug, name: v.variety }" /></dt>
             <dd>{{ v.forms.map(oderian).join(', ') }}</dd>
           </div>
         </dl>
@@ -611,25 +613,6 @@ function senseNumbers(pos) {
 }
 .varieties > div {
   display: contents;
-}
-.variety-badge {
-  display: inline-block;
-  padding: 0 0.625rem;
-  border-radius: 0.75rem;
-  background: var(--cds-layer-accent-01);
-  color: var(--cds-text-primary);
-  font-size: 0.75rem;
-  line-height: 1.5rem;
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-.variety-badge:hover {
-  background: var(--cds-layer-accent-hover-01, var(--cds-layer-hover-01));
-  text-decoration: underline;
-}
-.variety-badge:focus-visible {
-  outline: 2px solid var(--cds-focus);
-  outline-offset: 1px;
 }
 .varieties dd {
   margin: 0;

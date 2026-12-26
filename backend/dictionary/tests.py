@@ -1549,8 +1549,8 @@ class VarietyTests(SignedInEditor, TestCase):
 
     def entry(self, headword, variety_forms, **over):
         return self.send("post", "/api/entries", {
-            "headword": headword, "variety_forms": variety_forms, **over,
-            "parts_of_speech": [{"pos": "noun", "glosses": [{"text": "father", "first_period": "classical"}]}]}, 201)
+            "headword": headword, "variety_forms": variety_forms,
+            "parts_of_speech": [{"pos": "noun", "glosses": [{"text": "father", "first_period": "classical"}]}], **over}, 201)
 
     def get(self, url):
         return self.client.get(f"/api{url}").json()
@@ -1625,6 +1625,60 @@ class VarietyTests(SignedInEditor, TestCase):
         items = self.get("/entries?variety=western")["items"]
         self.assertEqual([i["variety_forms"] for i in items], [["ālz"], [], ["pātrs", "atrs"]])
         self.assertEqual(self.client.get("/api/entries?variety=nowhere").status_code, 404)
+
+    def test_words_and_meanings_of_a_variety(self):
+        west, east = self.variety("Western")["id"], self.variety("Eastern")["id"]
+
+        def meaning(text, **over):
+            return {"text": text, "first_period": "classical", **over}
+
+        def word(headword, *glosses, **over):
+            return self.entry(headword, [], parts_of_speech=[{"pos": "noun", "glosses": list(glosses)}], **over)
+
+        a = word("alnas", meaning("elbow"), variety_ids=[west, 999])
+        word("bergas", meaning("mountain", subsenses=[meaning("hill", variety_ids=[west])]))
+        word("dagas", meaning("day"), variety_ids=[east])
+        word("gards", meaning("house"))
+        self.assertEqual(a["varieties"], [{"id": west, "slug": "western", "name": "Western"}])
+
+        self.assertEqual(self.ids(), ["alnas", "bergas", "dagas", "gards"])
+        self.assertEqual(self.ids(variety="western"), ["alnas", "bergas", "gards"])  # not another variety's
+        self.assertEqual(self.ids(variety="western", variety_only=True), ["alnas", "bergas"])
+        self.assertEqual({v["name"]: v["entry_count"] for v in self.get("/meta")["varieties"]}, {"Western": 2, "Eastern": 1})
+        row = self.get("/entries?q=alnas")["items"][0]
+        self.assertEqual([v["name"] for v in row["varieties"]], ["Western"])
+
+        # a save that doesn't mention them (an older client) keeps them, on the word and its meanings
+        gloss = a["parts_of_speech"][0]["glosses"][0]
+        body = {"headword": "alnas", "parts_of_speech": [{"id": a["parts_of_speech"][0]["id"], "pos": "noun", "glosses": [
+            meaning("elbow", id=gloss["id"], variety_ids=[east])]}]}
+        self.send("put", f"/api/entries/{a['id']}", body, 200)
+        del body["parts_of_speech"][0]["glosses"][0]["variety_ids"]
+        saved = self.send("put", f"/api/entries/{a['id']}", body, 200)
+        self.assertEqual([v["name"] for v in saved["varieties"]], ["Western"])
+        self.assertEqual([v["name"] for v in saved["parts_of_speech"][0]["glosses"][0]["varieties"]], ["Eastern"])
+        self.assertEqual(self.send("put", f"/api/entries/{a['id']}", {**body, "variety_ids": []}, 200)["varieties"], [])
+
+        # deleting a variety keeps its words, and an editor who has one open is told it changed
+        before = Entry.objects.get(headword="dagas").updated_at
+        self.assertEqual(self.client.delete("/api/varieties/eastern").status_code, 204)
+        self.assertEqual(self.ids(), ["alnas", "bergas", "dagas", "gards"])
+        self.assertGreater(Entry.objects.get(headword="dagas").updated_at, before)
+
+    def test_merging_words_of_varieties(self):
+        west, east = self.variety("Western")["id"], self.variety("Eastern")["id"]
+
+        def merged(ours, theirs):
+            into, other = (self.entry("alnas", [], variety_ids=ids)["id"] for ids in (ours, theirs))
+            e = self.send("post", f"/api/entries/{other}/merge", {"into": into}, 200)
+            Entry.objects.all().delete()
+            return ([v["id"] for v in e["varieties"]],
+                    [[v["id"] for v in p["glosses"][0]["varieties"]] for p in e["parts_of_speech"]])
+
+        self.assertEqual(merged([west], [west]), ([west], [[], []]))
+        self.assertEqual(merged([], [west]), ([], [[], [west]]))  # the standard meaning stays standard
+        self.assertEqual(merged([west], []), ([], [[west], []]))
+        self.assertEqual(merged([west], [east]), ([east, west], [[west], [east]]))
 
     def test_split_and_merge(self):
         west, east = self.variety("Western")["id"], self.variety("Eastern")["id"]

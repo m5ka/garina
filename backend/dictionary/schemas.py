@@ -152,7 +152,7 @@ class VarietyOut(Schema):
     slug: str
     name: str
     excerpt: str  # the start of its page
-    entry_count: int = 0  # words with a form in it
+    entry_count: int = 0  # words that belong to it, or have a form or a meaning in it
 
 
 class VarietyIn(Schema):
@@ -161,6 +161,12 @@ class VarietyIn(Schema):
     body: str = Field(default="", max_length=100_000)
     # when updating: updated_at as the editor loaded it (see EntryIn.base_updated_at)
     base_updated_at: dt.datetime | None = None
+
+
+class VarietyRef(Schema):
+    id: int
+    slug: str
+    name: str
 
 
 class VarietyFormsOut(Schema):
@@ -210,6 +216,7 @@ class RowGloss(Schema):
     first_period: str
     last_period: str | None
     labels: list[str]
+    varieties: list[VarietyRef] = []
 
 
 class EntryRow(Schema):
@@ -218,6 +225,7 @@ class EntryRow(Schema):
     headword: str
     forms: list[str]
     variety_forms: list[str] = []  # in the variety the list is shown in
+    varieties: list[VarietyRef] = []  # the word belongs to these
     homonym: int | None
     parts_of_speech: list[RowPos]
     glosses: list[RowGloss]
@@ -328,6 +336,7 @@ class GlossOut(Schema):
     last_period: str | None
     labels: list[LabelRef]
     tags: list[int]
+    varieties: list[VarietyRef] = []  # it has this meaning only in these
     date_added: dt.date | None
     examples: list[ExampleSchema]
     pictures: list[GlossPictureOut] = []
@@ -380,6 +389,7 @@ class EntryOut(Schema):
     headword: str
     forms: list[str]
     variety_forms: list[VarietyFormsOut] = []
+    varieties: list[VarietyRef] = []  # the word belongs to these, not to the standard language
     homonym: int | None
     etymology: str
     etymology_links: list[EtymologyLinkOut]
@@ -413,6 +423,7 @@ class GlossIn(Schema):
     last_period: str | None = Field(default=None, max_length=40)
     labels: list[Label] = Field(default=[], max_length=20)
     tags: list[Id] = Field(default=[], max_length=50)
+    variety_ids: list[Id] | None = Field(default=None, max_length=50)  # None: leave them as they are
     date_added: dt.date | None = None
     examples: list[ExampleSchema] = Field(default=[], max_length=50)
     pictures: list[PictureIn] | None = Field(default=None, max_length=20)
@@ -436,6 +447,7 @@ class EntryIn(Schema):
     headword: str = Field(max_length=120)
     forms: list[Short] = Field(default=[], max_length=50)
     variety_forms: list[VarietyFormsIn] | None = Field(default=None, max_length=100)  # None: leave them as they are
+    variety_ids: list[Id] | None = Field(default=None, max_length=50)  # that it belongs to; None: as above
     etymology: str = Field(default="", max_length=5000)
     etymology_link_ids: list[Id] = Field(default=[], max_length=100)
     # those of etymology_link_ids only mentioned for comparison (“cf. crgān”), not derived from

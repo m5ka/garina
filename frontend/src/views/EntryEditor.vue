@@ -13,7 +13,7 @@ import { toRasnas } from '../lib/rasnas.js'
 import { oderian, respelled } from '../lib/settings.js'
 import { classical } from '../lib/oderian.js'
 import { superscript } from '../lib/format.js'
-import { allGlosses, blankEntry, cognateTree, newCognate, newSeeAlso, newGloss, newPos, openInvalid, spanText, toForm, toPayload, validate } from '../lib/editing.js'
+import { allGlosses, blankEntry, cognateTree, newCognate, newSeeAlso, newGloss, newPos, newVarietyForms, openInvalid, spanText, toForm, toPayload, validate } from '../lib/editing.js'
 import { safeUrl, wiktionaryUrl } from '../lib/wiktionary.js'
 import ActionMenu from '../components/ActionMenu.vue'
 import AddPicker from '../components/AddPicker.vue'
@@ -206,6 +206,24 @@ const posActions = (i) => [
   { label: 'Move down', icon: 'ArrowDown', disabled: i === form.value.parts_of_speech.length - 1, run: () => movePos(i, 1) },
   { label: 'Remove', icon: 'TrashCan', danger: true, disabled: form.value.parts_of_speech.length === 1, run: () => removePos(i) },
 ]
+
+// --- what the word is in varieties (dialects): a line for each
+const varietyOptions = computed(() => store.meta.varieties
+  .filter((v) => !form.value.variety_forms.some((f) => f.variety_id === v.id)).map((v) => ({ value: v.id, label: v.name, variety: v })))
+async function addVariety(option) {
+  let { variety } = option
+  if (option.create) {
+    try {
+      variety = await api.post('/varieties', { name: option.create })
+      await loadMeta()
+    } catch (e) {
+      toast('Could not add the variety', { kind: 'error', subtitle: e.message })
+      return
+    }
+  }
+  if (!form.value.variety_forms.some((f) => f.variety_id === variety.id)) form.value.variety_forms.push(newVarietyForms(variety))
+  focusOn(`#e-variety-${variety.id}`)
+}
 
 // Each link is either a word this one is formed from (derived) or one only compared (“cf. crgān”).
 function addLink(link) {
@@ -634,6 +652,14 @@ function cancel() {
           <input id="e-date" v-model="form.date_added" type="date" class="cds--text-input" title="deinas" />
         </div>
       </div>
+      <div class="varieties">
+        <div v-for="v in form.variety_forms" :key="v.variety_id" class="variety">
+          <label :for="`e-variety-${v.variety_id}`">{{ v.variety }}</label>
+          <input :id="`e-variety-${v.variety_id}`" v-model="v.forms" @change="v.forms = classical(v.forms)" class="cds--text-input" autocomplete="off" spellcheck="false" placeholder="forms in this variety, separated by commas" />
+          <button type="button" class="cds--btn cds--btn--ghost cds--btn--md cds--btn--icon-only" :title="`Remove ${v.variety}`" :aria-label="`Remove ${v.variety}`" @click="without(form.variety_forms, v)"><CdsIcon name="Close" /></button>
+        </div>
+        <AddPicker label="Form in a variety" name="Add a form in a variety of Oderian" placeholder="name of the variety" :options="varietyOptions" :create-label="(t) => `Add “${t}” as a new variety`" @pick="addVariety" />
+      </div>
       <div v-if="isNew && choosingId" class="id-field">
         <label class="cds--label" for="e-id">Number</label>
         <div class="id-input">
@@ -1025,6 +1051,20 @@ function cancel() {
   label:last-child span { border-left: 0; }
   input:checked + span { background: var(--cds-layer-selected-inverse); color: var(--cds-text-inverse); }
   input:focus-visible + span { outline: 2px solid var(--cds-focus); outline-offset: 1px; }
+}
+.varieties {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+.variety {
+  display: grid;
+  grid-template-columns: minmax(4rem, 8rem) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  label { overflow-wrap: anywhere; }
 }
 .id-field {
   max-width: 20rem;

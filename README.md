@@ -14,6 +14,7 @@ authenticator-app code can change anything. There is no public registration.
 Entry            one etymology (homonyms with different origins are separate entries)
 ├─ kind          word, or affix (prefix/suffix: its parts of speech describe the words it forms)
 ├─ other forms   further spellings (-is: -i, -us, -u)
+├─ VarietyForms  what the word is in a Variety (dialect) of Oderian, one or more forms
 ├─ notes, etymology (free text) + links to the entries it derives from;
 │                words in other languages in it (latin professor) link to Wiktionary pages
 ├─ Borrowing     borrowed from / calque of a Language (agk, latin, romani …; renamable, mergeable)
@@ -33,6 +34,18 @@ neo) are seeded by a migration.
 
 Beside the entries stands the **wiki** (`backend/wiki`): `Article` (title, address, Markdown text,
 topics as its categories), linked from entries under “See also”. See [The wiki](#the-wiki).
+
+## Varieties
+
+A `Variety` is a dialect of Oderian beside the standard language. It has a name, an address and a
+page about it (`/variety/<address>`) in the wiki's Markdown, which also lists the words that have a
+form in it. The About page lists the varieties; editors add them there, or while editing a word.
+
+A word's forms in varieties are entered under its other forms, and shown below the word, each
+variety linking to its page. Search finds the word by them. They are stored in the classical spelling
+like the rest of Oderian (see below). Etymologies do not link to them.
+
+Deleting a variety deletes the forms in it too. Its page has no revision history of its own.
 
 ## Spelling
 

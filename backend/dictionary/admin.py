@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Entry, EtymologyLink, Example, Gloss, Label, PartOfSpeech, Period, Revision, SeeAlso, Tag
+from .models import Entry, EtymologyLink, Example, Gloss, Label, PartOfSpeech, Period, Revision, SeeAlso, Tag, Variety, VarietyForms
 
 
 class PartOfSpeechInline(admin.TabularInline):
@@ -21,12 +21,17 @@ class SeeAlsoInline(admin.TabularInline):
     extra = 0
 
 
+class VarietyFormsInline(admin.TabularInline):
+    model = VarietyForms
+    extra = 0
+
+
 @admin.register(Entry)
 class EntryAdmin(admin.ModelAdmin):
     list_display = ("id", "headword", "date_added", "source", "needs_review")
     list_filter = ("source", "needs_review")
     search_fields = ("headword", "search_text")
-    inlines = [PartOfSpeechInline, EtymologyLinkInline, SeeAlsoInline]
+    inlines = [PartOfSpeechInline, EtymologyLinkInline, VarietyFormsInline, SeeAlsoInline]
 
 
 @admin.register(Gloss)
@@ -37,7 +42,7 @@ class GlossAdmin(admin.ModelAdmin):
     raw_id_fields = ("part_of_speech", "parent")
 
 
-admin.site.register([Period, Tag, Label, Example])
+admin.site.register([Period, Tag, Label, Example, Variety])
 
 
 @admin.register(Revision)

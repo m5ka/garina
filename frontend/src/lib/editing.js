@@ -27,13 +27,16 @@ export function newPos(pos = 'noun') {
   return { _key: key(), id: null, pos, gender: '', transitivity: '', stem: '', inflection_notes: '', glosses: [newGloss()] }
 }
 
+/** What the word is in a variety (dialect), one or more forms separated by commas. */
+export const newVarietyForms = ({ id, name }, forms = '') => ({ variety_id: id, variety: name, forms })
+
 // a link to another page, or to an article of the wiki ({ id, slug, title })
 export const newSeeAlso = (article = null, url = '') => ({ _key: key(), _open: !article, label: '', url, article })
 
 export function blankEntry(kind = 'word') {
   return {
     id: '', // new entries only: a chosen number (#id); empty = the next free one
-    kind, headword: '', forms: '', etymology: '', etymology_links: [], roots: [], synonyms: [], borrowings: [], cognates: [], see_also: [], notes: '',
+    kind, headword: '', forms: '', variety_forms: [], etymology: '', etymology_links: [], roots: [], synonyms: [], borrowings: [], cognates: [], see_also: [], notes: '',
     date_added: new Date().toISOString().slice(0, 10),
     needs_review: false, review_note: '', parts_of_speech: [newPos()],
   }
@@ -72,6 +75,7 @@ export function cognateTree(rows) {
 export function toForm(entry) {
   const form = {
     kind: entry.kind, headword: entry.headword, forms: entry.forms.join(', '),
+    variety_forms: (entry.variety_forms || []).map((v) => newVarietyForms({ id: v.variety_id, name: v.variety }, v.forms.join(', '))),
     etymology: entry.etymology, etymology_links: entry.etymology_links.map((l) => ({ ...l, derived: l.derived !== false })),
     roots: [...(entry.roots || [])], synonyms: [...(entry.synonyms || [])],
     borrowings: entry.borrowings.map((b) => ({ _key: key(), language: b.language, kind: b.kind })),
@@ -128,6 +132,7 @@ function glossToPayload(g) {
 export function toPayload(form, meta) {
   return {
     kind: form.kind, headword: form.headword.trim(), forms: splitForms(form.forms),
+    variety_forms: form.variety_forms.map((v) => ({ variety_id: v.variety_id, forms: splitForms(v.forms) })).filter((v) => v.forms.length),
     etymology: form.etymology, notes: form.notes,
     etymology_link_ids: form.etymology_links.map((l) => l.id),
     etymology_compare_ids: form.etymology_links.filter((l) => !l.derived).map((l) => l.id),

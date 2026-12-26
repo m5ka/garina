@@ -251,6 +251,12 @@ function senseNumbers(pos) {
           <span v-if="isAffix" class="kind-badge">{{ affixKind }}</span>
           <span v-if="entry.forms.length" class="forms">also <strong v-for="(f, i) in entry.forms" :key="f">{{ oderian(f) }}{{ i < entry.forms.length - 1 ? ', ' : '' }}</strong></span>
         </p>
+        <dl v-if="entry.variety_forms?.length" class="varieties" aria-label="In varieties of Oderian">
+          <div v-for="v in entry.variety_forms" :key="v.variety_id">
+            <dt><RouterLink :to="{ name: 'variety', params: { slug: v.slug } }" :title="`About ${v.variety}`">{{ v.variety }}</RouterLink></dt>
+            <dd>{{ v.forms.map(oderian).join(', ') }}</dd>
+          </div>
+        </dl>
         <div class="period-line">
           <PeriodTimeline :first="entry.first_period" :last="entry.last_period" size="lg" show-names />
         </div>
@@ -594,6 +600,31 @@ function senseNumbers(pos) {
 .forms strong {
   font-family: var(--garina-serif);
   color: var(--cds-text-primary);
+}
+.varieties {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: -0.5rem 0 1rem;
+}
+.varieties > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.375rem;
+}
+.varieties a {
+  color: var(--cds-link-primary);
+  text-decoration: none;
+}
+.varieties a:hover {
+  text-decoration: underline;
+}
+.varieties dd {
+  margin: 0;
+  font-family: var(--garina-serif);
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .block-title .count {
   margin-left: 0.375rem;

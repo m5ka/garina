@@ -97,12 +97,13 @@ async function save(p) {
 async function remove(p) {
   const n = p.uses.length
   const articles = p.articles?.length
+  const varieties = p.varieties?.length
   const ok = await askConfirm({
     label: 'Delete picture',
     title: `Delete “${p.title || 'this picture'}”?`,
-    body: n || articles
-      ? `It is shown with ${[n && `${n} ${n === 1 ? 'meaning' : 'meanings'}`, articles && `${articles} wiki ${articles === 1 ? 'article' : 'articles'}`].filter(Boolean).join(' and ')}, which will no longer have it.`
-      : 'No meaning or article uses it.',
+    body: n || articles || varieties
+      ? `It is shown with ${[n && `${n} ${n === 1 ? 'meaning' : 'meanings'}`, articles && `${articles} wiki ${articles === 1 ? 'article' : 'articles'}`, varieties && `${varieties} ${varieties === 1 ? 'variety' : 'varieties'}`].filter(Boolean).join(' and ')}, which will no longer have it.`
+      : 'No meaning, article or variety uses it.',
     confirmText: 'Delete',
     danger: true,
   })
@@ -248,7 +249,11 @@ const forViewer = computed(() => items.value.map((p) => ({ ...p, caption: p.desc
                 In the wiki:
                 <template v-for="(a, ai) in p.articles" :key="a.slug"><RouterLink :to="{ name: 'wiki-article', params: { slug: a.slug } }">{{ a.title }}</RouterLink>{{ ai < p.articles.length - 1 ? ', ' : '' }}</template>
               </span>
-              <span v-if="!p.uses.length && !p.articles?.length" class="muted">Not used by any meaning or article.</span>
+              <span v-if="p.varieties?.length" class="in-articles">
+                About varieties:
+                <template v-for="(v, vi) in p.varieties" :key="v.slug"><RouterLink :to="{ name: 'variety', params: { slug: v.slug } }">{{ v.title }}</RouterLink>{{ vi < p.varieties.length - 1 ? ', ' : '' }}</template>
+              </span>
+              <span v-if="!p.uses.length && !p.articles?.length && !p.varieties?.length" class="muted">Not used by any meaning, article or variety.</span>
             </p>
           </div>
 

@@ -131,8 +131,9 @@ class Entry(models.Model):
             .values_list("text", "note", "parent_id", "first_period__order")
         )
         self.search_headword = headword_sort_key(self.headword)
+        in_varieties = [f for forms in self.variety_forms.values_list("forms", flat=True) for f in forms]
         self.search_text = " | ".join(
-            [headword_search_text(self.headword, self.forms)] + [normalise(f"{t} {n}") for t, n, _, _ in senses]
+            [headword_search_text(self.headword, [*self.forms, *in_varieties])] + [normalise(f"{t} {n}") for t, n, _, _ in senses]
         )
         self.period_order = min((o for *_, o in senses), default=None)
         first = next((t for t, _, parent, _ in senses if parent is None), "")
@@ -162,6 +163,45 @@ class EtymologyLink(models.Model):
 
     def __str__(self):
         return f"{self.from_entry_id} {'←' if self.derived else 'cf.'} {self.to_entry_id}"
+
+
+class Variety(models.Model):
+    """A variety (dialect) of Oderian other than the standard language, with a page about it."""
+
+    name = models.CharField(max_length=80, unique=True)
+    slug = models.CharField(max_length=120, unique=True, help_text="Its address: /variety/<slug>.")
+    body = models.TextField(blank=True, help_text="Markdown, as in the wiki's articles.")
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+
+    # Worked out from the body on every save (see varieties.save_variety).
+    pictures = models.ManyToManyField("Picture", blank=True, editable=False, related_name="varieties")
+    excerpt = models.CharField(max_length=300, blank=True, editable=False)
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name_plural = "varieties"
+
+    def __str__(self):
+        return self.name
+
+
+class VarietyForms(models.Model):
+    """What an entry's word is in a variety: one or more forms, as in Entry.forms."""
+
+    entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name="variety_forms")
+    variety = models.ForeignKey(Variety, on_delete=models.CASCADE, related_name="entry_forms")
+    forms = models.JSONField(default=list)
+
+    class Meta:
+        ordering = ["entry", "variety__name"]
+        verbose_name_plural = "variety forms"
+        constraints = [models.UniqueConstraint(fields=["entry", "variety"], name="unique_entry_variety")]
+
+    def __str__(self):
+        return f"{self.entry} ({self.variety}): {', '.join(self.forms)}"
 
 
 class PartOfSpeech(models.Model):

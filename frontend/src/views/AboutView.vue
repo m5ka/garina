@@ -4,6 +4,7 @@ import { api } from '../lib/api.js'
 import { store } from '../lib/store.js'
 import { formatYear } from '../lib/format.js'
 import { oderian } from '../lib/settings.js'
+import CdsIcon from '../components/CdsIcon.vue'
 
 const stats = ref(null)
 onMounted(async () => {
@@ -77,6 +78,19 @@ const total = computed(() => months.value.reduce((a, b) => a + b.count, 0))
       </table>
     </section>
 
+    <section v-if="store.meta.varieties.length || store.session.editor">
+      <h2 class="cds--type-heading-03">Varieties</h2>
+      <p class="sub">Some words have other forms in varieties of Oderian beside the standard language.</p>
+      <ul v-if="store.meta.varieties.length" class="varieties">
+        <li v-for="v in store.meta.varieties" :key="v.id">
+          <RouterLink :to="{ name: 'variety', params: { slug: v.slug } }">{{ v.name }}</RouterLink>
+          <span class="mono count">{{ v.entry_count.toLocaleString('en-GB') }} {{ v.entry_count === 1 ? 'word' : 'words' }}</span>
+          <p v-if="v.excerpt">{{ v.excerpt }}</p>
+        </li>
+      </ul>
+      <RouterLink v-if="store.session.editor" :to="{ name: 'variety-new' }" class="cds--btn cds--btn--tertiary cds--btn--sm">Add a variety&nbsp;<CdsIcon name="Add" /></RouterLink>
+    </section>
+
     <section v-if="months.length">
       <h2 class="cds--type-heading-03">How the lexicon grew</h2>
       <p class="sub">Words coined per month, from the first entry ({{ monthLabel(months[0].month) }}) to now: {{ total.toLocaleString('en-GB') }} dated words in all.</p>
@@ -97,6 +111,7 @@ const total = computed(() => months.value.reduce((a, b) => a + b.count, 0))
         <dt>𐌀𐌁𐌂</dt><dd>The word in the Etruscan alphabet (rasnas), generated from the spelling.</dd>
         <dt>Period bar</dt><dd>Filled cells show the periods in which the word or meaning is attested. A meaning newer than the word itself is marked with its period.</dd>
         <dt>(poetic)</dt><dd>Labels before a meaning describe its register, connotation, grammar or variety.</dd>
+        <dt>Varieties</dt><dd>Below the word, its forms in varieties of Oderian; the name of a variety leads to a page about it.</dd>
         <dt>[+DAT]</dt><dd>Grammatical notes in brackets, such as the case a word takes.</dd>
         <dt>Search</dt><dd>Search for Oderian words or English meanings; accents are optional. Press <kbd>/</kbd> to jump to the search box and use the arrow keys to move through results.</dd>
       </dl>
@@ -177,6 +192,25 @@ h2 {
   display: block;
   height: 0.75rem;
   background: var(--period);
+}
+.varieties {
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+  li {
+    padding: 0.625rem 0;
+    border-top: 1px solid var(--garina-grid-line);
+  }
+  .count {
+    margin-left: 0.5rem;
+    font-size: 0.75rem;
+    color: var(--cds-text-helper);
+  }
+  p {
+    margin-top: 0.125rem;
+    font-size: 0.875rem;
+    color: var(--cds-text-secondary);
+  }
 }
 .chart {
   display: flex;

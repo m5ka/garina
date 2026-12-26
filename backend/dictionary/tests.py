@@ -1535,3 +1535,76 @@ class SplitAndMergeTests(SignedInEditor, TestCase):
         self.client.logout()
         self.post(f"/api/entries/{a['id']}/merge", {"into": b["id"]}, 401)
         self.post(f"/api/entries/{a['id']}/split", {"pos_id": 1}, 401)
+
+
+@override_settings(GARINA_REQUIRE_2FA=False)
+class VarietyTests(SignedInEditor, TestCase):
+    def send(self, method, url, data, status):
+        r = getattr(self.client, method)(url, data, content_type="application/json")
+        self.assertEqual(r.status_code, status, r.content)
+        return r.json()
+
+    def variety(self, name, status=201, **over):
+        return self.send("post", "/api/varieties", {"name": name, **over}, status)
+
+    def entry(self, headword, variety_forms, **over):
+        return self.send("post", "/api/entries", {
+            "headword": headword, "variety_forms": variety_forms, **over,
+            "parts_of_speech": [{"pos": "noun", "glosses": [{"text": "father", "first_period": "classical"}]}]}, 201)
+
+    def get(self, url):
+        return self.client.get(f"/api{url}").json()
+
+    def test_pages(self):
+        v = self.variety(" Glatēsian ", body="# About\n\nSpoken in the **north**.")
+        self.assertEqual((v["name"], v["slug"], v["excerpt"]), ("Glatēsian", "glatesian", "Spoken in the north."))
+        self.variety("glatēsian", 400)
+        self.variety("Other", 400, slug="glatesian")
+        self.variety("New", 400)
+        self.variety("  ", 400)
+        saved = self.send("put", "/api/varieties/glatesian",
+                          {"name": "Northern", "slug": "glatesian", "body": "x", "base_updated_at": v["updated_at"]}, 200)
+        self.assertEqual((saved["name"], saved["slug"]), ("Northern", "glatesian"))
+        r = self.send("put", "/api/varieties/glatesian", {"name": "Mine", "base_updated_at": v["updated_at"]}, 409)
+        self.assertEqual(r["code"], "conflict")
+        self.client.post("/api/auth/logout")
+        self.assertEqual(self.get("/varieties/glatesian")["body"], "x")
+        self.assertEqual([x["name"] for x in self.get("/meta")["varieties"]], ["Northern"])
+        self.assertEqual(self.client.get("/api/varieties/nowhere").status_code, 404)
+        self.variety("Eastern", 401)
+        self.assertEqual(self.client.delete("/api/varieties/glatesian").status_code, 401)
+
+    def test_forms_of_a_word(self):
+        west, east = self.variety("Western"), self.variety("Eastern")
+        e = self.entry("fātar", [{"variety_id": west["id"], "forms": [" fatrs ", "vádar", "", "fatrs"]},
+                                 {"variety_id": east["id"], "forms": ["atar"]}, {"variety_id": 999, "forms": ["x"]}])
+        self.assertEqual(e["variety_forms"], [
+            {"variety_id": east["id"], "variety": "Eastern", "slug": "eastern", "forms": ["atar"]},
+            {"variety_id": west["id"], "variety": "Western", "slug": "western", "forms": ["fatrs", "vādar"]}])
+        self.assertEqual(self.ids(q="vadar"), ["fātar"])
+        refresh_all_search()
+        self.assertEqual(self.ids(q="vadar"), ["fātar"])
+        page = self.get("/varieties/western")
+        self.assertEqual([(w["headword"], w["gloss"], w["forms"]) for w in page["words"]],
+                         [("fātar", "father", ["fatrs", "vādar"])])
+        self.assertEqual([(v["name"], v["entry_count"]) for v in self.get("/meta")["varieties"]], [("Eastern", 1), ("Western", 1)])
+
+        # a save without them (an older client) keeps them; an empty list takes them off
+        body = {"headword": "fātar", "parts_of_speech": [{"glosses": [{"text": "father", "first_period": "classical"}]}]}
+        self.assertEqual(len(self.send("put", f"/api/entries/{e['id']}", body, 200)["variety_forms"]), 2)
+        self.assertEqual(self.client.delete("/api/varieties/western").status_code, 204)
+        self.assertEqual([v["variety"] for v in self.get(f"/entries/{e['id']}")["variety_forms"]], ["Eastern"])
+        self.assertEqual(self.ids(q="vadar"), [])
+        self.assertEqual(self.send("put", f"/api/entries/{e['id']}", {**body, "variety_forms": []}, 200)["variety_forms"], [])
+
+    def test_split_and_merge(self):
+        west, east = self.variety("Western")["id"], self.variety("Eastern")["id"]
+        a = self.entry("alnas", [{"variety_id": west, "forms": ["alns"]}])
+        b = self.entry("alnas", [{"variety_id": west, "forms": ["alns", "olnas"]}, {"variety_id": east, "forms": ["elnas"]}])
+        self.send("put", "/api/varieties/eastern", {"name": "Eastern", "body": f"[alnas](/entry/{b['id']})"}, 200)
+        merged = self.send("post", f"/api/entries/{b['id']}/merge", {"into": a["id"]}, 200)
+        self.assertEqual([v["forms"] for v in merged["variety_forms"]], [["elnas"], ["alns", "olnas"]])
+        self.assertEqual(self.get("/varieties/eastern")["body"], f"[alnas](/entry/{a['id']})")
+        self.assertEqual(self.ids(q="elnas"), ["alnas"])
+        new = self.send("post", f"/api/entries/{a['id']}/split", {"pos_id": merged["parts_of_speech"][1]["id"]}, 201)
+        self.assertEqual(new["variety_forms"], merged["variety_forms"])

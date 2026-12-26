@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { allGlosses, blankEntry, newCognate, newGloss, newPos, newSeeAlso, openInvalid, spanText, toForm } from './editing.js'
+import { allGlosses, blankEntry, newCognate, newGloss, newPos, newSeeAlso, newVarietyForms, openInvalid, spanText, toForm, toPayload } from './editing.js'
 
 const periods = [{ slug: 'classical', name: 'Classical' }, { slug: 'neo', name: 'Neo-Oderian' }]
 const gloss = (text, subsenses = []) => ({
@@ -40,4 +40,13 @@ test('lines with something missing are opened, the others left alone', () => {
   openInvalid(form)
   assert.deepEqual([fine._open, empty._open, form.cognates[0]._open], [false, true, true])
   assert.deepEqual(form.see_also.map((l) => l._open), [true, false])
+})
+
+test('forms in varieties, back and forth; a variety without any is left out', () => {
+  const saved = { ...entry([gloss('apple')]), variety_forms: [{ variety_id: 3, variety: 'Eastern', slug: 'eastern', forms: ['obal', '-{t,d}am'] }] }
+  const form = toForm(saved)
+  assert.equal(form.variety_forms[0].forms, 'obal, -{t,d}am')
+  form.variety_forms.push(newVarietyForms({ id: 4, name: 'Western' }, ' , '))
+  const meta = { gendered_pos: [], verbal_pos: [], stemmed_pos: [] }
+  assert.deepEqual(toPayload(form, meta).variety_forms, [{ variety_id: 3, forms: ['obal', '-{t,d}am'] }])
 })

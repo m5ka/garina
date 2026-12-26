@@ -13,7 +13,7 @@ from . import pictures as picture_files
 from . import wiktionary
 from .borrowings import LanguageIndex, language_key
 from .cognates import cognate_link, safe_url, wiktionary_page
-from .models import Borrowing, Cognate, Entry, EntryRoot, EtymologyLink, Example, Gloss, GlossPicture, Label, PartOfSpeech, Period, Picture, Revision, Root, SeeAlso, Tag
+from .models import Borrowing, Cognate, Entry, EntryRoot, EtymologyLink, Example, Gloss, GlossPicture, Label, PartOfSpeech, Period, Picture, Revision, Root, SeeAlso, Tag, Variety, VarietyForms
 from .spelling import caption, classical, classical_etymology, classical_forms, classical_links, known_spellings, linked_words
 from .text import (
     etymology_mentions, expand_form, gloss_key, headword_search_text, headword_sort_key, meaning_sort_key,
@@ -237,10 +237,13 @@ def refresh_all_search():
         if parent_id is None and entry_id not in first_meaning:
             first_meaning[entry_id] = text
         orders[entry_id] = min(order, orders.get(entry_id, order))
+    in_varieties = defaultdict(list)
+    for entry_id, forms in VarietyForms.objects.values_list("entry_id", "forms"):
+        in_varieties[entry_id] += forms
     entries = list(Entry.objects.only("id", "headword", "forms"))
     for e in entries:
         e.search_headword = headword_sort_key(e.headword)
-        e.search_text = " | ".join([headword_search_text(e.headword, e.forms)] + texts[e.pk])
+        e.search_text = " | ".join([headword_search_text(e.headword, [*e.forms, *in_varieties[e.pk]])] + texts[e.pk])
         e.period_order = orders.get(e.pk)
         e.sort_meaning = meaning_sort_key(first_meaning.get(e.pk, ""))
     Entry.objects.bulk_update(
@@ -266,6 +269,7 @@ def entry_queryset():
         "derivatives",
         Prefetch("borrowings", queryset=Borrowing.objects.select_related("language")),
         Prefetch("cognates", queryset=Cognate.objects.select_related("language")),
+        Prefetch("variety_forms", queryset=VarietyForms.objects.select_related("variety").defer("variety__body")),
         Prefetch("see_also", queryset=SeeAlso.objects.select_related("article").defer("article__body", "article__search_text")),
     )
 
@@ -413,6 +417,10 @@ def serialize_entry(entry: Entry, *, editor: bool = False) -> dict:
         "kind": entry.kind,
         "headword": entry.headword,
         "forms": entry.forms,
+        "variety_forms": [
+            {"variety_id": v.variety_id, "variety": v.variety.name, "slug": v.variety.slug, "forms": v.forms}
+            for v in entry.variety_forms.all()
+        ],
         "homonym": numbers.get(entry.id),
         "etymology": entry.etymology,
         "etymology_links": [
@@ -518,6 +526,21 @@ def save_see_also(entry, rows) -> None:
         if not url:
             raise ValidationFailed(f"The link “{row.label.strip() or row.url.strip()}” must start with https://.")
         SeeAlso.objects.create(entry=entry, label=_clean(row.label), url=url, order=order)
+
+
+def save_variety_forms(entry, rows) -> None:
+    """Replace what an entry is in the varieties. Rows without a form, or for a variety deleted in
+    the meantime, are left out; two for one variety are joined."""
+    known = set(Variety.objects.filter(pk__in=[r.variety_id for r in rows]).values_list("pk", flat=True))
+    wanted = defaultdict(list)
+    for row in rows:
+        if row.variety_id in known:
+            wanted[row.variety_id] += [f for f in (classical(_clean(f)) for f in row.forms) if f]
+    entry.variety_forms.all().delete()
+    VarietyForms.objects.bulk_create([
+        VarietyForms(entry=entry, variety_id=pk, forms=list(dict.fromkeys(forms)))
+        for pk, forms in wanted.items() if forms
+    ])
 
 
 def save_cognates(entry, rows, languages) -> None:
@@ -641,6 +664,8 @@ def save_entry(data, *, user, entry: Entry | None = None, new_id: int | None = N
                     EntryRoot.objects.create(entry=entry, root_id=root_id, order=order)
 
         save_cognates(entry, data.cognates, languages)
+        if data.variety_forms is not None:
+            save_variety_forms(entry, data.variety_forms)
         if data.see_also is not None:
             save_see_also(entry, data.see_also)
 

@@ -147,6 +147,42 @@ class DetectedBorrowing(Schema):
     kind: str
 
 
+class VarietyOut(Schema):
+    id: int
+    slug: str
+    name: str
+    excerpt: str  # the start of its page
+    entry_count: int = 0  # words with a form in it
+
+
+class VarietyWord(Schema):
+    id: int
+    headword: str
+    homonym: int | None
+    gloss: str
+    forms: list[str]  # in the variety
+
+
+class VarietyIn(Schema):
+    name: str = Field(max_length=80)
+    slug: str = Field(default="", max_length=200)  # empty: made from the name
+    body: str = Field(default="", max_length=100_000)
+    # when updating: updated_at as the editor loaded it (see EntryIn.base_updated_at)
+    base_updated_at: dt.datetime | None = None
+
+
+class VarietyFormsOut(Schema):
+    variety_id: int
+    variety: str
+    slug: str
+    forms: list[str]
+
+
+class VarietyFormsIn(Schema):
+    variety_id: Id
+    forms: list[Short] = Field(default=[], max_length=50)
+
+
 class MetaOut(Schema):
     periods: list[PeriodOut]
     tags: list[TagOut]
@@ -163,6 +199,7 @@ class MetaOut(Schema):
     affix_count: int
     languages: list[LanguageOut]
     roots: list[RootOut] = []
+    varieties: list[VarietyOut] = []
 
 
 # --- list rows -------------------------------------------------------------
@@ -237,6 +274,15 @@ class PictureOut(Schema):
     attribution_required: bool
     uses: list[PictureUse] | None = None
     articles: list[PictureArticle] | None = None  # wiki articles showing it
+    varieties: list[PictureArticle] | None = None  # pages of varieties showing it
+
+
+class VarietyPage(VarietyOut):
+    body: str
+    updated_at: dt.datetime
+    pictures: list[PictureOut]  # the library pictures its body shows
+    linked_words: dict[int, list[str]] = {}  # spellings of the entries its body links to
+    words: list[VarietyWord]
 
 
 class GlossPictureOut(PictureOut):
@@ -341,6 +387,7 @@ class EntryOut(Schema):
     kind: str
     headword: str
     forms: list[str]
+    variety_forms: list[VarietyFormsOut] = []
     homonym: int | None
     etymology: str
     etymology_links: list[EtymologyLinkOut]
@@ -396,6 +443,7 @@ class EntryIn(Schema):
     kind: Literal["word", "affix"] = "word"
     headword: str = Field(max_length=120)
     forms: list[Short] = Field(default=[], max_length=50)
+    variety_forms: list[VarietyFormsIn] | None = Field(default=None, max_length=100)  # None: leave them as they are
     etymology: str = Field(default="", max_length=5000)
     etymology_link_ids: list[Id] = Field(default=[], max_length=100)
     # those of etymology_link_ids only mentioned for comparison (“cf. crgān”), not derived from

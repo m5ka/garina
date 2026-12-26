@@ -616,15 +616,16 @@ function senseNumbers(pos) {
   display: inline-block;
   padding: 0 0.625rem;
   border-radius: 0.75rem;
-  background: var(--cds-tag-background-teal);
-  color: var(--cds-tag-color-teal);
+  background: var(--cds-layer-accent-01);
+  color: var(--cds-text-primary);
   font-size: 0.75rem;
   line-height: 1.5rem;
   text-decoration: none;
   overflow-wrap: anywhere;
 }
 .variety-badge:hover {
-  background: var(--cds-tag-hover-teal);
+  background: var(--cds-layer-accent-hover-01, var(--cds-layer-hover-01));
+  text-decoration: underline;
 }
 .variety-badge:focus-visible {
   outline: 2px solid var(--cds-focus);

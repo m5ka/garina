@@ -21,12 +21,22 @@ services:
     ports:
       - "${GARINA_DEV_BACKEND_PORT:-8000}:8000"
 
+  mcp:
+    build:
+      context: ./mcp-server
+    environment:
+      GARINA_BACKEND: http://backend:8000
+      GARINA_CSRF_TRUSTED_ORIGINS: http://localhost:${GARINA_DEV_FRONTEND_PORT:-5173}
+    depends_on:
+      - backend
+
   frontend:
     build:
       context: ./frontend
       target: dev
     environment:
       GARINA_BACKEND: http://backend:8000
+      GARINA_MCP: http://mcp:8000
     volumes:
       - ./frontend:/app
       - /app/node_modules # keep the image's node_modules, not the host's

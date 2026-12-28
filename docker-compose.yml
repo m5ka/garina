@@ -38,6 +38,23 @@ services:
       start_period: 30s
       retries: 3
 
+  # Lets AI assistants look words up, at /mcp on the site's domain. Read-only: it has no volume and
+  # no credentials, only the public API. The site works without it.
+  mcp:
+    build:
+      context: ./mcp-server
+    restart: unless-stopped
+    environment:
+      GARINA_BACKEND: http://backend:8000
+      # As for the backend: which hosts and origins to answer, and where links to words point.
+      GARINA_ALLOWED_HOSTS: ${GARINA_ALLOWED_HOSTS:-${SERVICE_FQDN_WEB:-localhost}}
+      GARINA_CSRF_TRUSTED_ORIGINS: ${GARINA_CSRF_TRUSTED_ORIGINS:-${SERVICE_URL_WEB:-http://localhost}}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    cpus: 0.5
+
   web:
     build:
       context: ./frontend

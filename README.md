@@ -27,7 +27,9 @@ Entry            one etymology (homonyms with different origins are separate ent
       ├─ first_period … last_period   (empty last period = still in use)
       ├─ date_added, note, sense origin
       ├─ sub-senses (nested glosses)
-      └─ Example sentences
+      ├─ Example sentences
+      └─ Citations: passages from texts, each with its source, and date, author,
+         place in the source, link and note where known
 ```
 
 An entry's period is the earliest period of its glosses. Periods (classical, biblical, mediæval,
@@ -68,7 +70,7 @@ stored spelling.
 
 When an editor saves, what they typed is kept as it is, except that acutes become macrons
 (`backend/dictionary/spelling.py`): á → ā in headwords, other forms, forms in varieties, irregular
-forms, examples and captions with a translation; in etymologies and links to entries, only in words
+forms, examples, citations and captions with a translation; in etymologies and links to entries, only in words
 the dictionary knows. A p stays a p, also when the editor has chosen to see f as p, so type f where
 f is meant. Searches still find *fātar* by *patar* for visitors who see it that way.
 

@@ -59,6 +59,7 @@ export function filterGroups(meta, { affixes = false, editor = false } = {}) {
           options: [...meta.labels].sort(byName).map((l) => ({ value: l.name, label: l.name })),
         },
         { type: 'check', param: 'examples', label: 'Has example sentences' },
+        { type: 'check', param: 'citations', label: 'Has citations', help: 'Passages quoted from a source.' },
         { type: 'check', param: 'synonyms', label: 'Has synonyms' },
       ],
     },
@@ -174,7 +175,7 @@ export function columns(meta, opts = {}) {
     // part of speech, gender or valency, and stem in one column: “n. m · a-stem”
     col('grammar', 'gnātis', affixes ? 'forms' : 'grammar', 'c-grammar', ['pos', 'gender', 'stem'],
       ['pos', 'multi_pos', 'gender', 'transitivity', 'stem']),
-    col('meaning', 'meinam', affixes ? 'usage' : 'meaning', 'c-meaning', 'meaning', ['meaning', 'label', 'examples', 'synonyms']),
+    col('meaning', 'meinam', affixes ? 'usage' : 'meaning', 'c-meaning', 'meaning', ['meaning', 'label', 'examples', 'citations', 'synonyms']),
     col('period', 'laiqam', 'period', 'c-period', 'period', ['origin', 'period', 'later', 'obsolete']),
     col('tags', 'genai', 'topics', 'c-tags', 'tags', ['tag']),
     col('date', 'deinas', 'coined', 'c-date', 'date', ['date_from']),
@@ -184,10 +185,10 @@ export function columns(meta, opts = {}) {
 /** Every filter parameter, in the order chips are shown. */
 export const FILTER_PARAMS = [
   'variety', 'variety_only', 'starts', 'ends', 'contains', 'homonyms', 'pos', 'multi_pos', 'gender', 'transitivity', 'stem', 'meaning', 'tag', 'label',
-  'examples', 'synonyms', 'origin', 'period', 'later', 'obsolete', 'date_from', 'date_to', 'etym_type', 'language', 'cognate',
+  'examples', 'citations', 'synonyms', 'origin', 'period', 'later', 'obsolete', 'date_from', 'date_to', 'etym_type', 'language', 'cognate',
   'root', 'borrow_kind', 'borrowed', 'formed_with', 'etymology', 'review', 'no_root',
 ]
-export const BOOLEAN_PARAMS = new Set(['examples', 'synonyms', 'homonyms', 'multi_pos', 'later', 'obsolete', 'review', 'borrowed', 'no_root', 'variety_only'])
+export const BOOLEAN_PARAMS = new Set(['examples', 'citations', 'synonyms', 'homonyms', 'multi_pos', 'later', 'obsolete', 'review', 'borrowed', 'no_root', 'variety_only'])
 
 /** Query parameters a section writes (a date range writes two). */
 export const sectionParams = (s) => (s.to ? [s.param, s.to] : [s.param])
@@ -214,6 +215,7 @@ export function describeFilter(param, value, groups, names = {}) {
     meaning: () => `meaning contains “${value}”`,
     label: () => `labelled ${list()}`,
     examples: () => 'has examples',
+    citations: () => 'has citations',
     synonyms: () => 'has synonyms',
     homonyms: () => 'homonyms',
     origin: () => `first attested: ${list()}`,

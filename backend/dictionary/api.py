@@ -30,7 +30,7 @@ from .homonyms import merge_entry, split_entry
 from .roots import fill_status, root_clash, serialize_roots, starred, start_fill
 from .borrowings import LanguageIndex, detect, language_key
 from .cognates import wiktionary_name
-from .models import Borrowing, Cognate, Entry, EntryRoot, EtymologyLink, Example, Gloss, Label, Language, PartOfSpeech, Period, Revision, Root, Tag, Variety, VarietyForms
+from .models import Borrowing, Citation, Cognate, Entry, EntryRoot, EtymologyLink, Example, Gloss, Label, Language, PartOfSpeech, Period, Revision, Root, Tag, Variety, VarietyForms
 from .schemas import (
     DetectedBorrowing, EntryIdCheck, EntryIn, RootIn, RootOut, EntryLink, EntryOut, EntryPage, LabelIn, LabelOut, LanguageIn,
     CommonsIn, LanguageMergeIn, LanguageOut, MetaOut, PictureDetailsIn, PictureOut, RevisionOut, TagIn, TagOut, VarietyIn, VarietyOut, VarietyPage,
@@ -129,6 +129,7 @@ class EntryFilters(Schema):
     meaning: str = ""
     label: str = ""
     examples: bool = False
+    citations: bool = False
     synonyms: bool = False  # linked to at least one synonym
     homonyms: bool = False  # spelled the same as another entry
     tag: str = ""
@@ -297,6 +298,8 @@ def filtered_entries(request, f: EntryFilters):
         qs = qs.filter(pk__in=entries_with(labels__in=label_ids))
     if f.examples:
         qs = qs.filter(pk__in=Example.objects.values("gloss__part_of_speech__entry_id"))
+    if f.citations:
+        qs = qs.filter(pk__in=Citation.objects.values("gloss__part_of_speech__entry_id"))
     if f.synonyms:  # symmetrical, so every link has a row from each side
         qs = qs.filter(pk__in=Entry.synonyms.through.objects.values("from_entry_id"))
     if f.tag:

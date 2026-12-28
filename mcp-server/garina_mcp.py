@@ -171,6 +171,11 @@ def meaning(gloss: dict, meta: dict) -> dict:
         labels=names(gloss["labels"]), topics=topics(gloss["tags"], meta), note=gloss["note"], origin=gloss["origin"],
         only_in_varieties=names(gloss["varieties"]),
         examples=[compact(text=e["text"], translation=e["translation"], note=e["note"]) for e in gloss["examples"]],
+        citations=[
+            compact(text=c["text"], translation=c["translation"], date=c["date"], author=c["author"], source=c["source"],
+                    locator=c["locator"], url=c["url"], note=c["note"])
+            for c in gloss["citations"]
+        ],
         subsenses=[meaning(s, meta) for s in gloss["subsenses"]],
     )
 
@@ -260,7 +265,7 @@ async def search_words(
 ) -> str:
     """Search the Oderian dictionary in either direction: by Oderian word or by English meaning.
 
-    The best matches come first, each with its main meanings. Use get_entry for etymology, examples and the rest.
+    The best matches come first, each with its main meanings. Use get_entry for etymology, examples, citations and the rest.
     """
     params = {"q": query.strip(), "kind": kind, "limit": limit, "offset": offset}
     if part_of_speech:
@@ -281,7 +286,7 @@ async def search_words(
 
 @mcp.tool(title="Read an entry", annotations=READ_ONLY, structured_output=False)
 async def get_entry(entry_id: Annotated[EntryId, Field(description="The id of an entry, from search_words")]) -> str:
-    """Everything the dictionary says about one word or affix: all meanings with their periods and examples, grammar,
+    """Everything the dictionary says about one word or affix: all meanings with their periods, examples and citations, grammar,
     irregular forms, etymology, cognates, derived words, synonyms and notes."""
     meta = await api.meta()
     entry = await api.get(f"/entries/{entry_id}", missing=f"There is no entry with the id {entry_id}.")

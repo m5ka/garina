@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Entry, EtymologyLink, Example, Gloss, Label, PartOfSpeech, Period, Revision, SeeAlso, Tag, Variety, VarietyForms
+from .models import Citation, Entry, EtymologyLink, Example, Gloss, Label, PartOfSpeech, Period, Revision, SeeAlso, Tag, Variety, VarietyForms
 
 
 class PartOfSpeechInline(admin.TabularInline):
@@ -42,7 +42,7 @@ class GlossAdmin(admin.ModelAdmin):
     raw_id_fields = ("part_of_speech", "parent")
 
 
-admin.site.register([Period, Tag, Label, Example, Variety])
+admin.site.register([Period, Tag, Label, Example, Citation, Variety])
 
 
 @admin.register(Revision)

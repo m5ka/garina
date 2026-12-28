@@ -21,7 +21,7 @@ from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.db import connection, transaction
 
-from dictionary.models import Entry, Example, Gloss, Label, Language, PartOfSpeech, Period, Revision, Tag, Variety
+from dictionary.models import Citation, Entry, Example, Gloss, Label, Language, PartOfSpeech, Period, Revision, Tag, Variety
 from dictionary.borrowings import LanguageIndex
 from dictionary.services import refresh_all_search, relink_etymologies
 from dictionary.text import add_pie_prefix, flatten, gloss_key, label_kind, normalise, parse_gloss_cell, split_forms
@@ -426,7 +426,7 @@ def reset_ids():
     """Start numbering from 1 again so that entry IDs follow the sheets' order."""
     if connection.vendor != "sqlite":
         return
-    tables = [m._meta.db_table for m in (Entry, PartOfSpeech, Gloss, Tag, Label, Example)]
+    tables = [m._meta.db_table for m in (Entry, PartOfSpeech, Gloss, Tag, Label, Example, Citation)]
     tables.append(Entry.etymology_links.through._meta.db_table)
     with connection.cursor() as cursor:
         cursor.execute(

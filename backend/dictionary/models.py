@@ -3,8 +3,9 @@ Lexicon data model.
 
     Entry            one etymology (homonyms with different origins are separate entries)
       PartOfSpeech   one grammatical use of that etymology (alnas adj. / alnas pron.)
-        Gloss        one sense; owns its chronology, labels, tags and examples
+        Gloss        one sense; owns its chronology, labels, tags, examples and citations
           Example    an example sentence for the sense
+          Citation   a passage from a text that uses the sense, with its source and date
 
 Chronology lives on the gloss: a gloss is attested from ``first_period``
 until ``last_period`` (inclusive; empty means "still attested today").
@@ -382,6 +383,28 @@ class Example(models.Model):
 
     def __str__(self):
         return self.text[:60]
+
+
+class Citation(models.Model):
+    """A passage from a text that uses the sense: an example with a source, and a date if known."""
+
+    gloss = models.ForeignKey(Gloss, on_delete=models.CASCADE, related_name="citations")
+    order = models.PositiveSmallIntegerField(default=0)
+    text = models.TextField(help_text="The passage in Oderian.")
+    translation = models.TextField(blank=True)
+    # As written: “1605”, “c. 150 BC”, “12 May 1890”, “3rd century”.
+    date = models.CharField(max_length=60, blank=True, help_text="When it was written, e.g. “c. 150 BC”.")
+    author = models.CharField(max_length=200, blank=True)
+    source = models.CharField(max_length=300, help_text="The work it is from: a book, an inscription, a letter …")
+    locator = models.CharField(max_length=200, blank=True, help_text="Where in the source, e.g. “book II, line 14”.")
+    url = models.URLField(max_length=500, blank=True, help_text="Where the source can be read.")
+    note = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["gloss", "order", "id"]
+
+    def __str__(self):
+        return f"{self.source}: {self.text[:60]}"
 
 
 class Language(models.Model):

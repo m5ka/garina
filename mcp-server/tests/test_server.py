@@ -28,6 +28,8 @@ ENTRY = {
         "pos": "noun", "gender": "masculine", "transitivity": "", "stem": "", "inflection_notes": "", "glosses": [{
             **GLOSS, "note": "", "origin": "", "labels": [{"name": "poetic", "kind": "register"}], "tags": [7],
             "varieties": [], "subsenses": [], "examples": [{"id": 1, "text": "qān esti", "translation": "it is a dog", "note": ""}],
+            "citations": [{"id": 1, "text": "qān lātrat", "translation": "", "date": "c. 150 BC", "author": "", "source": "Dog stele",
+                           "locator": "line 2", "url": "", "note": ""}],
         }],
     }],
     "needs_review": False, "review_note": "SECRET",
@@ -89,6 +91,8 @@ class ToolTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([e["id"] for e in entry["compared_with"]], [14])
         self.assertEqual((len(entry["derived_words"]), entry["derived_words_total"]), (50, 60))
         self.assertEqual(entry["parts_of_speech"][0]["meanings"][0]["topics"], ["animals"])
+        self.assertEqual(entry["parts_of_speech"][0]["meanings"][0]["citations"],
+                         [{"text": "qān lātrat", "date": "c. 150 BC", "source": "Dog stele", "locator": "line 2"}])
         self.assertEqual(entry["see_also"], [{"title": "Dogs", "slug": "dogs"}])
         self.assertNotIn("SECRET", text)
         self.assertNotIn("review", text)

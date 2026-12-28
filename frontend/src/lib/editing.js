@@ -4,6 +4,8 @@ import { splitForms } from './format.js'
 let seq = 0
 const key = () => `k${++seq}`
 
+const badUrl = (u) => u.trim() && !/^https?:\/\/\S+$/i.test(u.trim())
+
 /** Period a new meaning starts in. */
 export const DEFAULT_PERIOD = 'classical'
 
@@ -19,8 +21,21 @@ export function spanText(first, last, periods) {
 export function newGloss(period = DEFAULT_PERIOD) {
   return {
     _key: key(), _open: true, _show: {}, id: null, emoji: '', text: '', labelsText: '', note: '', origin: '',
-    first_period: period, last_period: null, tags: [], varieties: [], date_added: '', examples: [], pictures: [], subsenses: [],
+    first_period: period, last_period: null, tags: [], varieties: [], date_added: '', examples: [], citations: [], pictures: [], subsenses: [],
   }
+}
+
+const CITATION_FIELDS = ['text', 'translation', 'date', 'author', 'source', 'locator', 'url', 'note']
+/** A passage quoted from a source. */
+export const newCitation = () => ({ _key: key(), id: null, ...Object.fromEntries(CITATION_FIELDS.map((f) => [f, ''])) })
+const citationFilled = (c) => CITATION_FIELDS.some((f) => c[f].trim())
+/** What is wrong with a citation; one left empty is not saved, so nothing is. */
+function citationProblem(c) {
+  if (!citationFilled(c)) return ''
+  if (!c.text.trim()) return `The citation from “${c.source.trim() || '…'}” needs the passage it quotes.`
+  if (!c.source.trim()) return `Give the source of the citation “${c.text.trim()}”.`
+  if (badUrl(c.url)) return `The link of the citation from “${c.source.trim()}” must start with https://.`
+  return ''
 }
 
 export function newPos(pos = 'noun') {
@@ -47,7 +62,8 @@ function glossToForm(g) {
     _key: key(), _open: false, _show: { note: !!g.note, origin: !!g.origin, date: !!g.date_added }, id: g.id, emoji: g.emoji, text: g.text,
     labelsText: g.labels.map((l) => l.name).join(', '), note: g.note, origin: g.origin,
     first_period: g.first_period, last_period: g.last_period, tags: [...g.tags], varieties: [...(g.varieties || [])], date_added: g.date_added || '',
-    examples: g.examples.map((e) => ({ ...e, _key: key() })), subsenses: g.subsenses.map(glossToForm),
+    examples: g.examples.map((e) => ({ ...e, _key: key() })),
+    citations: (g.citations || []).map((c) => ({ ...c, _key: key() })), subsenses: g.subsenses.map(glossToForm),
     pictures: (g.pictures || []).map((p) => ({ ...p })),
   }
 }
@@ -104,8 +120,7 @@ export function allGlosses(form) {
 
 /** Open the closed lines `validate` may complain about, so what is missing can be seen. */
 export function openInvalid(form) {
-  const badUrl = (u) => u.trim() && !/^https?:\/\/\S+$/i.test(u.trim())
-  for (const g of allGlosses(form)) if (!g.text.trim()) g._open = true
+  for (const g of allGlosses(form)) if (!g.text.trim() || g.citations.some(citationProblem)) g._open = true
   for (const c of form.cognates) if ((c.form.trim() && !c.language.trim()) || (c._custom && badUrl(c.url))) c._open = true
   for (const l of form.see_also) if (badUrl(l.url)) l._open = true
 }
@@ -125,6 +140,8 @@ function glossToPayload(g) {
     first_period: g.first_period, last_period: g.last_period || null, tags: g.tags, variety_ids: g.varieties.map((v) => v.id),
     date_added: g.date_added || null,
     examples: g.examples.filter((e) => e.text.trim()).map(({ id, text, translation, note }) => ({ id: id ?? null, text, translation, note })),
+    citations: g.citations.filter(citationFilled)
+      .map((c) => ({ id: c.id ?? null, ...Object.fromEntries(CITATION_FIELDS.map((f) => [f, c[f].trim()])) })),
     pictures: (g.pictures || []).map(({ id, caption, caption_translation }) => ({ id, caption: (caption || '').trim(), translation: (caption_translation || '').trim() })),
     subsenses: g.subsenses.map(glossToPayload),
   }
@@ -182,5 +199,5 @@ export function validate(form) {
   const walk = (gs) => gs.every((g) => g.text.trim() && walk(g.subsenses))
   if (!form.parts_of_speech.some((p) => p.glosses.length)) return 'Add at least one meaning.'
   if (!form.parts_of_speech.every((p) => walk(p.glosses))) return 'Every meaning needs some text (or remove the empty one).'
-  return ''
+  return allGlosses(form).flatMap((g) => g.citations).map(citationProblem).find(Boolean) || ''
 }

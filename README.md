@@ -4,6 +4,7 @@ A searchable, editable dictionary of Oderian, from Classical Oderian (ca. 600 BC
 
 - `backend/`: Django with django-ninja (JSON API at `/api/`, interactive docs at `/api/docs` in development)
 - `frontend/`: Vue 3 + Vite with the Carbon Design System
+- `mcp-server/`: lets AI assistants look words up (see [AI assistants](#ai-assistants-mcp))
 
 Anyone can browse and search. Only editors who have signed in with a password **and** an
 authenticator-app code can change anything. There is no public registration.
@@ -71,6 +72,25 @@ forms, examples and captions with a translation; in etymologies and links to ent
 the dictionary knows. A p stays a p, also when the editor has chosen to see f as p, so type f where
 f is meant. Searches still find *fātar* by *patar* for visitors who see it that way.
 
+## AI assistants (MCP)
+
+`mcp-server/` is a [Model Context Protocol](https://modelcontextprotocol.io) server. Add
+`https://<the site's domain>/mcp` as a custom connector (no sign-in) in Claude or another MCP
+client, e.g. `claude mcp add --transport http oderian https://dictionary.wadgaris.org/mcp`.
+
+Its tools: `search_words`, `get_entry`, `list_varieties`, `search_wiki` and `get_article`.
+
+- **Read-only:** it only sends anonymous GET requests to the public API, so it sees what any visitor
+  sees. It has no credentials, and its container has no access to the data volume.
+- **Limited:** all assistants together get 5 API requests a second (20 at once), so that they cannot
+  slow the site down; past that they are told to wait. The numbers are at the top of
+  `garina_mcp.py`. The count is kept in the process, so run only one.
+- **Private:** neither its log nor Caddy's shows what was looked up, but the backend's access log has
+  its requests, with `mcp` for the address.
+- A new part of speech or period must be added to the choices of `search_words` too.
+
+To take it off the air, stop the `mcp` container: the site works without it.
+
 ## Development
 
 Needs Python 3.14 with [uv](https://docs.astral.sh/uv/), and Node 20+ with npm.
@@ -89,9 +109,14 @@ uv run python manage.py runserver                   # http://127.0.0.1:8000
 cd frontend
 npm install
 npm run dev                                          # http://localhost:5173, proxies /api to :8000
+
+# MCP server, if you need it (third terminal)
+cd mcp-server
+uv run uvicorn garina_mcp:create_app --factory --port 8001   # also at http://localhost:5173/mcp
 ```
 
-Tests: `uv run python manage.py test` in `backend/`, `npm test` in `frontend/`.
+Tests: `uv run python manage.py test` in `backend/`, `npm test` in `frontend/`,
+`uv run python -m unittest` in `mcp-server/`.
 
 ## Docker
 

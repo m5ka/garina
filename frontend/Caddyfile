@@ -49,6 +49,13 @@
 		}
 	}
 
+	# The MCP server for AI assistants (mcp-server/).
+	handle /mcp {
+		reverse_proxy {$GARINA_MCP:mcp:8000} {
+			request_buffers 64KB
+		}
+	}
+
 	handle {
 		root * /srv
 		header /assets/* Cache-Control "public, max-age=31536000, immutable"
@@ -71,7 +78,7 @@
 
 	# The backend unreachable: the page with its general tags (the app shows its own message).
 	handle_errors 5xx {
-		@page not path /api/* /admin /admin/* /static/* /assets/*
+		@page not path /api/* /mcp /admin /admin/* /static/* /assets/*
 		handle @page {
 			root * /srv
 			rewrite * /index.html

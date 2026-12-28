@@ -21,6 +21,7 @@ const sharePage = {
   },
 }
 
+const mcp = process.env.GARINA_MCP || 'http://127.0.0.1:8001'
 const backend = process.env.GARINA_BACKEND || 'http://127.0.0.1:8000'
 // Keep the browser's Host header so Django sees localhost:5173 (allowed host, CSRF origin).
 const toBackend = { target: backend, changeOrigin: false }
@@ -40,6 +41,7 @@ export default defineConfig({
       '/api': toBackend,
       '/admin': toBackend,
       '/static': toBackend,
+      '/mcp': { target: mcp, changeOrigin: false },
     },
   },
   build: { chunkSizeWarningLimit: 1500 },

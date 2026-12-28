@@ -14,7 +14,7 @@ import PictureCredit from './PictureCredit.vue'
 import PicturePicker from './PicturePicker.vue'
 import PictureViewer from './PictureViewer.vue'
 import VarietyPicker from './VarietyPicker.vue'
-import { newGloss, spanText } from '../lib/editing.js'
+import { newCitation, newGloss, spanText } from '../lib/editing.js'
 
 const props = defineProps({
   glosses: Array,
@@ -53,7 +53,7 @@ function move(i, d) {
 }
 async function remove(i) {
   const g = props.glosses[i]
-  const hasContent = g.text || g.examples.length || g.subsenses.length
+  const hasContent = g.text || g.examples.length || g.citations.length || g.subsenses.length
   if (hasContent) {
     const ok = await askConfirm({
       title: `Remove the sense “${g.text || 'untitled'}”${g.subsenses.length ? ' and its sub-senses' : ''}?`,
@@ -91,9 +91,9 @@ function pastePictures(g, e) {
   e.preventDefault()
   addPictures(g, files)
 }
-function movePicture(g, i, by) {
-  const [p] = g.pictures.splice(i, 1)
-  g.pictures.splice(i + by, 0, p)
+function moveIn(list, i, by) {
+  const [item] = list.splice(i, 1)
+  list.splice(i + by, 0, item)
 }
 const viewing = ref(null)
 const picking = ref(null) // the meaning a picture is being chosen for
@@ -131,7 +131,7 @@ function close(g) {
 }
 const count = (n, one, many = `${one}s`) => (n ? `${n} ${n === 1 ? one : many}` : '')
 const extras = (g) => [
-  count(g.examples.length, 'example'), count(g.pictures.length, 'picture'), g.note.trim() && 'note',
+  count(g.examples.length, 'example'), count(g.citations.length, 'citation'), count(g.pictures.length, 'picture'), g.note.trim() && 'note',
 ].filter(Boolean).join(' · ')
 
 function addSub(g) {
@@ -147,6 +147,10 @@ function addExample(g) {
   g.examples.push({ _key: Math.random(), text: '', translation: '', note: '' })
   nextTick(() => [...document.querySelectorAll(`[data-gloss="${g._key}"] > .open .ex-text`)].at(-1)?.focus())
 }
+function addCitation(g) {
+  g.citations.push(newCitation())
+  nextTick(() => [...document.querySelectorAll(`[data-gloss="${g._key}"] > .open .cit-text`)].at(-1)?.focus())
+}
 const actions = (g, i) => [
   { label: 'Move up', icon: 'ArrowUp', disabled: i === 0, run: () => move(i, -1) },
   { label: 'Move down', icon: 'ArrowDown', disabled: i === props.glosses.length - 1, run: () => move(i, 1) },
@@ -154,10 +158,11 @@ const actions = (g, i) => [
   ...(props.depth > 0 ? [{ label: 'Make it a meaning of its own', icon: 'IndentLess', run: () => emit('outdent', i) }] : []),
   { label: 'Remove', icon: 'TrashCan', danger: true, run: () => remove(i) },
 ]
-const pictureActions = (g, i) => [
-  { label: 'Move up', icon: 'ArrowUp', disabled: i === 0, run: () => movePicture(g, i, -1) },
-  { label: 'Move down', icon: 'ArrowDown', disabled: i === g.pictures.length - 1, run: () => movePicture(g, i, 1) },
-  { label: 'Remove', icon: 'TrashCan', danger: true, run: () => g.pictures.splice(i, 1) },
+// for a picture or citation
+const itemActions = (list, i) => [
+  { label: 'Move up', icon: 'ArrowUp', disabled: i === 0, run: () => moveIn(list, i, -1) },
+  { label: 'Move down', icon: 'ArrowDown', disabled: i === list.length - 1, run: () => moveIn(list, i, 1) },
+  { label: 'Remove', icon: 'TrashCan', danger: true, run: () => list.splice(i, 1) },
 ]
 // pictures can be dropped anywhere on an open meaning; dragged text goes into its field as usual
 const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files')
@@ -236,6 +241,23 @@ function onDrop(g, e) {
             </div>
           </div>
 
+          <div v-if="g.citations.length">
+            <span class="cds--label">Citations</span>
+            <div v-for="(c, ci) in g.citations" :key="c._key" class="citation">
+              <div class="citation-fields">
+                <textarea v-model="c.text" @change="c.text = classical(c.text)" class="cds--text-area cit-text" rows="2" maxlength="5000" placeholder="Passage in Oderian" :aria-label="`Passage of citation ${ci + 1}`"></textarea>
+                <textarea v-model="c.translation" class="cds--text-area" rows="2" maxlength="5000" placeholder="Translation" :aria-label="`Translation of citation ${ci + 1}`"></textarea>
+                <input v-model="c.source" class="cds--text-input" maxlength="300" placeholder="Source: book, inscription, letter…" :aria-label="`Source of citation ${ci + 1}`" />
+                <input v-model="c.author" class="cds--text-input" maxlength="200" placeholder="Author" :aria-label="`Author of citation ${ci + 1}`" />
+                <input v-model="c.date" class="cds--text-input" maxlength="60" placeholder="Date, e.g. c. 150 BC" :aria-label="`Date of citation ${ci + 1}`" />
+                <input v-model="c.locator" class="cds--text-input" maxlength="200" placeholder="Where in it, e.g. book II, line 14" :aria-label="`Place in the source of citation ${ci + 1}`" />
+                <input v-model="c.url" type="url" class="cds--text-input" maxlength="500" placeholder="Link, https://…" :aria-label="`Link to the source of citation ${ci + 1}`" />
+                <input v-model="c.note" class="cds--text-input" maxlength="2000" placeholder="Note" :aria-label="`Note on citation ${ci + 1}`" />
+              </div>
+              <ActionMenu :items="itemActions(g.citations, ci)" :label="`Actions for citation ${ci + 1}`" />
+            </div>
+          </div>
+
           <div v-if="g.pictures.length || g._uploading">
             <span class="cds--label">Pictures</span>
             <div v-for="(p, pi) in g.pictures" :key="p.id" class="picture-row">
@@ -251,7 +273,7 @@ function onDrop(g, e) {
                   <a :href="`/pictures?edit=${p.id}`" target="_blank" rel="noopener" class="picture-edit" title="Licence, author and source are kept in the picture library (opens in a new tab)">edit details</a>
                 </span>
               </div>
-              <ActionMenu :items="pictureActions(g, pi)" :label="`Actions for picture ${pi + 1}`" />
+              <ActionMenu :items="itemActions(g.pictures, pi)" :label="`Actions for picture ${pi + 1}`" />
             </div>
             <span v-if="g._uploading" class="hint" role="status">Uploading…</span>
           </div>
@@ -275,6 +297,7 @@ function onDrop(g, e) {
             <VarietyPicker label="Variety" name="Add a variety of Oderian that has this meaning" :taken="g.varieties.map((v) => v.id)" @pick="(v) => g.varieties.push(v)" />
             <button v-if="!g._show.note" type="button" class="add-chip" @click="addField(g, 'note')">+ Note</button>
             <button type="button" class="add-chip" @click="addExample(g)">+ Example</button>
+            <button type="button" class="add-chip" title="A passage from a text that uses this meaning, with its source" :disabled="g.citations.length >= 50" @click="addCitation(g)">+ Citation</button>
             <button v-if="depth < MAX_DEPTH" type="button" class="add-chip" @click="addSub(g)">+ Sub-sense</button>
             <button type="button" class="add-chip" title="From the library, Wikimedia Commons or your computer. You can also drop or paste one here." :disabled="g.pictures.length >= 20" @click="picking = g">+ Picture</button>
             <button v-if="!g._show.origin" type="button" class="add-chip" title="How this meaning arose" @click="addField(g, 'origin')">+ Sense origin</button>
@@ -418,6 +441,22 @@ function onDrop(g, e) {
   & + & { margin-top: 0.5rem; }
   .cds--btn { height: 2.5rem; min-height: 0; padding-block: 0; align-items: center; }
 }
+.citation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: start;
+  & + & { margin-top: 0.75rem; }
+}
+.citation-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+}
+.cit-text {
+  font-family: var(--garina-serif);
+  font-style: italic;
+}
 .ex-text {
   font-family: var(--garina-serif);
   font-style: italic;
@@ -476,5 +515,6 @@ function onDrop(g, e) {
   .example { grid-template-columns: minmax(0, 1fr) auto; }
   .example > :nth-child(2) { grid-column: 1; grid-row: 2; }
   .ex-note { grid-column: 1; }
+  .citation-fields { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

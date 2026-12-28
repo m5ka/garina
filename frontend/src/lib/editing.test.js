@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { allGlosses, blankEntry, newCognate, newGloss, newPos, newSeeAlso, newVarietyForms, openInvalid, spanText, toForm, toPayload } from './editing.js'
+import { allGlosses, blankEntry, newCitation, newCognate, newGloss, newPos, newSeeAlso, newVarietyForms, openInvalid, spanText, toForm, toPayload, validate } from './editing.js'
 
 const periods = [{ slug: 'classical', name: 'Classical' }, { slug: 'neo', name: 'Neo-Oderian' }]
 const gloss = (text, subsenses = []) => ({
@@ -58,4 +58,25 @@ test('the varieties of a word and of a meaning are sent back as their ids', () =
   assert.deepEqual(sent.variety_ids, [3])
   assert.deepEqual(sent.parts_of_speech[0].glosses[0].variety_ids, [4])
   assert.deepEqual(sent.parts_of_speech[0].glosses[0].subsenses[0].variety_ids, [])
+})
+
+test('citations, back and forth; an empty one is left out, an incomplete one pointed out', () => {
+  const cited = { id: 5, text: 'abāl esti', translation: 'it is an apple', date: 'c. 150 BC', author: '', source: 'Orchard stele', locator: 'line 2', url: '', note: '' }
+  const form = toForm(entry([{ ...gloss('apple', [gloss('crab')]), citations: [cited] }]))
+  const [g] = allGlosses(form)
+  g.citations.push(newCitation())
+  const sent = toPayload(form, { gendered_pos: [], verbal_pos: [], stemmed_pos: [] }).parts_of_speech[0].glosses[0]
+  assert.deepEqual([sent.citations, sent.subsenses[0].citations], [[cited], []])
+  assert.equal(validate(form), '')
+  openInvalid(form)
+  assert.equal(g._open, false)
+
+  g.citations[1].text = 'abāl'
+  assert.match(validate(form), /source of the citation “abāl”/)
+  openInvalid(form)
+  assert.equal(g._open, true)
+  Object.assign(g.citations[1], { source: 'Letter', url: 'nonsense' })
+  assert.match(validate(form), /must start with https/)
+  Object.assign(g.citations[1], { text: '', url: '' })
+  assert.match(validate(form), /needs the passage/)
 })

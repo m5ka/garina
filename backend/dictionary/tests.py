@@ -92,6 +92,40 @@ class EditingTests(TestCase):
         self.assertEqual((out["first_period"], out["last_period"]), ("biblical", "medieval"))
         self.assertEqual(Gloss.objects.count(), 1)
 
+    def test_citations(self):
+        cited = {"text": "arnilaubám esti", "translation": "it is a certificate", "date": "c. 1250", "author": "Marcus",
+                 "source": "Urdian Chronicle", "locator": "book II", "url": "https://example.org/c", "note": "a copy"}
+
+        def pos(citations, **ids):
+            gloss = {"text": "certificate", "first_period": "medieval", "id": ids.get("gloss")}
+            if citations is not None:
+                gloss["citations"] = citations
+            return [{"id": ids.get("pos"), "pos": "noun", "glosses": [gloss]}]
+
+        e = self.create(parts_of_speech=pos([cited, {"text": "x", "source": "Letter"}, {"text": " ", "source": ""}]))
+        self.create(headword="gentis", parts_of_speech=pos(None))
+        p = e["parts_of_speech"][0]
+        ids = {"pos": p["id"], "gloss": p["glosses"][0]["id"]}
+        first, second = p["glosses"][0]["citations"]
+        self.assertEqual(first, {**cited, "id": first["id"], "text": "arnilaubām esti"})
+        self.assertEqual([i["headword"] for i in self.client.get("/api/entries", {"citations": True}).json()["items"]], ["arnilaubam"])
+
+        def save(citations):
+            r = self.put(f"/api/entries/{e['id']}", {"headword": "arnilaubam", "parts_of_speech": pos(citations, **ids)})
+            return r.status_code, r.json()
+
+        def saved(citations):
+            status, entry = save(citations)
+            self.assertEqual(status, 200, entry)
+            return [c["id"] for c in entry["parts_of_speech"][0]["glosses"][0]["citations"]]
+
+        self.assertEqual(saved([second, first]), [second["id"], first["id"]])  # reordered
+        self.assertEqual(saved(None), [second["id"], first["id"]])  # an older client: left alone
+        for wrong in ({"source": ""}, {"text": ""}, {"url": "javascript:alert(1)"}):
+            self.assertEqual(save([{**first, **wrong}])[0], 400, wrong)
+        self.assertEqual(saved([first]), [first["id"]])
+        self.assertEqual(saved([]), [])
+
     def test_period_order_validated(self):
         e = self.create()
         r = self.put(f"/api/entries/{e['id']}", {"headword": "x", "parts_of_speech": [{

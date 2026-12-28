@@ -321,6 +321,18 @@ class ExampleSchema(Schema):
     note: str = Field(default="", max_length=2000)
 
 
+class CitationSchema(Schema):
+    id: Id | None = None
+    text: str = Field(max_length=5000)
+    translation: str = Field(default="", max_length=5000)
+    date: str = Field(default="", max_length=60)  # as written: “1605”, “c. 150 BC”
+    author: str = Field(default="", max_length=200)
+    source: str = Field(max_length=300)
+    locator: str = Field(default="", max_length=200)  # where in the source: “book II, line 14”
+    url: str = Field(default="", max_length=500)
+    note: str = Field(default="", max_length=2000)
+
+
 class LabelRef(Schema):
     name: str
     kind: str
@@ -339,6 +351,7 @@ class GlossOut(Schema):
     varieties: list[VarietyRef] = []  # it has this meaning only in these
     date_added: dt.date | None
     examples: list[ExampleSchema]
+    citations: list[CitationSchema] = []
     pictures: list[GlossPictureOut] = []
     subsenses: list["GlossOut"]
 
@@ -426,6 +439,7 @@ class GlossIn(Schema):
     variety_ids: list[Id] | None = Field(default=None, max_length=50)  # None: leave them as they are
     date_added: dt.date | None = None
     examples: list[ExampleSchema] = Field(default=[], max_length=50)
+    citations: list[CitationSchema] | None = Field(default=None, max_length=50)  # None: leave them as they are
     pictures: list[PictureIn] | None = Field(default=None, max_length=20)
     subsenses: list["GlossIn"] = Field(default=[], max_length=50)
 

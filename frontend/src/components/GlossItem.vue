@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { store, tagById, period } from '../lib/store.js'
 import { formatDate } from '../lib/format.js'
 import { oderian } from '../lib/settings.js'
+import { safeUrl } from '../lib/wiktionary.js'
 import PeriodTimeline from './PeriodTimeline.vue'
 import GlossText from './GlossText.vue'
 import VarietyBadge from './VarietyBadge.vue'
@@ -58,6 +59,19 @@ const archaic = computed(() => !!props.gloss.last_period)
             <p class="ex-text">{{ oderian(ex.text) }}</p>
             <p v-if="ex.translation" class="ex-tr">‘{{ ex.translation }}’</p>
             <p v-if="ex.note" class="ex-note">{{ ex.note }}</p>
+          </li>
+        </ul>
+        <ul v-if="gloss.citations.length" class="examples citations" aria-label="Citations">
+          <li v-for="c in gloss.citations" :key="c.id">
+            <p class="cit-source">
+              <template v-if="c.date"><strong>{{ c.date }}</strong>, </template>
+              <template v-if="c.author">{{ c.author }}, </template>
+              <a v-if="safeUrl(c.url)" :href="safeUrl(c.url)" target="_blank" rel="noopener noreferrer" title="Open the source (in a new tab)"><cite>{{ c.source }}</cite></a>
+              <cite v-else>{{ c.source }}</cite><template v-if="c.locator">, {{ c.locator }}</template>
+            </p>
+            <blockquote class="ex-text">{{ oderian(c.text) }}</blockquote>
+            <p v-if="c.translation" class="ex-tr">‘{{ c.translation }}’</p>
+            <p v-if="c.note" class="ex-note">{{ c.note }}</p>
           </li>
         </ul>
       </div>
@@ -187,6 +201,24 @@ const archaic = computed(() => !!props.gloss.last_period)
   padding: 0.5rem 0.75rem;
   background: var(--cds-layer-01);
   border-left: 2px solid var(--cds-border-strong-01);
+}
+.citations li {
+  border-left-color: var(--period);
+}
+.cit-source {
+  color: var(--cds-text-secondary);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+/* passages can be several lines, of verse or an inscription */
+.citations .ex-text,
+.citations .ex-tr {
+  margin: 0;
+  white-space: pre-line;
+}
+.citations .ex-text {
+  font-size: 1rem;
+  line-height: 1.5;
 }
 .ex-text {
   font-family: var(--garina-serif);

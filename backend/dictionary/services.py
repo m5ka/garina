@@ -13,7 +13,7 @@ from . import pictures as picture_files
 from . import wiktionary
 from .borrowings import LanguageIndex, language_key
 from .cognates import cognate_link, safe_url, wiktionary_page
-from .models import Borrowing, Cognate, Entry, EntryRoot, EtymologyLink, Example, Gloss, GlossPicture, Label, PartOfSpeech, Period, Picture, Revision, Root, SeeAlso, Tag, Variety, VarietyForms
+from .models import Borrowing, Citation, Cognate, Entry, EntryRoot, EtymologyLink, Example, Gloss, GlossPicture, Label, PartOfSpeech, Period, Picture, Revision, Root, SeeAlso, Tag, Variety, VarietyForms
 from .spelling import caption, classical, classical_etymology, classical_forms, classical_links, known_spellings, linked_words
 from .text import (
     etymology_mentions, expand_form, gloss_key, headword_search_text, headword_sort_key, meaning_sort_key,
@@ -265,7 +265,7 @@ def _variety_refs(thing: Entry | Gloss) -> list[dict]:
 
 def entry_queryset():
     gloss_qs = Gloss.objects.select_related("first_period", "last_period").prefetch_related(
-        "labels", "tags", "examples", _varieties(),
+        "labels", "tags", "examples", "citations", _varieties(),
         Prefetch("picture_links", queryset=GlossPicture.objects.select_related("picture")),
     )
     return Entry.objects.prefetch_related(
@@ -318,6 +318,11 @@ def _gloss_tree(glosses):
                 "examples": [
                     {"id": ex.id, "text": ex.text, "translation": ex.translation, "note": ex.note}
                     for ex in g.examples.all()
+                ],
+                "citations": [
+                    {"id": c.id, "text": c.text, "translation": c.translation, "date": c.date, "author": c.author,
+                     "source": c.source, "locator": c.locator, "url": c.url, "note": c.note}
+                    for c in g.citations.all()
                 ],
                 "pictures": [picture_files.serialize_use(link) for link in g.picture_links.all()],
                 "subsenses": build(g.id),
@@ -578,6 +583,33 @@ def save_cognates(entry, rows, languages) -> None:
         )
 
 
+def save_citations(gloss, rows) -> None:
+    """Replace a meaning's citations: those with a known id are updated. Empty rows are left out."""
+    old = {c.id: c for c in gloss.citations.all()}
+    kept = set()
+    for order, row in enumerate(rows):
+        fields = {
+            "text": classical(row.text.strip()), "translation": row.translation.strip(), "date": _clean(row.date),
+            "author": _clean(row.author), "source": _clean(row.source), "locator": _clean(row.locator),
+            "url": row.url.strip(), "note": row.note.strip(),
+        }
+        if not any(fields.values()):
+            continue
+        if not fields["text"]:
+            raise ValidationFailed(f"“{gloss.text}”: a citation needs the passage it quotes.")
+        if not fields["source"]:
+            raise ValidationFailed(f"“{gloss.text}”: a citation needs a source.")
+        if fields["url"] and not safe_url(fields["url"]):
+            raise ValidationFailed(f"The link of “{fields['source']}” must start with https:// (or http://).")
+        citation = old.pop(row.id, None) or Citation(gloss=gloss)
+        for name, value in fields.items():
+            setattr(citation, name, value)
+        citation.order = order
+        citation.save()
+        kept.add(citation.pk)
+    gloss.citations.exclude(pk__in=kept).delete()
+
+
 MAX_GLOSSES = 500  # meanings and sub-senses in one entry
 MAX_NEW_LANGUAGES = 20  # languages one save may create (from borrowings and cognates)
 
@@ -741,6 +773,9 @@ def save_entry(data, *, user, entry: Entry | None = None, new_id: int | None = N
                 ex.note = exdata.note or ""
                 ex.save()
                 kept_examples.add(ex.id)
+
+            if gdata.citations is not None:
+                save_citations(g, gdata.citations)
 
             if gdata.pictures is not None:  # None: an older client, leave them as they are
                 wanted = [p for p in gdata.pictures]

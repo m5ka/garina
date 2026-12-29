@@ -26,3 +26,16 @@ export function settleConfirm(answer) {
   confirmState.open = false
   resolve?.(answer)
 }
+
+/** A route guard that asks before leaving: `mayLeave` → true, or a promise of the answer. The router
+ * runs its guards again when it redirects (as when an entry gets the word list's filters): what was
+ * agreed to is not asked twice. */
+export function leaveGuard(mayLeave) {
+  let agreed = null // the navigation that was let through
+  return async (to) => {
+    if (agreed && to.redirectedFrom === agreed) return true
+    const ok = await mayLeave()
+    agreed = ok ? to : null
+    return ok
+  }
+}

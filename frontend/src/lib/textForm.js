@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { api } from './api.js'
 import { store, toast } from './store.js'
-import { askConfirm } from './confirm.js'
+import { askConfirm, leaveGuard } from './confirm.js'
 
 /**
  * what: “page”, “work”: as messages call it.
@@ -92,8 +92,9 @@ export function useTextForm({ what, source, create = '', read, write, check = ()
       confirmText: 'Leave', cancelText: 'Keep editing', danger: true,
     })
   }
-  onBeforeRouteLeave(mayLeave)
-  onBeforeRouteUpdate(mayLeave)
+  const guard = leaveGuard(mayLeave)
+  onBeforeRouteLeave(guard)
+  onBeforeRouteUpdate(guard)
   function beforeUnload(e) {
     if (!dirty.value) return
     e.preventDefault()

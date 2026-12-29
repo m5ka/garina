@@ -27,6 +27,8 @@ function sync() {
 onMounted(sync)
 watch(() => props.open, sync, { flush: 'post' })
 const close = () => dialog.value.close()
+// the browser tells of a closing a little later: by then it may have been opened again
+const onClosed = () => { if (props.open && !dialog.value?.open) emit('close') }
 </script>
 
 <template>
@@ -36,7 +38,7 @@ const close = () => dialog.value.close()
     class="modal"
     :class="`modal-${size}`"
     :aria-labelledby="titleId"
-    @close="open && emit('close')"
+    @close="onClosed"
     @keydown.stop
     @pointerdown.self="sticky || close()"
   >

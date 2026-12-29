@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { api } from '../lib/api.js'
 import { store, loadMeta, toast } from '../lib/store.js'
-import { askConfirm } from '../lib/confirm.js'
+import { askConfirm, leaveGuard } from '../lib/confirm.js'
 import { setTitle } from '../lib/title.js'
 import { slugify } from '../lib/slug.js'
 import { renderArticle } from '../lib/markdown.js'
@@ -57,8 +57,9 @@ function mayLeave() {
     confirmText: 'Leave', cancelText: 'Keep editing', danger: true,
   })
 }
-onBeforeRouteLeave(mayLeave)
-onBeforeRouteUpdate(mayLeave)
+const guard = leaveGuard(mayLeave)
+onBeforeRouteLeave(guard)
+onBeforeRouteUpdate(guard)
 function beforeUnload(e) {
   if (!dirty.value) return
   e.preventDefault()

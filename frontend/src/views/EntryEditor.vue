@@ -2,7 +2,7 @@
 // Adding and editing a word. What a word always has is in fields; the rest are “+ Something”
 // buttons until they are used, and lists are lines that open into their fields when clicked.
 import { setTitle } from '../lib/title.js'
-import { askConfirm } from '../lib/confirm.js'
+import { askConfirm, leaveGuard } from '../lib/confirm.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { renderMarkdown } from '../lib/markdown.js'
@@ -90,18 +90,17 @@ watch(() => `${route.name}/${route.params.id || ''}`, load, { immediate: true })
 
 const dirty = computed(() => form.value && JSON.stringify(toPayload(form.value, store.meta)) !== original.value)
 
-onBeforeRouteLeave(() => {
-  if (dirty.value && !saving.value) {
-    return askConfirm({
-      label: 'Unsaved changes',
-      title: 'Leave without saving?',
-      body: 'Your changes to this entry will be lost.',
-      confirmText: 'Leave',
-      cancelText: 'Keep editing',
-      danger: true,
-    })
-  }
-})
+onBeforeRouteLeave(leaveGuard(() => {
+  if (!dirty.value || saving.value) return true
+  return askConfirm({
+    label: 'Unsaved changes',
+    title: 'Leave without saving?',
+    body: 'Your changes to this entry will be lost.',
+    confirmText: 'Leave',
+    cancelText: 'Keep editing',
+    danger: true,
+  })
+}))
 function beforeUnload(e) {
   if (dirty.value) {
     e.preventDefault()

@@ -5,6 +5,7 @@ import AppHeader from './components/AppHeader.vue'
 import AppToasts from './components/AppToasts.vue'
 import AccountModal from './components/AccountModal.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
+import ConnectionNotice from './components/ConnectionNotice.vue'
 import SettingsModal from './components/SettingsModal.vue'
 import SignInModal from './components/SignInModal.vue'
 
@@ -25,4 +26,5 @@ const settingsOpen = ref(false)
   <SettingsModal v-model:open="settingsOpen" />
   <ConfirmDialog />
   <AppToasts />
+  <ConnectionNotice />
 </template>

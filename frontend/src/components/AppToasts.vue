@@ -1,6 +1,7 @@
 <script setup>
 // Short messages in the corner (store.toasts). A popover, so that they are also seen above an open dialog.
 import { nextTick, ref, watch } from 'vue'
+import { connection } from '../lib/connection.js'
 import { store } from '../lib/store.js'
 
 const box = ref(null)
@@ -13,7 +14,7 @@ watch(() => store.toasts.length, async (now, before) => {
 </script>
 
 <template>
-  <div ref="box" popover="manual" class="toasts" aria-live="polite">
+  <div ref="box" popover="manual" class="toasts" :class="{ raised: connection.lost }" aria-live="polite">
     <div v-for="t in store.toasts" :key="t.id" class="toast" :class="`tone-${t.kind}`" role="status">
       <strong>{{ t.title }}</strong>{{ t.subtitle }}
     </div>
@@ -26,6 +27,11 @@ watch(() => store.toasts.length, async (now, before) => {
   width: min(20rem, 100vw - 2rem);
   background: none;
   overflow: visible;
+}
+@media (width < 64rem) {
+  .raised {
+    bottom: 5rem; /* above the notice of a lost connection */
+  }
 }
 .toast {
   box-shadow: var(--shadow-float);

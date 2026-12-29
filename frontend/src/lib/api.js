@@ -1,3 +1,5 @@
+import { reach } from './connection.js'
+
 export class ApiError extends Error {
   constructor(status, message, code = '') {
     super(message)
@@ -23,7 +25,7 @@ function messageFrom(data, status) {
 }
 
 export async function request(method, url, body, { signal } = {}) {
-  const res = await fetch(`/api${url}`, {
+  const res = await reach(`/api${url}`, {
     method,
     signal,
     credentials: 'same-origin',
@@ -42,7 +44,7 @@ export async function request(method, url, body, { signal } = {}) {
 
 // a file upload (multipart): the browser sets the content type with its boundary
 export async function upload(url, formData) {
-  const res = await fetch(`/api${url}`, {
+  const res = await reach(`/api${url}`, {
     method: 'POST',
     credentials: 'same-origin',
     headers: { Accept: 'application/json', 'X-CSRFToken': csrfToken() },

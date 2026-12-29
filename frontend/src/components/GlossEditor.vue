@@ -270,8 +270,8 @@ function onDrop(g, e) {
                 <img :src="p.thumb" :width="p.thumb_width" :height="p.thumb_height" alt="" />
               </button>
               <div class="picture-fields">
-                <input v-model="p.caption" class="input" maxlength="500" :aria-label="`Caption of picture ${pi + 1}`" :placeholder="p.default_caption ? `Caption: ${p.default_caption}` : 'Caption, e.g. raudas **abāl**'" title="**bold**, *italics*. Empty: the picture’s own description is shown" />
-                <input v-model="p.caption_translation" class="input" maxlength="500" :aria-label="`Translation of the caption of picture ${pi + 1}`" :placeholder="!p.caption && p.default_translation ? `Translation: ${p.default_translation}` : 'Translation, e.g. red **apple**'" title="Shown under the caption; **bold**, *italics*" />
+                <input v-model="p.caption" class="input" maxlength="500" :aria-label="`Caption of picture ${pi + 1}`" :placeholder="p.default_caption ? `Caption: ${p.default_caption}` : 'Caption, e.g. raudas **abāl**'" title="**bold** (Ctrl+B), *italics* (Ctrl+I). Empty: the picture’s own description is shown" @keydown="markKeys" />
+                <input v-model="p.caption_translation" class="input" maxlength="500" :aria-label="`Translation of the caption of picture ${pi + 1}`" :placeholder="!p.caption && p.default_translation ? `Translation: ${p.default_translation}` : 'Translation, e.g. red **apple**'" title="Shown under the caption; **bold** (Ctrl+B), *italics* (Ctrl+I)" @keydown="markKeys" />
                 <span class="picture-credit">
                   <strong>{{ p.title || 'Untitled' }}</strong>
                   <PictureCredit :picture="p" warn />

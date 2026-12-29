@@ -6,7 +6,7 @@ import { askConfirm } from '../lib/confirm.js'
 import { api } from '../lib/api.js'
 import { store, loadMeta, toast } from '../lib/store.js'
 import { oderian } from '../lib/settings.js'
-import CdsIcon from '../components/CdsIcon.vue'
+import AppIcon from '../components/AppIcon.vue'
 
 const filter = ref('')
 const editing = ref(null)
@@ -148,7 +148,7 @@ async function bulk(apply) {
 
 <template>
   <div class="page">
-    <h1 class="cds--type-heading-04">Roots</h1>
+    <h1 class="title-1">Roots</h1>
     <p class="lead">
       Roots of words inherited from Proto-Indo-European (<em>*h₂wes-</em> ‘to dwell’). A word is filed under its roots in the editor;
       the word list can then show every Oderian word from a root.
@@ -167,31 +167,31 @@ async function bulk(apply) {
           <span v-else-if="fill.state === 'failed'" class="error">The last lookup stopped: {{ fill.error }}. What it found is kept; try again later.</span>
         </template>
       </p>
-      <button v-if="fill.state !== 'running'" class="cds--btn cds--btn--tertiary cds--btn--sm" :disabled="!fill.without_root" @click="startFill">Find roots on Wiktionary</button>
+      <button v-if="fill.state !== 'running'" class="btn btn-outline btn-sm" :disabled="!fill.without_root" @click="startFill">Find roots on Wiktionary</button>
       <p class="hint">Reads the Wiktionary page of each word’s PIE form, which usually names its root. Words Wiktionary has no page for are left for you.</p>
     </section>
 
     <section>
-      <input v-model="filter" class="cds--text-input filter" placeholder="Filter roots…" aria-label="Filter roots" />
+      <input v-model="filter" class="input filter-input" placeholder="Filter roots…" aria-label="Filter roots" />
       <table class="sheet">
         <thead><tr><th>root</th><th class="num">words</th><th>merge into</th><th></th></tr></thead>
         <tbody>
           <tr v-for="r in shown" :key="r.id">
             <td>
               <div v-if="editing === r.id" class="edit-form" @keydown.esc="editing = null">
-                <label class="cds--label" :for="`rf-${r.id}`">Root</label>
-                <input :id="`rf-${r.id}`" v-model="draft.form" class="cds--text-input" @keydown.enter="save(r)" />
-                <label class="cds--label" :for="`rm-${r.id}`">Meaning</label>
-                <input :id="`rm-${r.id}`" v-model="draft.meaning" class="cds--text-input" placeholder="e.g. to dwell" @keydown.enter="save(r)" />
+                <label class="label" :for="`rf-${r.id}`">Root</label>
+                <input :id="`rf-${r.id}`" v-model="draft.form" class="input" @keydown.enter="save(r)" />
+                <label class="label" :for="`rm-${r.id}`">Meaning</label>
+                <input :id="`rm-${r.id}`" v-model="draft.meaning" class="input" placeholder="e.g. to dwell" @keydown.enter="save(r)" />
                 <span class="edit-buttons">
-                  <button class="cds--btn cds--btn--primary cds--btn--sm" :disabled="!draft.form.trim()" @click="save(r)">Save</button>
-                  <button class="cds--btn cds--btn--ghost cds--btn--sm" @click="editing = null">Cancel</button>
+                  <button class="btn btn-primary btn-sm" :disabled="!draft.form.trim()" @click="save(r)">Save</button>
+                  <button class="btn btn-sm" @click="editing = null">Cancel</button>
                 </span>
               </div>
               <template v-else>
                 <em class="root-form">{{ r.form }}</em>
                 <span v-if="r.meaning" class="meaning">‘{{ r.meaning }}’</span>
-                <a v-if="r.url" :href="r.url" target="_blank" rel="noopener noreferrer" class="wiki" :title="`${r.form} on Wiktionary`"><CdsIcon name="Launch" /><span class="visually-hidden">on Wiktionary (opens in a new tab)</span></a>
+                <a v-if="r.url" :href="r.url" target="_blank" rel="noopener noreferrer" class="wiki" :title="`${r.form} on Wiktionary`"><AppIcon name="Launch" /><span class="visually-hidden">on Wiktionary (opens in a new tab)</span></a>
               </template>
             </td>
             <td class="num mono">
@@ -202,36 +202,36 @@ async function bulk(apply) {
               <div class="merge">
                 <AppDropdown v-model="mergeTarget[r.id]" class="merge-target" size="sm" searchable :aria-label="`Merge ${r.form} into`" placeholder="choose a root…"
                   :options="rootOptions.filter((o) => o.value !== r.id)" />
-                <button class="cds--btn cds--btn--tertiary cds--btn--sm" :disabled="!mergeTarget[r.id]" @click="merge(r)">Merge</button>
+                <button class="btn btn-outline btn-sm" :disabled="!mergeTarget[r.id]" @click="merge(r)">Merge</button>
               </div>
             </td>
             <td class="actions">
-              <button class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only" :title="`Edit ${r.form}`" @click="startEdit(r)"><CdsIcon name="Edit" /></button>
-              <button class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only" :title="`Delete ${r.form}`" @click="remove(r)"><CdsIcon name="TrashCan" /></button>
+              <button class="btn btn-sm btn-icon" :title="`Edit ${r.form}`" @click="startEdit(r)"><AppIcon name="Edit" /></button>
+              <button class="btn btn-sm btn-icon" :title="`Delete ${r.form}`" @click="remove(r)"><AppIcon name="TrashCan" /></button>
             </td>
           </tr>
           <tr v-if="!shown.length"><td colspan="4" class="none">No roots{{ filter ? ' match' : ' yet' }}.</td></tr>
           <tr class="new-row">
             <td colspan="3">
               <span class="new-fields">
-                <input v-model="newRoot.form" class="cds--text-input" placeholder="new root, e.g. *h₂wes-" aria-label="New root" @keydown.enter="newRoot.form.trim() && create()" />
-                <input v-model="newRoot.meaning" class="cds--text-input" placeholder="meaning" aria-label="Its meaning" @keydown.enter="newRoot.form.trim() && create()" />
+                <input v-model="newRoot.form" class="input" placeholder="new root, e.g. *h₂wes-" aria-label="New root" @keydown.enter="newRoot.form.trim() && create()" />
+                <input v-model="newRoot.meaning" class="input" placeholder="meaning" aria-label="Its meaning" @keydown.enter="newRoot.form.trim() && create()" />
               </span>
             </td>
-            <td class="actions"><button class="cds--btn cds--btn--tertiary cds--btn--sm" :disabled="!newRoot.form.trim()" @click="create"><CdsIcon name="Add" />&nbsp;Add</button></td>
+            <td class="actions"><button class="btn btn-outline btn-sm" :disabled="!newRoot.form.trim()" @click="create"><AppIcon name="Add" />&nbsp;Add</button></td>
           </tr>
         </tbody>
       </table>
     </section>
 
     <section>
-      <h2 class="cds--type-heading-03">File many words under a root</h2>
+      <h2 class="title-2">File many words under a root</h2>
       <p class="hint">Paste headwords, one per line. You see what matches before anything changes.</p>
       <div class="bulk-form">
         <AppDropdown v-model="bulkRoot" label="Root" :options="rootOptions" placeholder="Choose a root" searchable />
-        <label class="cds--label" for="root-words">Words <span v-if="wordCount" class="muted">({{ wordCount }})</span></label>
-        <textarea id="root-words" v-model="bulkText" class="cds--text-area bulk-text" rows="6" spellcheck="false"></textarea>
-        <div><button class="cds--btn cds--btn--tertiary cds--btn--sm" :disabled="!bulkRoot || !wordCount || busy" @click="bulk(false)">Check the list</button></div>
+        <label class="label" for="root-words">Words <span v-if="wordCount" class="muted">({{ wordCount }})</span></label>
+        <textarea id="root-words" v-model="bulkText" class="input bulk-text" rows="6" spellcheck="false"></textarea>
+        <div><button class="btn btn-outline btn-sm" :disabled="!bulkRoot || !wordCount || busy" @click="bulk(false)">Check the list</button></div>
       </div>
       <div v-if="preview" class="bulk-result" aria-live="polite">
         <p><strong>{{ toAdd }}</strong> {{ toAdd === 1 ? 'word' : 'words' }} will be filed under {{ preview.root }}.</p>
@@ -248,8 +248,8 @@ async function bulk(apply) {
           </li>
         </ul>
         <div class="bulk-actions">
-          <button class="cds--btn cds--btn--primary cds--btn--sm" :disabled="!toAdd || busy" @click="bulk(true)">File {{ toAdd }} under {{ preview.root }}</button>
-          <button class="cds--btn cds--btn--ghost cds--btn--sm" @click="preview = null">Cancel</button>
+          <button class="btn btn-primary btn-sm" :disabled="!toAdd || busy" @click="bulk(true)">File {{ toAdd }} under {{ preview.root }}</button>
+          <button class="btn btn-sm" @click="preview = null">Cancel</button>
         </div>
       </div>
     </section>
@@ -264,7 +264,7 @@ async function bulk(apply) {
 }
 .lead {
   margin: 0.5rem 0 1.5rem;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
 section {
   margin-bottom: 2.5rem;
@@ -273,9 +273,9 @@ h2 {
   margin-bottom: 0.5rem;
 }
 .fill {
-  padding: 1rem;
-  border-left: 3px solid var(--cds-border-interactive);
-  background: var(--cds-layer-01);
+  padding: 1.25rem 1.5rem;
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
   font-size: 0.875rem;
 }
 .fill p {
@@ -283,7 +283,7 @@ h2 {
 }
 .hint,
 .muted {
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
   font-size: 0.875rem;
 }
 .fill .hint {
@@ -291,34 +291,18 @@ h2 {
   font-size: 0.75rem;
 }
 .error {
-  color: var(--cds-text-error);
+  color: var(--color-danger);
 }
-.filter {
+.filter-input {
   margin-bottom: 0.5rem;
   max-width: 20rem;
-}
-.sheet {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.875rem;
-}
-.sheet th,
-.sheet td {
-  border: 1px solid var(--garina-grid-line);
-  padding: 0.25rem 0.5rem;
-  text-align: left;
-  vertical-align: middle;
-}
-.sheet th {
-  background: var(--garina-gutter);
-  font-weight: 600;
 }
 .num {
   text-align: right !important;
   width: 5rem;
 }
 .zero {
-  color: var(--cds-text-disabled);
+  color: var(--color-ink-ghost);
 }
 .actions {
   width: 1%;
@@ -326,18 +310,17 @@ h2 {
 }
 .root-form,
 .headword {
-  font-family: var(--garina-serif);
   font-weight: 600;
 }
 .meaning {
   margin-left: 0.4rem;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
 .wiki {
   display: inline-flex;
   margin-left: 0.35rem;
   vertical-align: middle;
-  color: var(--cds-link-primary);
+  color: var(--color-link);
 }
 .wiki svg {
   width: 0.75rem;
@@ -366,14 +349,14 @@ h2 {
   gap: 0.5rem;
 }
 .none {
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
 .bulk-form {
   display: grid;
   gap: 0.75rem;
   max-width: 32rem;
 }
-.bulk-form .cds--label {
+.bulk-form .label {
   margin-bottom: -0.5rem;
 }
 .bulk-text {
@@ -381,15 +364,13 @@ h2 {
 }
 .bulk-result {
   margin-top: 1.25rem;
-  padding: 1rem;
-  border-left: 3px solid var(--cds-border-interactive);
-  background: var(--cds-layer-01);
+  padding: 1.25rem 1.5rem;
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
   font-size: 0.875rem;
 }
 .confirm-list {
   margin: 0.5rem 0 0;
-  padding: 0;
-  list-style: none;
   max-height: 24rem;
   overflow: auto;
 }
@@ -404,8 +385,8 @@ h2 {
   font-size: 0.75rem;
   padding: 0 0.35rem;
   border-radius: 0.5rem;
-  background: var(--cds-layer-accent-01);
-  color: var(--cds-text-secondary);
+  background: var(--color-fill);
+  color: var(--color-ink-soft);
 }
 .bulk-actions {
   display: flex;

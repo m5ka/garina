@@ -519,6 +519,8 @@ def serialize_row(entry: Entry, numbers: dict[int, int], tags: dict[int, Tag], v
         "last_period": last.slug if last else None,
         "tags": tag_ids,
         "date_added": entry.date_added,
+        "etymology": entry.etymology,
+        "etymology_words": [w for e in entry.etymology_links.all() for w in (e.headword, *e.forms)],
         "needs_review": entry.needs_review,
     }
 

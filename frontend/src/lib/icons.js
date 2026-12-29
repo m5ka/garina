@@ -1,60 +1,20 @@
-// Carbon icons, imported individually so only these end up in the bundle.
-import Add from '@carbon/icons/es/add/16.js'
-import ArrowLeft from '@carbon/icons/es/arrow--left/16.js'
-import ArrowRight from '@carbon/icons/es/arrow--right/16.js'
-import ArrowUp from '@carbon/icons/es/arrow--up/16.js'
-import ArrowDown from '@carbon/icons/es/arrow--down/16.js'
-import Close from '@carbon/icons/es/close/16.js'
-import Edit from '@carbon/icons/es/edit/16.js'
-import TrashCan from '@carbon/icons/es/trash-can/16.js'
-import Launch from '@carbon/icons/es/launch/16.js'
-import Locked from '@carbon/icons/es/locked/20.js'
-import Lock from '@carbon/icons/es/locked/16.js'
-import UserAvatar from '@carbon/icons/es/user--avatar/20.js'
-import Shuffle from '@carbon/icons/es/shuffle/20.js'
-import ChartColumn from '@carbon/icons/es/chart--column/20.js'
-import Search from '@carbon/icons/es/search/16.js'
-import Filter from '@carbon/icons/es/filter/16.js'
-import Tag from '@carbon/icons/es/tag/16.js'
-import WarningAlt from '@carbon/icons/es/warning--alt/16.js'
-import Link from '@carbon/icons/es/link/16.js'
-import Time from '@carbon/icons/es/time/16.js'
-import ChevronDown from '@carbon/icons/es/chevron--down/16.js'
-import ChevronRight from '@carbon/icons/es/chevron--right/16.js'
-import Copy from '@carbon/icons/es/copy/16.js'
-import Settings from '@carbon/icons/es/settings/16.js'
-import Settings20 from '@carbon/icons/es/settings/20.js'
-import Checkmark from '@carbon/icons/es/checkmark/16.js'
-import Information from '@carbon/icons/es/information/16.js'
-import TextFont from '@carbon/icons/es/text--font/16.js'
-import Image from '@carbon/icons/es/image/16.js'
-import Book from '@carbon/icons/es/book/16.js'
-import Chat from '@carbon/icons/es/chat/16.js'
-import Tree from '@carbon/icons/es/tree-view/16.js'
-import Language from '@carbon/icons/es/language/16.js'
-import ArrowsVertical from '@carbon/icons/es/arrows--vertical/16.js'
-import SettingsAdjust from '@carbon/icons/es/settings--adjust/16.js'
-import IndentMore from '@carbon/icons/es/text--indent--more/16.js'
-import IndentLess from '@carbon/icons/es/text--indent--less/16.js'
-import TextBold from '@carbon/icons/es/text--bold/16.js'
-import TextItalic from '@carbon/icons/es/text--italic/16.js'
-import TextSubscript from '@carbon/icons/es/text--subscript/16.js'
-import TextSuperscript from '@carbon/icons/es/text--superscript/16.js'
-import ListBulleted from '@carbon/icons/es/list--bulleted/16.js'
-import ListNumbered from '@carbon/icons/es/list--numbered/16.js'
-import Quotes from '@carbon/icons/es/quotes/16.js'
-import OverflowMenu from '@carbon/icons/es/overflow-menu--horizontal/16.js'
-import MagicWand from '@carbon/icons/es/magic-wand/16.js'
-import Table from '@carbon/icons/es/table/16.js'
-import Document from '@carbon/icons/es/document/16.js'
-import Split from '@carbon/icons/es/split/16.js'
-import Merge from '@carbon/icons/es/direction--merge/16.js'
+// The icons the site uses (Lucide), by the name each has here. Imported one by one, so that only
+// these end up in the bundle.
+import {
+  ALargeSmall, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Bold, BookOpen, Check, ChevronDown,
+  ChevronLeft, ChevronRight, CircleUserRound, Clock, Ellipsis, ExternalLink, FileText, Image, Info, Italic, Languages, Link,
+  List, ListFilter, ListIndentDecrease, ListIndentIncrease, ListOrdered, ListTree, Lock, Menu, Merge,
+  MessageCircle, Pencil, Plus, Quote, Search, Settings, Shuffle, SlidersHorizontal, SmilePlus, Split, Subscript,
+  Superscript, Table, Tag, Trash2, TriangleAlert, WandSparkles, X,
+} from '@lucide/vue'
 
 export const icons = {
-  Add, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Close, Edit, TrashCan, Launch, Locked, UserAvatar,
-  Shuffle, ChartColumn, Search, Filter, Tag, WarningAlt, Link, Time, ChevronDown,
-  ChevronRight, Copy, Settings, Settings20, Checkmark, Information, TextFont, Book, Chat, Tree, Language, ArrowsVertical,
-  SettingsAdjust, Lock, IndentMore, IndentLess, Image,
-  TextBold, TextItalic, TextSubscript, TextSuperscript, ListBulleted, ListNumbered, Quotes, Document, Table,
-  OverflowMenu, MagicWand, Split, Merge,
+  Add: Plus, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowsVertical: ArrowUpDown, Book: BookOpen, Chat: MessageCircle,
+  Checkmark: Check, ChevronDown, ChevronLeft, ChevronRight, Close: X, Document: FileText, Edit: Pencil, Filter: ListFilter,
+  Image, Information: Info, IndentLess: ListIndentDecrease, IndentMore: ListIndentIncrease, Language: Languages, Launch: ExternalLink,
+  FaceAdd: SmilePlus, Link, ListBulleted: List, ListNumbered: ListOrdered, Lock, MagicWand: WandSparkles, Menu, Merge,
+  OverflowMenu: Ellipsis, Quotes: Quote, Search, Settings, SettingsAdjust: SlidersHorizontal, Shuffle, Split,
+  Table, Tag, TextBold: Bold, TextFont: ALargeSmall, TextItalic: Italic, TextSubscript: Subscript,
+  TextSuperscript: Superscript, Time: Clock, TrashCan: Trash2, Tree: ListTree, UserAvatar: CircleUserRound,
+  WarningAlt: TriangleAlert,
 }

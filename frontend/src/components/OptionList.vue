@@ -2,9 +2,9 @@
 // The floating list of AppDropdown and AppCombobox (see lib/floating.js): options with a
 // hint, the chosen one ticked, the keyboard-active one highlighted. Slots: `header` (a search
 // field) and `footer` (e.g. “new language”). Marked data-floating-layer so that popovers holding
-// a field (the column menu) know a click in it is not a click outside them.
+// a field know a click in it is not a click outside them.
 import { inject, nextTick, ref } from 'vue'
-import CdsIcon from './CdsIcon.vue'
+import AppIcon from './AppIcon.vue'
 
 const props = defineProps({
   id: { type: String, required: true }, // id of the listbox; options get `${id}-opt-${i}`
@@ -48,7 +48,7 @@ defineExpose({ el, optionId, scrollToActive })
         >
           <span class="dd-option-label" :class="{ serif: o.serif }">{{ o.label }}</span>
           <span v-if="o.hint" class="dd-hint">{{ o.hint }}</span>
-          <CdsIcon v-if="isSelected(o)" name="Checkmark" class="dd-check" />
+          <AppIcon v-if="isSelected(o)" name="Checkmark" class="dd-check" />
         </li>
         <li v-if="!options.length && emptyText" class="dd-empty">{{ emptyText }}</li>
       </ul>
@@ -63,45 +63,43 @@ defineExpose({ el, optionId, scrollToActive })
   z-index: 9000;
   display: flex;
   flex-direction: column;
-  background: var(--cds-layer-02, var(--cds-layer-01));
-  color: var(--cds-text-primary);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  margin-block: 0.25rem;
+  border-radius: 1.25rem;
+  background: var(--color-raised);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-float);
   overflow: hidden;
 }
 .dd-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
   overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 0.375rem;
 }
 .dd-option {
   display: flex;
   align-items: baseline;
   gap: 0.5rem;
-  min-height: 2.5rem;
-  padding: 0.6875rem 1rem 0.5rem;
-  color: var(--cds-text-secondary);
+  min-height: 2.25rem;
+  padding: 0.5rem 0.875rem;
+  color: var(--color-ink-soft);
   font-size: 0.875rem;
   line-height: 1.3;
   cursor: pointer;
-  border-top: 1px solid var(--cds-border-subtle-02, var(--cds-border-subtle-01));
-}
-.dd-option:first-child {
-  border-top-color: transparent;
+  border-radius: 1rem;
 }
 .dd-option.active {
-  background: var(--cds-layer-hover-02, var(--cds-layer-hover-01));
-  color: var(--cds-text-primary);
+  background: var(--color-hover);
+  color: var(--color-ink);
 }
 .dd-option.selected {
-  background: var(--cds-layer-selected-02, var(--cds-layer-selected-01));
-  color: var(--cds-text-primary);
+  background: var(--color-selected);
+  color: var(--color-ink);
 }
 .dd-option.selected.active {
-  background: var(--cds-layer-selected-hover-02, var(--cds-layer-selected-hover-01));
+  background: var(--color-selected-strong);
 }
 .dd-option.disabled {
-  color: var(--cds-text-disabled);
+  color: var(--color-ink-ghost);
   cursor: not-allowed;
 }
 .dd-option-label {
@@ -109,15 +107,15 @@ defineExpose({ el, optionId, scrollToActive })
   min-width: 0;
 }
 .dd-option-label.serif {
-  font-family: var(--garina-serif);
+  font-family: var(--font-word);
   font-weight: 600;
   font-size: 0.9375rem;
-  color: var(--cds-text-primary);
+  color: var(--color-ink);
 }
 .dd-hint {
   flex: 1 1 auto;
   min-width: 0;
-  color: var(--cds-text-helper);
+  color: var(--color-ink-faint);
   font-size: 0.75rem;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -127,36 +125,37 @@ defineExpose({ el, optionId, scrollToActive })
   flex: 0 0 auto;
   margin-left: auto;
   align-self: center;
-  color: var(--cds-icon-primary);
+  color: var(--color-ink);
 }
 .size-sm .dd-option {
   min-height: 2rem;
-  padding-block: 0.4375rem 0.3125rem;
+  padding-block: 0.375rem;
 }
 .dd-empty,
 :slotted(.dd-note) {
   padding: 0.625rem 1rem;
-  color: var(--cds-text-helper);
+  color: var(--color-ink-faint);
   font-size: 0.75rem;
   line-height: 1.35;
 }
 :slotted(.dd-note) {
-  border-top: 1px solid var(--cds-border-subtle-02, var(--cds-border-subtle-01));
+  border-top: 1px solid var(--color-line);
 }
+/* a field of its own inside the list, clear of its rounded corners */
 :slotted(.dd-search) {
   flex: 0 0 auto;
-  height: 2.5rem;
-  padding: 0 1rem;
-  border: 0;
-  border-bottom: 1px solid var(--cds-border-subtle-02, var(--cds-border-subtle-01));
-  background: transparent;
-  color: var(--cds-text-primary);
+  height: 2.25rem;
+  margin: 0.375rem 0.375rem 0;
+  padding: 0 0.875rem;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 1rem;
+  background: var(--color-field);
+  color: var(--color-ink);
   font: inherit;
   font-size: 0.875rem;
-  outline: 2px solid transparent;
-  outline-offset: -2px;
 }
 :slotted(.dd-search:focus) {
-  outline-color: var(--cds-focus);
+  outline: 2px solid var(--color-focus);
+  outline-offset: -1px;
 }
 </style>

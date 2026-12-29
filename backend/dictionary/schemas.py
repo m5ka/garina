@@ -233,6 +233,8 @@ class EntryRow(Schema):
     last_period: str | None
     tags: list[int]
     date_added: dt.date | None
+    etymology: str
+    etymology_words: list[str]  # the Oderian ones in it, as spelled there or otherwise
     needs_review: bool
 
 

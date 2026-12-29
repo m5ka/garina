@@ -42,7 +42,7 @@ function onLeave(text) {
     <AppCombobox
       v-else
       ref="field"
-      class="field"
+      class="picker-field"
       size="sm"
       clear-on-pick
       :options="options"
@@ -62,7 +62,7 @@ function onLeave(text) {
   display: inline-flex;
   max-width: 100%;
 }
-.field {
+.picker-field {
   width: 20rem;
   max-width: 100%;
 }

@@ -11,6 +11,7 @@ const props = defineProps({
 })
 const router = useRouter()
 const viewing = ref(null)
+const body = ref(null)
 
 function onClick(e) {
   const a = e.target.closest('a[href]')
@@ -33,12 +34,12 @@ function onClick(e) {
 <template>
   <div>
     <!-- eslint-disable-next-line vue/no-v-html -- sanitised by renderArticle -->
-    <div class="article-body" @click="onClick" v-html="article.html"></div>
-    <PictureViewer v-if="viewing !== null" :pictures="article.pictures" :start="viewing" @close="viewing = null" />
+    <div ref="body" class="article-body" @click="onClick" v-html="article.html"></div>
+    <PictureViewer v-if="viewing !== null" :pictures="article.pictures" :start="viewing" :thumb="(i) => body.querySelector(`a[data-index='${i}']`)" @close="viewing = null" />
   </div>
 </template>
 
-<style lang="scss">
+<style>
 .article-body {
   container: article / inline-size;
   display: flow-root;
@@ -49,15 +50,12 @@ function onClick(e) {
   > * + *,
   blockquote > * + * { margin-top: 0.875rem; }
   h2, h3, h4, h5, h6 {
-    scroll-margin-top: calc(var(--garina-header-height) + 1rem);
-    font-family: var(--garina-serif);
+    scroll-margin-top: calc(var(--spacing-header) + 1rem);
     font-weight: 600;
     line-height: 1.3;
   }
   h2 {
     margin-top: 2rem;
-    padding-bottom: 0.25rem;
-    border-bottom: 1px solid var(--cds-border-subtle-01);
     font-size: 1.5rem;
     overflow: hidden; /* beside a picture, its rule stops short of it */
   }
@@ -76,7 +74,7 @@ function onClick(e) {
   em { font-style: italic; }
   sup { vertical-align: super; font-size: 0.75em; line-height: 0; }
   sub { vertical-align: sub; font-size: 0.75em; line-height: 0; }
-  a { color: var(--cds-link-primary); text-decoration: none; }
+  a { color: var(--color-link); text-decoration: none; }
   a:hover { text-decoration: underline; }
   /* a word of the dictionary */
   .entry-link {
@@ -86,16 +84,16 @@ function onClick(e) {
   }
   .entry-link:hover { text-decoration-style: solid; }
   blockquote {
-    padding: 0.125rem 0 0.125rem 1rem;
-    border-left: 3px solid var(--cds-border-strong-01);
-    color: var(--cds-text-secondary);
+    padding-inline: 1.5rem;
+    font-style: italic;
+    color: var(--color-ink-soft);
   }
-  code { font-family: var(--garina-mono); font-size: 0.875em; }
-  pre { padding: 0.75rem 1rem; background: var(--cds-layer-01); overflow-x: auto; }
-  hr { border: 0; border-top: 1px solid var(--cds-border-subtle-01); }
+  code { font-family: var(--font-data); font-size: 0.875em; }
+  pre { padding: 0.75rem 1rem; border-radius: 1rem; background: var(--color-surface); overflow-x: auto; }
+  hr { border: 0; border-top: 1px solid var(--color-line); }
   table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 0.875rem; }
-  th, td { padding: 0.375rem 0.75rem; border: 1px solid var(--garina-grid-line); text-align: left; vertical-align: top; overflow-wrap: normal; }
-  th { background: var(--garina-gutter); font-weight: 600; }
+  th, td { padding: 0.375rem 0.75rem; border-block: 1px solid var(--color-line); text-align: left; vertical-align: top; overflow-wrap: normal; }
+  th { color: var(--color-ink-soft); font-weight: 600; }
 
   .wiki-picture {
     float: right;
@@ -104,40 +102,37 @@ function onClick(e) {
     margin: 0.375rem 0 1rem 1.5rem;
     font-size: 0.8125rem;
     line-height: 1.4;
-    color: var(--cds-text-secondary);
+    color: var(--color-ink-soft);
   }
   .wiki-picture.left { float: left; clear: left; margin: 0.375rem 1.5rem 1rem 0; }
   .wiki-picture.wide { float: none; clear: both; width: auto; margin: 1.25rem 0; }
-  .wiki-picture > a { display: block; background: var(--cds-layer-01); cursor: zoom-in; }
-  .wiki-picture > a:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: 1px; }
+  .wiki-picture > a { display: block; overflow: hidden; border-radius: 1rem; background: var(--color-surface); cursor: zoom-in; }
+  .wiki-picture > a:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
   .wiki-picture img { display: block; width: 100%; height: auto; max-height: 22rem; object-fit: contain; }
   .wiki-picture.wide img { max-height: 70dvh; }
   .wiki-picture figcaption { margin-top: 0.375rem; }
-  .wiki-picture .translation { display: block; color: var(--cds-text-helper); font-size: 0.75rem; }
-  .wiki-picture.missing { padding: 0.75rem; border: 1px dashed var(--cds-border-strong-01); color: var(--cds-text-error); }
+  .wiki-picture .translation { display: block; color: var(--color-ink-faint); font-size: 0.75rem; }
+  .wiki-picture.missing { padding: 0.75rem; border-radius: 1rem; border: 1px dashed var(--color-line-strong); color: var(--color-danger); }
 
   .infobox {
     float: right;
     clear: right;
     width: 20rem;
     margin: 0.375rem 0 1.25rem 1.75rem;
-    border: 1px solid var(--cds-border-subtle-01);
-    background: var(--cds-layer-01);
+    overflow: hidden;
+    border-radius: var(--radius-panel);
+    background: var(--color-surface);
     font-size: 0.875rem;
     line-height: 1.45;
   }
   .infobox + p, .infobox + h2, .infobox + h3 { margin-top: 0; }
   .infobox table { display: table; width: 100%; table-layout: auto; font-size: inherit; }
-  /* a faint tint of the links' blue, in either theme; the space around it is the box's own */
   .infobox caption, .infobox .infobox-heading {
-    border: solid var(--cds-layer-01);
-    border-width: 0.375rem 0.375rem 0.125rem;
-    background: color-mix(in srgb, var(--cds-link-primary) 8%, var(--cds-layer-01));
+    background: var(--color-fill);
     text-align: center;
   }
   .infobox caption {
     padding: 0.375rem 0.75rem;
-    font-family: var(--garina-serif);
     font-size: 1.125rem;
     font-weight: 600;
     line-height: 1.3;

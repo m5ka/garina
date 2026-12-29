@@ -8,10 +8,11 @@ import { captionOf, imageFiles, uploadPicture } from '../lib/pictures.js'
 import { classical } from '../lib/oderian.js'
 import ActionMenu from './ActionMenu.vue'
 import AddPicker from './AddPicker.vue'
-import CdsIcon from './CdsIcon.vue'
+import AppIcon from './AppIcon.vue'
 import EditChip from './EditChip.vue'
 import PictureCredit from './PictureCredit.vue'
 import PicturePicker from './PicturePicker.vue'
+import EmojiPicker from './EmojiPicker.vue'
 import PictureViewer from './PictureViewer.vue'
 import VarietyPicker from './VarietyPicker.vue'
 import { newCitation, newGloss, spanText } from '../lib/editing.js'
@@ -184,7 +185,7 @@ function onDrop(g, e) {
     <div v-for="(g, i) in glosses" :key="g._key" class="gloss" :class="`period-${g.first_period}`" :data-gloss="g._key">
       <div v-if="!g._open" class="line">
         <button type="button" class="summary" aria-expanded="false" @click="open(g)">
-          <CdsIcon name="ChevronRight" class="chevron" />
+          <AppIcon name="ChevronRight" class="chevron" />
           <span class="num mono">{{ number(i) }}</span>
           <span v-if="g.emoji">{{ g.emoji }}</span>
           <span class="what">
@@ -200,18 +201,18 @@ function onDrop(g, e) {
       <div v-else class="open" :class="{ dropping: g._drop }" @dragover="onDragover(g, $event)" @dragleave="g._drop = false" @drop="onDrop(g, $event)" @paste="pastePictures(g, $event)">
         <div class="line main">
           <button type="button" class="close" aria-expanded="true" title="Close" :aria-label="`Close meaning ${number(i)}`" @click="close(g)">
-            <CdsIcon name="ChevronDown" class="chevron" />
+            <AppIcon name="ChevronDown" class="chevron" />
             <span class="num mono">{{ number(i) }}</span>
           </button>
-          <input v-model="g.emoji" class="cds--text-input emoji" aria-label="Emoji" title="Emoji" placeholder="🙂" maxlength="16" />
-          <input v-model="g.text" class="cds--text-input text" aria-label="Meaning" placeholder="meaning, e.g. sun, daylight" required />
+          <EmojiPicker v-model="g.emoji" class="emoji" :meaning="g.text" />
+          <input v-model="g.text" class="input text" aria-label="Meaning" placeholder="meaning, e.g. sun, daylight" required />
           <ActionMenu :items="actions(g, i)" :label="`Actions for meaning ${number(i)}`" />
         </div>
 
         <div class="fields">
           <div class="basics">
             <div class="labels">
-              <label class="cds--label" :for="`gl-${g._key}`">Labels</label>
+              <label class="label" :for="`gl-${g._key}`">Labels</label>
               <AppCombobox :id="`gl-${g._key}`" v-model="g.labelsText" separator="," :options="labelOptions" placeholder="poetic, vulgar…" title="Usage labels such as poetic, vulgar, reflexive. Separate with commas." />
             </div>
             <AppDropdown v-model="g.first_period" label="From" title="First attested in" :options="store.meta.periods.map((p) => ({ value: p.slug, label: `${p.emoji} ${p.name}` }))" />
@@ -219,54 +220,54 @@ function onDrop(g, e) {
           </div>
 
           <div v-if="g._show.note">
-            <label class="cds--label" :for="`gn-${g._key}`">Note</label>
-            <textarea :id="`gn-${g._key}`" v-model="g.note" class="cds--text-area f-note" rows="2" placeholder="Shown under the meaning"></textarea>
+            <label class="label" :for="`gn-${g._key}`">Note</label>
+            <textarea :id="`gn-${g._key}`" v-model="g.note" class="input f-note" rows="2" placeholder="Shown under the meaning"></textarea>
           </div>
           <div v-if="g._show.origin">
-            <label class="cds--label" :for="`go-${g._key}`">Sense origin</label>
-            <textarea :id="`go-${g._key}`" v-model="g.origin" class="cds--text-area f-origin" rows="2" placeholder="How this meaning arose, e.g. calque english byte"></textarea>
+            <label class="label" :for="`go-${g._key}`">Sense origin</label>
+            <textarea :id="`go-${g._key}`" v-model="g.origin" class="input f-origin" rows="2" placeholder="How this meaning arose, e.g. calque english byte"></textarea>
           </div>
           <div v-if="g._show.date" class="date">
-            <label class="cds--label" :for="`gd-${g._key}`">Sense coined on</label>
-            <input :id="`gd-${g._key}`" v-model="g.date_added" type="date" class="cds--text-input f-date" />
+            <label class="label" :for="`gd-${g._key}`">Sense coined on</label>
+            <input :id="`gd-${g._key}`" v-model="g.date_added" type="date" class="input f-date" />
           </div>
 
           <div v-if="g.examples.length">
-            <span class="cds--label">Examples</span>
+            <span class="label">Examples</span>
             <div v-for="(ex, ei) in g.examples" :key="ex._key" class="example">
-              <input v-model="ex.text" @change="ex.text = classical(ex.text)" class="cds--text-input ex-text" placeholder="Oderian sentence" aria-label="Example sentence" />
-              <input v-model="ex.translation" class="cds--text-input" placeholder="Translation" aria-label="Translation" />
-              <button type="button" class="cds--btn cds--btn--ghost cds--btn--md cds--btn--icon-only" title="Remove example" aria-label="Remove example" @click="g.examples.splice(ei, 1)"><CdsIcon name="Close" /></button>
-              <input v-model="ex.note" class="cds--text-input ex-note" placeholder="Note (optional)" aria-label="Example note" />
+              <input v-model="ex.text" @change="ex.text = classical(ex.text)" class="input ex-text" placeholder="Oderian sentence" aria-label="Example sentence" />
+              <input v-model="ex.translation" class="input" placeholder="Translation" aria-label="Translation" />
+              <button type="button" class="btn btn-icon" title="Remove example" aria-label="Remove example" @click="g.examples.splice(ei, 1)"><AppIcon name="Close" /></button>
+              <input v-model="ex.note" class="input ex-note" placeholder="Note (optional)" aria-label="Example note" />
             </div>
           </div>
 
           <div v-if="g.citations.length">
-            <span class="cds--label">Citations</span>
+            <span class="label">Citations</span>
             <div v-for="(c, ci) in g.citations" :key="c._key" class="citation">
               <div class="citation-fields">
-                <textarea v-model="c.text" @change="c.text = classical(c.text)" class="cds--text-area cit-text" rows="2" maxlength="5000" placeholder="Passage in Oderian" :aria-label="`Passage of citation ${ci + 1}`"></textarea>
-                <textarea v-model="c.translation" class="cds--text-area" rows="2" maxlength="5000" placeholder="Translation" :aria-label="`Translation of citation ${ci + 1}`"></textarea>
-                <input v-model="c.source" class="cds--text-input" maxlength="300" placeholder="Source: book, inscription, letter…" :aria-label="`Source of citation ${ci + 1}`" />
-                <input v-model="c.author" class="cds--text-input" maxlength="200" placeholder="Author" :aria-label="`Author of citation ${ci + 1}`" />
-                <input v-model="c.date" class="cds--text-input" maxlength="60" placeholder="Date, e.g. c. 150 BC" :aria-label="`Date of citation ${ci + 1}`" />
-                <input v-model="c.locator" class="cds--text-input" maxlength="200" placeholder="Where in it, e.g. book II, line 14" :aria-label="`Place in the source of citation ${ci + 1}`" />
-                <input v-model="c.url" type="url" class="cds--text-input" maxlength="500" placeholder="Link, https://…" :aria-label="`Link to the source of citation ${ci + 1}`" />
-                <input v-model="c.note" class="cds--text-input" maxlength="2000" placeholder="Note" :aria-label="`Note on citation ${ci + 1}`" />
+                <textarea v-model="c.text" @change="c.text = classical(c.text)" class="input cit-text" rows="2" maxlength="5000" placeholder="Passage in Oderian" :aria-label="`Passage of citation ${ci + 1}`"></textarea>
+                <textarea v-model="c.translation" class="input" rows="2" maxlength="5000" placeholder="Translation" :aria-label="`Translation of citation ${ci + 1}`"></textarea>
+                <input v-model="c.source" class="input" maxlength="300" placeholder="Source: book, inscription, letter…" :aria-label="`Source of citation ${ci + 1}`" />
+                <input v-model="c.author" class="input" maxlength="200" placeholder="Author" :aria-label="`Author of citation ${ci + 1}`" />
+                <input v-model="c.date" class="input" maxlength="60" placeholder="Date, e.g. c. 150 BC" :aria-label="`Date of citation ${ci + 1}`" />
+                <input v-model="c.locator" class="input" maxlength="200" placeholder="Where in it, e.g. book II, line 14" :aria-label="`Place in the source of citation ${ci + 1}`" />
+                <input v-model="c.url" type="url" class="input" maxlength="500" placeholder="Link, https://…" :aria-label="`Link to the source of citation ${ci + 1}`" />
+                <input v-model="c.note" class="input" maxlength="2000" placeholder="Note" :aria-label="`Note on citation ${ci + 1}`" />
               </div>
               <ActionMenu :items="itemActions(g.citations, ci)" :label="`Actions for citation ${ci + 1}`" />
             </div>
           </div>
 
           <div v-if="g.pictures.length || g._uploading">
-            <span class="cds--label">Pictures</span>
+            <span class="label">Pictures</span>
             <div v-for="(p, pi) in g.pictures" :key="p.id" class="picture-row">
-              <button type="button" class="picture-thumb" title="Open the picture" @click="viewing = { pictures: withCaptions(g.pictures), start: pi }">
+              <button type="button" class="picture-thumb" title="Open the picture" @click="viewing = { pictures: withCaptions(g.pictures), start: pi, thumbs: $event.currentTarget.closest('.picture-row').parentElement }">
                 <img :src="p.thumb" :width="p.thumb_width" :height="p.thumb_height" alt="" />
               </button>
               <div class="picture-fields">
-                <input v-model="p.caption" class="cds--text-input" maxlength="500" :aria-label="`Caption of picture ${pi + 1}`" :placeholder="p.default_caption ? `Caption: ${p.default_caption}` : 'Caption, e.g. raudas **abāl**'" title="**bold**, *italics*. Empty: the picture’s own description is shown" />
-                <input v-model="p.caption_translation" class="cds--text-input" maxlength="500" :aria-label="`Translation of the caption of picture ${pi + 1}`" :placeholder="!p.caption && p.default_translation ? `Translation: ${p.default_translation}` : 'Translation, e.g. red **apple**'" title="Shown under the caption; **bold**, *italics*" />
+                <input v-model="p.caption" class="input" maxlength="500" :aria-label="`Caption of picture ${pi + 1}`" :placeholder="p.default_caption ? `Caption: ${p.default_caption}` : 'Caption, e.g. raudas **abāl**'" title="**bold**, *italics*. Empty: the picture’s own description is shown" />
+                <input v-model="p.caption_translation" class="input" maxlength="500" :aria-label="`Translation of the caption of picture ${pi + 1}`" :placeholder="!p.caption && p.default_translation ? `Translation: ${p.default_translation}` : 'Translation, e.g. red **apple**'" title="Shown under the caption; **bold**, *italics*" />
                 <span class="picture-credit">
                   <strong>{{ p.title || 'Untitled' }}</strong>
                   <PictureCredit :picture="p" warn />
@@ -279,14 +280,14 @@ function onDrop(g, e) {
           </div>
 
           <div v-if="g.tags.length">
-            <span class="cds--label">Topics</span>
+            <span class="label">Topics</span>
             <div class="chips">
               <EditChip v-for="t in g.tags" :key="t" :name="tagById(t)?.name || 'topic'" @remove="g.tags.splice(g.tags.indexOf(t), 1)">{{ tagById(t)?.emoji }} {{ tagById(t)?.name }}</EditChip>
             </div>
           </div>
 
           <div v-if="g.varieties.length">
-            <span class="cds--label">Only in</span>
+            <span class="label">Only in</span>
             <div class="chips">
               <EditChip v-for="v in g.varieties" :key="v.id" :name="v.name" @remove="g.varieties.splice(g.varieties.indexOf(v), 1)">{{ v.name }}</EditChip>
             </div>
@@ -308,14 +309,14 @@ function onDrop(g, e) {
 
       <GlossEditor v-if="g.subsenses.length" class="nested" :glosses="g.subsenses" :depth="depth + 1" :prefix="number(i)" @outdent="(si) => outdentFrom(i, si)" />
     </div>
-    <PictureViewer v-if="viewing" :pictures="viewing.pictures" :start="viewing.start" @close="viewing = null" />
+    <PictureViewer v-if="viewing" :pictures="viewing.pictures" :start="viewing.start" :thumb="(i) => viewing.thumbs.querySelectorAll('.picture-thumb')[i]" @close="viewing = null" />
     <PicturePicker v-if="picking" :taken="picking.pictures.map((p) => p.id)" :suggest="picking.text.split(/[,;(]/)[0].trim()" @pick="(p) => attach(picking, p)" @close="picking = null" />
   </div>
 </template>
 
-<style scoped lang="scss">
-.gloss {
-  border-left: 3px solid var(--period);
+<style scoped>
+.gloss + .gloss {
+  margin-top: 0.25rem;
 }
 .nested {
   margin-left: 1.5rem;
@@ -325,13 +326,13 @@ function onDrop(g, e) {
   align-items: center;
   gap: 0.5rem;
   padding-right: 0.5rem;
-  border-bottom: 1px solid var(--cds-border-subtle-01);
 }
 .summary {
   flex: 1;
   min-width: 0;
   min-height: 2.75rem;
-  padding: 0.5rem 0 0.5rem 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-control);
   text-align: left;
 }
 .summary,
@@ -341,20 +342,20 @@ function onDrop(g, e) {
   gap: 0.5rem;
   border: 0;
   background: none;
-  color: var(--cds-text-primary);
+  color: var(--color-ink);
   font: inherit;
   cursor: pointer;
-  &:hover { background: var(--cds-layer-hover-01); }
-  &:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: -2px; }
+  &:hover { background: var(--color-hover); }
+  &:focus-visible { outline-offset: -2px; }
 }
 .chevron {
   flex: 0 0 auto;
-  color: var(--cds-icon-secondary);
+  color: var(--color-ink-soft);
 }
 .num {
   min-width: 1rem;
-  color: var(--cds-text-helper);
-  font-size: 0.75rem;
+  color: var(--period);
+  font-weight: 700;
 }
 .what {
   flex: 1 1 auto;
@@ -365,50 +366,43 @@ function onDrop(g, e) {
   margin-right: 0.375rem;
   padding: 0 0.375rem;
   border-radius: 0.75rem;
-  background: var(--cds-layer-accent-01);
-  color: var(--cds-text-secondary);
+  background: var(--color-fill);
+  color: var(--color-ink-soft);
   font-size: 0.75rem;
 }
 .quiet,
 .missing {
   margin-left: 0.25rem;
   font-style: italic;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
 .missing {
   margin-left: 0;
-  color: var(--cds-text-error);
+  color: var(--color-danger);
 }
 .aside {
   flex: 0 0 auto;
   display: flex;
   gap: 1rem;
-  color: var(--cds-text-helper);
+  color: var(--color-ink-faint);
   font-size: 0.75rem;
 }
-/* framed in its period's colour, continuing the bar on the left; blue is left to the focused field */
+/* the one being edited: a sheet of its own on the card, its number in its period's colour */
 .open {
-  border: 1px solid color-mix(in srgb, var(--period) 60%, transparent);
-  border-left: 0;
-  margin-bottom: 0.25rem;
-  &.dropping { outline: 2px dashed var(--cds-focus); outline-offset: -2px; }
+  border-radius: var(--radius-panel);
+  background: var(--color-raised);
+  margin-block: 0.5rem;
+  &.dropping { outline: 2px dashed var(--color-focus); outline-offset: -2px; }
 }
 .main {
-  padding: 0.75rem 0.5rem 0 0.5rem;
-  border-bottom: 0;
+  padding: 0.75rem 0.75rem 0;
 }
 .close {
   flex: 0 0 auto;
   height: 2.5rem;
-  padding: 0;
 }
 .emoji {
   flex: 0 0 3rem;
-  width: 3rem;
-  text-align: center;
-  padding: 0;
-  font-size: 1.125rem;
-  &::placeholder { opacity: 0.4; }
 }
 .text {
   flex: 1;
@@ -437,9 +431,9 @@ function onDrop(g, e) {
 .example {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-  gap: 1px;
+  gap: 0.375rem;
   & + & { margin-top: 0.5rem; }
-  .cds--btn { height: 2.5rem; min-height: 0; padding-block: 0; align-items: center; }
+  .btn { height: 2.5rem; min-height: 0; padding-block: 0; align-items: center; }
 }
 .citation {
   display: grid;
@@ -451,15 +445,7 @@ function onDrop(g, e) {
 .citation-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px;
-}
-.cit-text {
-  font-family: var(--garina-serif);
-  font-style: italic;
-}
-.ex-text {
-  font-family: var(--garina-serif);
-  font-style: italic;
+  gap: 0.375rem;
 }
 .ex-note {
   grid-column: 1 / 3;
@@ -480,32 +466,33 @@ function onDrop(g, e) {
   height: 5rem;
   padding: 0;
   border: 0;
+  border-radius: 1rem;
   overflow: hidden;
-  background: var(--cds-layer-02, var(--cds-layer-01));
+  background: var(--color-raised);
   cursor: zoom-in;
   img { max-width: 5rem; max-height: 5rem; width: auto; height: auto; }
 }
 .picture-fields {
   display: grid;
-  gap: 1px;
+  gap: 0.375rem;
 }
 .picture-credit {
   display: flex;
   flex-wrap: wrap;
   gap: 0 0.5rem;
   padding: 0.25rem 0 0 1rem;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
   font-size: 0.75rem;
-  strong { font-weight: 600; color: var(--cds-text-primary); }
+  strong { font-weight: 600; color: var(--color-ink); }
 }
 .picture-edit {
   margin-left: auto;
 }
 .hint {
-  color: var(--cds-text-helper);
+  color: var(--color-ink-faint);
   font-size: 0.75rem;
 }
-/* follows the editor's width (it sits in the word list's side pane), not the window's */
+/* follows the editor's width (it is in a dialog), not the window's */
 @container editor (max-width: 40rem) {
   .nested { margin-left: 0.75rem; }
   .fields { padding-left: 1rem; }

@@ -4,7 +4,8 @@ import { computed, ref, watch } from 'vue'
 import { api } from '../lib/api.js'
 import { store, loadMeta, toast } from '../lib/store.js'
 import { oderian } from '../lib/settings.js'
-import CdsIcon from '../components/CdsIcon.vue'
+import AppIcon from '../components/AppIcon.vue'
+import EmojiPicker from '../components/EmojiPicker.vue'
 
 const newName = ref('')
 const newEmoji = ref('')
@@ -103,22 +104,22 @@ async function bulk(apply) {
 
 <template>
   <div class="page">
-    <h1 class="cds--type-heading-04">Topics &amp; labels</h1>
+    <h1 class="title-1">Topics &amp; labels</h1>
     <p class="lead">Topics (genai) are assigned to individual meanings, and are the categories of the wiki’s articles. Labels such as <em>poetic</em> are typed into a meaning's label field; here you can choose how each label is styled.</p>
 
     <section>
-      <h2 class="cds--type-heading-03">Topics</h2>
+      <h2 class="title-2">Topics</h2>
       <table class="sheet">
         <thead><tr><th>emoji</th><th>name</th><th class="num">meanings</th><th></th></tr></thead>
         <tbody>
           <tr v-for="t in tags" :key="t.id">
             <template v-if="editing === t.id">
-              <td><input v-model="t.emoji" class="cds--text-input emoji" aria-label="Emoji" /></td>
-              <td><input v-model="t.name" class="cds--text-input" aria-label="Name" @keydown.enter="save(t)" /></td>
+              <td><EmojiPicker v-model="t.emoji" class="emoji" :meaning="t.name" /></td>
+              <td><input v-model="t.name" class="input" aria-label="Name" @keydown.enter="save(t)" /></td>
               <td class="num">{{ t.gloss_count }}</td>
               <td class="actions">
-                <button class="cds--btn cds--btn--primary cds--btn--sm" @click="save(t)">Save</button>
-                <button class="cds--btn cds--btn--ghost cds--btn--sm" @click="editing = null; loadMeta()">Cancel</button>
+                <button class="btn btn-primary btn-sm" @click="save(t)">Save</button>
+                <button class="btn btn-sm" @click="editing = null; loadMeta()">Cancel</button>
               </td>
             </template>
             <template v-else>
@@ -126,30 +127,30 @@ async function bulk(apply) {
               <td><RouterLink :to="{ name: 'lexicon', query: { tag: t.id } }">{{ t.name }}</RouterLink></td>
               <td class="num mono">{{ t.gloss_count }}</td>
               <td class="actions">
-                <button class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only" title="Edit" @click="editing = t.id"><CdsIcon name="Edit" /></button>
-                <button class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only" title="Delete" @click="remove(t)"><CdsIcon name="TrashCan" /></button>
+                <button class="btn btn-sm btn-icon" title="Edit" @click="editing = t.id"><AppIcon name="Edit" /></button>
+                <button class="btn btn-sm btn-icon" title="Delete" @click="remove(t)"><AppIcon name="TrashCan" /></button>
               </td>
             </template>
           </tr>
           <tr class="new-row">
-            <td><input v-model="newEmoji" class="cds--text-input emoji" placeholder="🏷️" aria-label="New topic emoji" /></td>
-            <td><input v-model="newName" class="cds--text-input" placeholder="new topic name" aria-label="New topic name" @keydown.enter="newName && create()" /></td>
+            <td><EmojiPicker v-model="newEmoji" class="emoji" label="New topic emoji" :meaning="newName" /></td>
+            <td><input v-model="newName" class="input" placeholder="new topic name" aria-label="New topic name" @keydown.enter="newName && create()" /></td>
             <td></td>
-            <td class="actions"><button class="cds--btn cds--btn--tertiary cds--btn--sm" :disabled="!newName" @click="create"><CdsIcon name="Add" />&nbsp;Add</button></td>
+            <td class="actions"><button class="btn btn-outline btn-sm" :disabled="!newName" @click="create"><AppIcon name="Add" />&nbsp;Add</button></td>
           </tr>
         </tbody>
       </table>
     </section>
 
     <section>
-      <h2 class="cds--type-heading-03">Add a topic to many words</h2>
+      <h2 class="title-2">Add a topic to many words</h2>
       <p class="hint">Paste headwords, one per line. Every meaning of each word gets the topic (sub-senses are left as they are). You see what matches before anything changes.</p>
       <div class="bulk-form">
         <AppDropdown v-model="bulkTag" label="Topic" :options="tagOptions" placeholder="Choose a topic" searchable />
-        <label class="cds--label" for="bulk-words">Words <span v-if="wordCount" class="count">({{ wordCount }})</span></label>
-        <textarea id="bulk-words" v-model="bulkText" class="cds--text-area bulk-text" rows="8" spellcheck="false" placeholder="aidrnjas&#10;marānā&#10;…"></textarea>
+        <label class="label" for="bulk-words">Words <span v-if="wordCount" class="count">({{ wordCount }})</span></label>
+        <textarea id="bulk-words" v-model="bulkText" class="input bulk-text" rows="8" spellcheck="false" placeholder="aidrnjas&#10;marānā&#10;…"></textarea>
         <div>
-          <button class="cds--btn cds--btn--tertiary cds--btn--sm" :disabled="!bulkTag || !wordCount || busy" @click="bulk(false)">Check the list</button>
+          <button class="btn btn-outline btn-sm" :disabled="!bulkTag || !wordCount || busy" @click="bulk(false)">Check the list</button>
         </div>
       </div>
 
@@ -197,10 +198,10 @@ async function bulk(apply) {
           </ul>
         </div>
         <div class="bulk-actions">
-          <button class="cds--btn cds--btn--primary cds--btn--sm" :disabled="!toAdd || busy" @click="bulk(true)">
+          <button class="btn btn-primary btn-sm" :disabled="!toAdd || busy" @click="bulk(true)">
             Add “{{ preview.tag }}” to {{ toAdd }} {{ toAdd === 1 ? 'meaning' : 'meanings' }}
           </button>
-          <button class="cds--btn cds--btn--ghost cds--btn--sm" @click="preview = null">Cancel</button>
+          <button class="btn btn-sm" @click="preview = null">Cancel</button>
         </div>
       </div>
       <p v-else-if="done" class="bulk-result" aria-live="polite">
@@ -210,8 +211,8 @@ async function bulk(apply) {
     </section>
 
     <section>
-      <h2 class="cds--type-heading-03">Labels</h2>
-      <input v-model="labelFilter" class="cds--text-input filter" placeholder="Filter labels…" aria-label="Filter labels" />
+      <h2 class="title-2">Labels</h2>
+      <input v-model="labelFilter" class="input filter-input" placeholder="Filter labels…" aria-label="Filter labels" />
       <table class="sheet">
         <thead><tr><th>label</th><th>kind</th></tr></thead>
         <tbody>
@@ -235,29 +236,13 @@ async function bulk(apply) {
 }
 .lead {
   margin: 0.5rem 0 2rem;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
 section {
   margin-bottom: 3rem;
 }
 h2 {
   margin-bottom: 0.75rem;
-}
-.sheet {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.875rem;
-}
-.sheet th,
-.sheet td {
-  border: 1px solid var(--garina-grid-line);
-  padding: 0.25rem 0.5rem;
-  text-align: left;
-  vertical-align: middle;
-}
-.sheet th {
-  background: var(--garina-gutter);
-  font-weight: 600;
 }
 .num {
   text-align: right !important;
@@ -272,13 +257,13 @@ h2 {
   width: 1%;
   white-space: nowrap;
 }
-.filter {
+.filter-input {
   margin-bottom: 0.5rem;
   max-width: 20rem;
 }
 .hint {
   margin-bottom: 1rem;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
   font-size: 0.875rem;
 }
 .bulk-form {
@@ -286,21 +271,21 @@ h2 {
   gap: 0.75rem;
   max-width: 32rem;
 }
-.bulk-form .cds--label {
+.bulk-form .label {
   margin-bottom: -0.5rem;
 }
 .bulk-text {
   width: 100%;
-  font-family: var(--cds-code-01-font-family, monospace);
+  font-family: var(--font-data);
 }
 .count {
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
 .bulk-result {
   margin-top: 1.25rem;
-  padding: 1rem;
-  border-left: 3px solid var(--cds-border-interactive);
-  background: var(--cds-layer-01);
+  padding: 1.25rem 1.5rem;
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
   font-size: 0.875rem;
 }
 .bulk-result details {
@@ -311,7 +296,7 @@ h2 {
 }
 .words {
   margin: 0.25rem 0 0 1rem;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
 .confirm {
   margin-top: 1rem;
@@ -321,14 +306,12 @@ h2 {
 }
 .confirm-list {
   margin: 0.5rem 0 0;
-  padding: 0;
-  list-style: none;
   max-height: 28rem;
   overflow: auto;
 }
 .confirm-list > li {
   padding: 0.4rem 0;
-  border-top: 1px solid var(--garina-grid-line);
+  border-top: 1px solid var(--color-line);
 }
 .confirm-list ul {
   margin: 0.25rem 0 0 1.75rem;
@@ -342,17 +325,17 @@ h2 {
   cursor: pointer;
 }
 .confirm-list input {
-  accent-color: var(--cds-interactive);
+  accent-color: var(--color-accent);
 }
 .badge {
   font-size: 0.75rem;
   padding: 0 0.35rem;
   border-radius: 0.5rem;
-  background: var(--cds-layer-accent-01);
-  color: var(--cds-text-secondary);
+  background: var(--color-fill);
+  color: var(--color-ink-soft);
 }
 .already {
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
 .bulk-actions {
   display: flex;

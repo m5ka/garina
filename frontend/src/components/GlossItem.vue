@@ -53,7 +53,7 @@ const archaic = computed(() => !!props.gloss.last_period)
           </span>
         </div>
         <p v-if="gloss.note" class="note">{{ gloss.note }}</p>
-        <p v-if="gloss.origin" class="origin"><span class="k">sense origin</span> {{ gloss.origin }}</p>
+        <p v-if="gloss.origin" class="origin"><span class="k">origin</span> {{ gloss.origin }}</p>
         <ul v-if="gloss.examples.length" class="examples">
           <li v-for="ex in gloss.examples" :key="ex.id">
             <p class="ex-text">{{ oderian(ex.text) }}</p>
@@ -89,35 +89,29 @@ const archaic = computed(() => !!props.gloss.last_period)
   </li>
 </template>
 
-<style scoped lang="scss">
+<style scoped>
 .sense {
-  list-style: none;
-  padding: 0.75rem 0;
-  border-top: 1px solid var(--cds-border-subtle-01);
+  padding: 0.5rem 0;
 }
 .subsenses {
   margin: 0.25rem 0 0 2.25rem;
-  padding: 0;
 }
 .subsenses .sense {
-  border-top: 0;
   padding: 0.375rem 0;
 }
 .sense-head {
   display: flex;
   gap: 0.5rem;
   align-items: flex-start;
-  border-left: 3px solid var(--period);
-  padding-left: 0.75rem;
 }
 .archaic .sense-text {
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
 .num {
-  color: var(--cds-text-helper);
-  font-size: 0.75rem;
+  color: var(--period);
+  font-size: 1.125rem;
+  font-weight: 700;
   min-width: 1.25rem;
-  padding-top: 0.2rem;
 }
 .emoji {
   font-size: 1.25rem;
@@ -131,7 +125,7 @@ const archaic = computed(() => !!props.gloss.last_period)
   min-width: 0;
 }
 .sense-text {
-  font-size: 1rem;
+  font-size: 1.125rem;
   line-height: 1.5;
 }
 .sense-variety {
@@ -143,8 +137,8 @@ const archaic = computed(() => !!props.gloss.last_period)
   gap: 0.25rem 0.75rem;
   align-items: center;
   margin-top: 0.25rem;
-  font-size: 0.75rem;
-  color: var(--cds-text-secondary);
+  font-size: 0.875rem;
+  color: var(--color-ink-soft);
 }
 .sense-meta:empty {
   display: none;
@@ -158,55 +152,47 @@ const archaic = computed(() => !!props.gloss.last_period)
 }
 .topic {
   text-decoration: none;
-  color: var(--cds-text-secondary);
-  background: var(--cds-layer-02, var(--cds-layer-01));
-  border: 1px solid var(--cds-border-subtle-01);
+  color: var(--color-ink-soft);
+  background: var(--color-fill);
   border-radius: 1rem;
-  padding: 0 0.5rem;
+  padding: 0.0625rem 0.625rem;
 }
 .topic:hover {
-  color: var(--cds-link-primary);
-  border-color: currentColor;
+  background: var(--color-fill-strong);
+  color: var(--color-link);
 }
 .coined {
-  font-family: var(--garina-mono);
+  font-family: var(--font-data);
 }
 .note {
   margin-top: 0.25rem;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
   white-space: pre-line;
   font-size: 0.875rem;
 }
 .origin {
   margin-top: 0.25rem;
   font-size: 0.875rem;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
 .k {
-  font-size: 0.6875rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--cds-text-helper);
+  font-style: italic;
+  color: var(--color-ink-faint);
   margin-right: 0.25rem;
 }
 .examples {
   margin-top: 0.5rem;
-  padding: 0;
-  list-style: none;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
 }
 .examples li {
-  padding: 0.5rem 0.75rem;
-  background: var(--cds-layer-01);
-  border-left: 2px solid var(--cds-border-strong-01);
-}
-.citations li {
-  border-left-color: var(--period);
+  padding: 0.625rem 1rem;
+  border-radius: 1rem;
+  background: var(--color-surface);
 }
 .cit-source {
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
   font-size: 0.8125rem;
   overflow-wrap: anywhere;
 }
@@ -216,20 +202,16 @@ const archaic = computed(() => !!props.gloss.last_period)
   margin: 0;
   white-space: pre-line;
 }
-.citations .ex-text {
-  font-size: 1rem;
-  line-height: 1.5;
-}
 .ex-text {
-  font-family: var(--garina-serif);
-  font-style: italic;
+  font-size: 1.0625rem;
+  font-weight: 500;
 }
 .ex-tr {
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
   font-size: 0.875rem;
 }
 .ex-note {
-  color: var(--cds-text-helper);
+  color: var(--color-ink-faint);
   font-size: 0.75rem;
 }
 </style>

@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
+import tailwindcss from '@tailwindcss/vite'
 import vue from '@vitejs/plugin-vue'
 
 // Link previews (Discord, WhatsApp …): next to index.html the build writes page.html, whose
@@ -29,12 +30,8 @@ const toBackend = { target: backend, changeOrigin: false }
 export default defineConfig({
   plugins: [
     sharePage,
-    vue({
-      template: {
-        // Carbon web components (<cds-button>, <cds-modal>, …) are native custom elements.
-        compilerOptions: { isCustomElement: (tag) => tag.startsWith('cds-') },
-      },
-    }),
+    tailwindcss(),
+    vue(),
   ],
   server: {
     proxy: {
@@ -44,5 +41,6 @@ export default defineConfig({
       '/mcp': { target: mcp, changeOrigin: false },
     },
   },
-  build: { chunkSizeWarningLimit: 1500 },
+  // browsers with light-dark(), nesting, @starting-style and popovers: the theme is built on them
+  build: { chunkSizeWarningLimit: 1500, cssTarget: ['chrome123', 'firefox129', 'safari17.5'] },
 })

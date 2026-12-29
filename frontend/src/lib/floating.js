@@ -1,7 +1,7 @@
 // A list that floats under (or above) a field: rendered in <body> so scrolling containers don't
 // clip it, closed by a click elsewhere, by scrolling the page or by resizing the window.
 // Shared by AppDropdown (pick one of a list) and AppCombobox (type, with suggestions).
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 export function useFloatingMenu(anchor, menu, { onClose, minWidth = 160 } = {}) {
   const open = ref(false)
@@ -15,7 +15,7 @@ export function useFloatingMenu(anchor, menu, { onClose, minWidth = 160 } = {}) 
     const up = below < 200 && above > below
     const width = Math.max(r.width, minWidth)
     pos.value = {
-      left: Math.max(8, Math.min(r.left, window.innerWidth - width - 8)),
+      left: Math.max(8, Math.min(r.left, document.documentElement.getBoundingClientRect().width - width - 8) /* beside the scrollbar, not under it */),
       width,
       top: up ? undefined : r.bottom,
       bottom: up ? window.innerHeight - r.top : undefined,
@@ -30,6 +30,14 @@ export function useFloatingMenu(anchor, menu, { onClose, minWidth = 160 } = {}) 
     bottom: pos.value.bottom != null ? `${pos.value.bottom}px` : undefined,
     maxHeight: `${pos.value.maxHeight}px`,
   }))
+
+  // Above everything (a popover): even the scrollbar of a dialog it is in, which some browsers
+  // draw over all that the dialog holds. When to close it is still decided here.
+  watch(menu, (el) => {
+    if (!el) return
+    el.popover = 'manual'
+    el.showPopover()
+  }, { flush: 'post' })
 
   function onOutside(e) {
     if (anchor.value?.contains(e.target) || menu.value?.contains(e.target)) return

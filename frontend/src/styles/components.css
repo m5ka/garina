@@ -1,0 +1,300 @@
+/* The parts everything is made of. They are in a layer, so a utility class or a component's own
+   <style> always wins over them. */
+
+/* --- buttons: .btn, a kind (primary, secondary, outline, danger), a size (sm), .btn-icon --- */
+.btn {
+  --btn-fill: transparent;
+  --btn-edge: transparent;
+  --btn-text: var(--color-link);
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: var(--spacing-control);
+  padding: 0.25rem 1rem;
+  border: 1px solid var(--btn-edge);
+  border-radius: var(--radius-control);
+  background: var(--btn-fill);
+  color: var(--btn-text);
+  font-size: 0.9375rem;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.12s, color 0.12s;
+
+  &:hover {
+    background: color-mix(in oklab, var(--color-ink) 10%, var(--btn-fill));
+    color: var(--btn-text);
+  }
+  &:disabled {
+    --btn-text: var(--color-ink-ghost);
+    --btn-edge: transparent;
+    --btn-fill: transparent;
+    background: transparent;
+    cursor: not-allowed;
+  }
+}
+.btn-primary {
+  --btn-fill: var(--color-accent);
+  --btn-text: var(--color-on-accent);
+  font-weight: 600;
+}
+.btn-secondary {
+  --btn-fill: var(--color-fill);
+  --btn-text: var(--color-ink);
+}
+.btn-outline {
+  --btn-edge: currentColor;
+}
+.btn-danger {
+  --btn-text: var(--color-danger);
+  &.btn-primary {
+    --btn-fill: var(--color-danger);
+    --btn-text: var(--color-page);
+  }
+}
+.btn-primary:disabled {
+  --btn-fill: var(--color-fill);
+  background: var(--btn-fill);
+}
+.btn-sm {
+  min-height: var(--spacing-control-sm);
+  padding-inline: 0.75rem;
+}
+.btn-icon {
+  aspect-ratio: 1;
+  padding: 0;
+  --btn-text: var(--color-ink);
+}
+
+/* a button that reads as a link in the text */
+.btn-link {
+  color: var(--color-link);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  &:hover {
+    color: var(--color-link-hover);
+  }
+}
+
+/* “+ Note”, “+ Synonym”: adds something optional to a form */
+.add-chip {
+  min-height: 1.75rem;
+  padding: 0.125rem 0.75rem;
+  border-radius: var(--radius-chip);
+  background: var(--color-fill);
+  color: var(--color-link);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+
+  &:hover {
+    background: var(--color-fill-strong);
+  }
+  &:disabled {
+    color: var(--color-ink-ghost);
+    cursor: not-allowed;
+  }
+}
+
+/* --- fields --- */
+.label {
+  display: block;
+  margin-bottom: 0.375rem;
+  color: var(--color-ink-soft);
+  font-size: 0.8125rem;
+  line-height: 1.33;
+}
+.help {
+  margin-top: 0.25rem;
+  color: var(--color-ink-faint);
+  font-size: 0.8125rem;
+  line-height: 1.33;
+}
+.input {
+  display: block;
+  width: 100%;
+  height: var(--spacing-control);
+  padding: 0 0.75rem;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-field);
+  color: var(--color-ink);
+  font-size: 0.875rem;
+
+  &:hover {
+    border-color: var(--color-ink-soft);
+  }
+  &:focus-visible {
+    outline-offset: -1px;
+  }
+  &:disabled {
+    border-color: var(--color-line);
+    color: var(--color-ink-ghost);
+    cursor: not-allowed;
+  }
+  &.invalid,
+  &[aria-invalid='true'] {
+    border-color: var(--color-danger);
+  }
+}
+.input-sm {
+  height: var(--spacing-control-sm);
+}
+textarea.input {
+  height: auto;
+  min-height: var(--spacing-control);
+  padding-block: 0.5rem;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+/* a tick or dot, its text, and perhaps a .help under it */
+.choice {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.125rem 0.5rem;
+  align-items: center;
+
+  + .choice {
+    margin-top: 0.75rem;
+  }
+  .help {
+    grid-column: 2;
+    margin: 0;
+  }
+}
+
+.field-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: flex-end;
+
+  > * {
+    flex: 1 1 10rem;
+    min-width: 0;
+  }
+  > .narrow {
+    flex: 0 0 6rem;
+  }
+  > .wide {
+    flex: 3 1 20rem;
+  }
+}
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+/* --- small pieces --- */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 1.5rem;
+  padding: 0 0.625rem;
+  border-radius: var(--radius-chip);
+  background: var(--color-fill);
+  color: var(--color-ink);
+  font-size: 0.8125rem;
+
+  &:is(button, a):hover {
+    background: var(--color-fill-strong);
+  }
+}
+
+/* the name of a period, in its colour (inside a .period-…) */
+.period-badge {
+  display: inline-block;
+  margin-left: 0.25rem;
+  padding: 0 0.5rem;
+  border-radius: var(--radius-chip);
+  background: color-mix(in oklab, var(--period) 13%, var(--color-page));
+  color: var(--period);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+/* A message in the page (.notice) or in the corner of the window (.toast) */
+.notice,
+.toast {
+  --tone: var(--color-info);
+  padding: 0.75rem 1rem;
+  border: 1px solid color-mix(in oklab, var(--tone) 45%, var(--color-page));
+  border-radius: var(--radius-control);
+  background: color-mix(in oklab, var(--tone) 9%, var(--color-raised));
+  color: var(--color-ink);
+  white-space: pre-line;
+
+  > strong {
+    display: block;
+    font-weight: 600;
+  }
+}
+.tone-error {
+  --tone: var(--color-danger);
+}
+.tone-warning {
+  --tone: var(--color-warning);
+}
+.tone-success {
+  --tone: var(--color-success);
+}
+
+/* a table: lines between its rows, and nothing between its columns */
+.sheet {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+
+  th,
+  td {
+    padding: 0.375rem 0.75rem 0.375rem 0;
+    text-align: left;
+    vertical-align: middle;
+  }
+  th {
+    color: var(--color-ink-soft);
+    font-weight: 400;
+  }
+  tbody tr {
+    border-top: 1px solid var(--color-line);
+  }
+}
+
+/* --- waiting --- */
+.spinner {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid var(--color-fill-strong);
+  border-top-color: var(--color-accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+.spinner-lg {
+  width: 3rem;
+  height: 3rem;
+  border-width: 4px;
+}
+/* lines of text to come: <div class="skeleton" style="--lines: 6"> */
+.skeleton {
+  height: calc(var(--lines, 6) * 1.75rem);
+  background: repeating-linear-gradient(var(--color-fill) 0 0.875rem, transparent 0 1.75rem);
+  animation: breathe 1.6s ease-in-out infinite alternate;
+}
+@keyframes spin {
+  to {
+    rotate: 1turn;
+  }
+}
+@keyframes breathe {
+  to {
+    opacity: 0.45;
+  }
+}

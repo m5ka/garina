@@ -1,8 +1,8 @@
 // What the word list can be filtered and sorted by.
 //
-// FILTER GROUPS hold every filter, also those on things the grid doesn't show (etymologies,
-// borrowings …); the Filters panel lists them all. SORT OPTIONS list every sort, grouped the
-// same way. The grid's COLUMNS reuse both: a header menu offers its column's sort and filters.
+// FILTER GROUPS hold every filter, also those on things the list doesn't show (etymologies,
+// borrowings …); the “Filter” panel lists them all. SORT OPTIONS list every sort, with
+// the group each belongs to.
 // Filter `param`s are both URL query keys and API parameters.
 
 /** Sort used when the URL names none (and nothing is being searched). */
@@ -20,7 +20,7 @@ export const ORIGIN_TYPES = [
   { value: 'none', label: 'No etymology yet' },
 ]
 
-/** Filter groups, in the order the Filters panel shows them. */
+/** Filter groups, in the order the panel shows them. */
 export function filterGroups(meta, { affixes = false, editor = false } = {}) {
   const groups = [
     {
@@ -157,28 +157,30 @@ export function sortOptions({ affixes = false, editor = false } = {}) {
   return list
 }
 
-/** Grid columns: header labels plus the sort and filters their header menu offers. */
-export function columns(meta, opts = {}) {
-  const { affixes = false } = opts
-  const sections = Object.fromEntries(filterGroups(meta, opts).flatMap((g) => g.sections).map((s) => [s.param, s]))
-  const sorts = Object.fromEntries(sortOptions(opts).map((s) => [s.field, s]))
-  // a column can offer several sorts (the grammar column: part of speech, gender, stem)
-  const col = (key, label, en, cls, sortFields, params = [], extra = {}) => ({
-    key, label, en, cls, ...extra,
-    sorts: [sortFields].flat().filter(Boolean).map((f) => sorts[f]),
-    sections: params.map((p) => (params.length === 1 && ['pos', 'stem'].includes(p) ? { ...sections[p], label: 'Show only' } : sections[p])),
-  })
+/** The columns of the spreadsheet view. `sorts`: what sorts by it, the first when its heading is
+ * clicked; `group`, `param`: where its filters are in the panel; `params`: which those are. */
+export function sheetColumns({ affixes = false } = {}) {
   return [
-    col('id', '#', 'number', 'gutter', 'id'),
-    // the word with its Etruscan spelling under it
-    col('word', 'urdā', affixes ? 'affix' : 'word', 'c-word', 'headword', ['starts', 'ends', 'contains', 'homonyms']),
-    // part of speech, gender or valency, and stem in one column: “n. m · a-stem”
-    col('grammar', 'gnātis', affixes ? 'forms' : 'grammar', 'c-grammar', ['pos', 'gender', 'stem'],
-      ['pos', 'multi_pos', 'gender', 'transitivity', 'stem']),
-    col('meaning', 'meinam', affixes ? 'usage' : 'meaning', 'c-meaning', 'meaning', ['meaning', 'label', 'examples', 'citations', 'synonyms']),
-    col('period', 'laiqam', 'period', 'c-period', 'period', ['origin', 'period', 'later', 'obsolete']),
-    col('tags', 'genai', 'topics', 'c-tags', 'tags', ['tag']),
-    col('date', 'deinas', 'coined', 'c-date', 'date', ['date_from']),
+    { key: 'id', label: 'number', sorts: ['id'] },
+    {
+      key: 'word', label: affixes ? 'affix' : 'word', native: affixes ? 'urdēn' : 'urdā', sorts: ['headword', 'length'],
+      group: 'word', params: ['starts', 'ends', 'contains', 'homonyms'],
+    },
+    {
+      key: 'grammar', label: 'grammar', native: 'gnātis', sorts: ['pos', 'gender', 'stem'],
+      group: 'grammar', params: ['pos', 'multi_pos', 'gender', 'transitivity', 'stem'],
+    },
+    {
+      key: 'meaning', label: 'meaning', native: 'meinam', sorts: ['meaning', 'meanings'],
+      group: 'meaning', params: ['meaning', 'label', 'examples', 'citations', 'synonyms'],
+    },
+    {
+      key: 'etymology', label: 'etymology', native: 'urāds', sorts: ['etymology', 'origin_type', 'language'],
+      group: 'etymology', params: ['etym_type', 'language', 'root', 'cognate', 'formed_with', 'etymology', 'borrow_kind', 'borrowed'],
+    },
+    { key: 'period', label: 'period', native: 'laiqam', sorts: ['period'], group: 'history', param: 'origin', params: ['origin', 'period', 'later', 'obsolete'] },
+    { key: 'tags', label: 'topics', native: 'genai', sorts: ['tags'], group: 'meaning', param: 'tag', params: ['tag'] },
+    { key: 'date', label: 'coined', native: 'deinas', sorts: ['date'], group: 'history', param: 'date_from', params: ['date_from', 'date_to'] },
   ]
 }
 
@@ -195,7 +197,7 @@ export const sectionParams = (s) => (s.to ? [s.param, s.to] : [s.param])
 
 export const splitList = (v) => (v ? String(v).split(',').filter(Boolean) : [])
 
-/** Human-readable description of one active filter, for the chips above the grid. */
+/** Human-readable description of one active filter, for the chips above the word list. */
 export function describeFilter(param, value, groups, names = {}) {
   const sections = groups.flatMap((g) => g.sections.map((s) => ({ ...s, group: g.key })))
   const section = sections.find((s) => s.param === param || s.to === param)

@@ -7,7 +7,7 @@ import { api } from '../lib/api.js'
 import { store, tagById, toast } from '../lib/store.js'
 import { formatDate } from '../lib/format.js'
 import ArticleList from '../components/ArticleList.vue'
-import CdsIcon from '../components/CdsIcon.vue'
+import AppIcon from '../components/AppIcon.vue'
 
 const router = useRouter()
 const home = ref(null)
@@ -53,17 +53,17 @@ function search() {
         </p>
       </div>
       <div class="button-row">
-        <RouterLink v-if="store.session.editor" :to="{ name: 'wiki-new' }" class="cds--btn cds--btn--primary cds--btn--md">New article&nbsp;<CdsIcon name="Add" /></RouterLink>
-        <button type="button" class="cds--btn cds--btn--tertiary cds--btn--md" :disabled="!home?.count" @click="random">Random article&nbsp;<CdsIcon name="Shuffle" class="shuffle" /></button>
+        <RouterLink v-if="store.session.editor" :to="{ name: 'wiki-new' }" class="btn btn-primary">New article&nbsp;<AppIcon name="Add" /></RouterLink>
+        <button type="button" class="btn btn-outline" :disabled="!home?.count" @click="random">Random article&nbsp;<AppIcon name="Shuffle" class="shuffle" /></button>
       </div>
     </header>
     <form v-if="home?.count" class="search" role="search" @submit.prevent="search">
-      <input v-model="q" class="cds--text-input" aria-label="Search the wiki" placeholder="Search the wiki…" autocomplete="off" spellcheck="false" />
-      <button type="submit" class="cds--btn cds--btn--secondary cds--btn--md cds--btn--icon-only" aria-label="Search" title="Search"><CdsIcon name="Search" /></button>
+      <input v-model="q" class="input" aria-label="Search the wiki" placeholder="Search the wiki…" autocomplete="off" spellcheck="false" />
+      <button type="submit" class="btn btn-secondary btn-icon" aria-label="Search" title="Search"><AppIcon name="Search" /></button>
     </form>
 
     <p v-if="error" class="error">{{ error }}</p>
-    <cds-skeleton-text v-else-if="!home" paragraph lines="6"></cds-skeleton-text>
+    <div v-else-if="!home" class="skeleton" style="--lines: 6" role="status" aria-label="Loading"></div>
     <p v-else-if="!home.count" class="quiet">There are no articles yet.</p>
     <div v-else class="columns">
       <section>
@@ -109,9 +109,8 @@ function search() {
   gap: 1rem;
 }
 .title {
-  font-family: var(--garina-serif);
-  font-size: 2.625rem;
-  font-weight: 600;
+  font-size: 2.25rem;
+  font-weight: 700;
   line-height: 1.2;
 }
 .lead {
@@ -137,6 +136,7 @@ function search() {
 }
 .search {
   display: flex;
+  gap: 0.5rem;
   margin-top: 1.5rem;
 }
 .search input {
@@ -154,8 +154,7 @@ function search() {
   gap: 2.5rem;
 }
 h2 {
-  padding-bottom: 0.5rem;
-  border-bottom: 1px solid var(--cds-border-strong-01);
+  margin-bottom: 0.25rem;
   font-size: 1rem;
   font-weight: 600;
 }
@@ -176,27 +175,24 @@ h2 {
   min-width: 1.75rem;
 }
 .n {
-  color: var(--cds-text-helper);
-  font-family: var(--garina-mono);
+  color: var(--color-ink-faint);
+  font-family: var(--font-data);
 }
 .activity,
 .activity h2 {
   font-size: 0.75rem;
-  color: var(--cds-text-secondary);
-}
-.activity h2 {
-  border-bottom-color: var(--cds-border-subtle-01);
+  color: var(--color-ink-soft);
 }
 .activity li {
   padding-top: 0.375rem;
 }
 .quiet {
   margin-top: 1rem;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
 .error {
   margin-top: 1rem;
-  color: var(--cds-text-error);
+  color: var(--color-danger);
 }
 @media (max-width: 56rem) {
   .columns {

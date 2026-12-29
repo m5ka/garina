@@ -6,16 +6,15 @@ import { api } from '../lib/api.js'
 import { superscript } from '../lib/format.js'
 import { oderian, respelled } from '../lib/settings.js'
 import { splitList } from '../lib/columns.js'
-import CdsIcon from './CdsIcon.vue'
+import AppIcon from './AppIcon.vue'
 
 const props = defineProps({
   sections: { type: Array, required: true },
   query: { type: Object, required: true },
   names: { type: Object, default: () => ({}) }, // headwords of entries, for “formed with”
   idPrefix: { type: String, default: 'ff' },
-  compact: Boolean, // column menu: smaller fields
 })
-const emit = defineEmits(['update', 'submit'])
+const emit = defineEmits(['update'])
 
 // a section that `needs` another filter shows once that is set
 const shownSections = computed(() => props.sections.filter((s) => !s.needs || props.query[s.needs]))
@@ -75,25 +74,24 @@ function pickEntry(s, o) {
 </script>
 
 <template>
-  <div class="filter-fields" :class="{ compact }">
+  <div class="filter-fields">
     <div v-for="s in shownSections" :key="s.param" class="field" :data-param="s.param">
       <!-- free text -->
       <template v-if="s.type === 'text'">
-        <label class="cds--label" :for="`${idPrefix}-${s.param}`">{{ s.label }}</label>
-        <div class="text-wrap">
+        <label class="label" :for="`${idPrefix}-${s.param}`">{{ s.label }}</label>
+        <div class="clearable">
           <input
             :id="`${idPrefix}-${s.param}`"
             v-model="drafts[s.param]"
-            class="cds--text-input"
-            :class="{ 'cds--text-input--sm': compact }"
+            class="input"
             :placeholder="s.placeholder"
             autocomplete="off"
             spellcheck="false"
             @input="setText(s.param)"
-            @keydown.enter="flush(); emit('submit')"
+            @keydown.enter="flush()"
           />
           <button v-if="drafts[s.param]" type="button" class="clear-text" :aria-label="`Clear ${s.label.toLowerCase()}`" @click="drafts[s.param] = ''; setText(s.param); flush()">
-            <CdsIcon name="Close" />
+            <AppIcon name="Close" />
           </button>
         </div>
         <p v-if="s.help" class="help">{{ s.help }}</p>
@@ -101,24 +99,24 @@ function pickEntry(s, o) {
 
       <!-- tick any number of options -->
       <fieldset v-else-if="s.type === 'multi'">
-        <legend class="cds--label">
+        <legend class="label">
           {{ s.label }}
           <span v-if="selected(s).length" class="picked">{{ selected(s).length }} picked</span>
         </legend>
         <input
           v-if="s.searchable"
           v-model="searches[s.param]"
-          class="cds--text-input cds--text-input--sm option-search"
+          class="input input-sm option-search"
           :placeholder="`Find ${s.label.toLowerCase()}…`"
           :aria-label="`Find ${s.label.toLowerCase()}`"
         />
-        <ul class="options" :class="{ scroll: s.searchable && s.options.length > 8, grid: s.columns === 2 && !compact }">
+        <ul class="options" :class="{ scroll: s.searchable && s.options.length > 8, 'two-columns': s.columns === 2 }">
           <li v-for="o in visibleOptions(s)" :key="o.value">
             <label class="option" :class="{ on: selected(s).includes(o.value) }">
               <input type="checkbox" :checked="selected(s).includes(o.value)" @change="toggle(s, o.value)" />
               <span class="option-label">
                 {{ o.label }}
-                <span v-if="o.help && !compact" class="option-help">{{ o.help }}</span>
+                <span v-if="o.help" class="option-help">{{ o.help }}</span>
               </span>
               <span v-if="o.count != null" class="count">{{ o.count }}</span>
             </label>
@@ -133,7 +131,6 @@ function pickEntry(s, o) {
         <AppDropdown
           :id="`${idPrefix}-${s.param}`"
           :label="s.label"
-          :size="compact ? 'sm' : 'md'"
           :model-value="query[s.param] || ''"
           :options="[{ value: '', label: s.empty }, ...s.options]"
           @change="(v) => emit('update', { [s.param]: v })"
@@ -145,33 +142,32 @@ function pickEntry(s, o) {
         <input type="checkbox" :checked="query[s.param] === '1'" @change="emit('update', { [s.param]: $event.target.checked ? '1' : '' })" />
         <span class="option-label">
           {{ s.label }}
-          <span v-if="s.help && !compact" class="option-help">{{ s.help }}</span>
+          <span v-if="s.help" class="option-help">{{ s.help }}</span>
         </span>
       </label>
 
       <!-- from … to … -->
       <fieldset v-else-if="s.type === 'daterange'">
-        <legend class="cds--label">{{ s.label }}</legend>
+        <legend class="label">{{ s.label }}</legend>
         <div class="date-range">
-          <input type="date" class="cds--text-input" :class="{ 'cds--text-input--sm': compact }" :aria-label="`${s.label}: from`" :value="query[s.param] || ''" @change="emit('update', { [s.param]: $event.target.value })" />
+          <input type="date" class="input" :aria-label="`${s.label}: from`" :value="query[s.param] || ''" @change="emit('update', { [s.param]: $event.target.value })" />
           <span class="and">and</span>
-          <input type="date" class="cds--text-input" :class="{ 'cds--text-input--sm': compact }" :aria-label="`${s.label}: until`" :value="query[s.to] || ''" @change="emit('update', { [s.to]: $event.target.value })" />
+          <input type="date" class="input" :aria-label="`${s.label}: until`" :value="query[s.to] || ''" @change="emit('update', { [s.to]: $event.target.value })" />
         </div>
       </fieldset>
 
       <!-- an entry, found by its spelling -->
       <template v-else-if="s.type === 'entry'">
-        <label class="cds--label" :for="`${idPrefix}-${s.param}`">{{ s.label }}</label>
+        <label class="label" :for="`${idPrefix}-${s.param}`">{{ s.label }}</label>
         <div v-if="query[s.param]" class="picked-entry">
           <RouterLink :to="{ name: 'entry', params: { id: query[s.param] } }" class="picked-name">{{ oderian(names[query[s.param]]) || `#${query[s.param]}` }}</RouterLink>
-          <button type="button" class="clear-text" :aria-label="`Clear ${s.label.toLowerCase()}`" @click="emit('update', { [s.param]: '' })"><CdsIcon name="Close" /></button>
+          <button type="button" class="clear-text" :aria-label="`Clear ${s.label.toLowerCase()}`" @click="emit('update', { [s.param]: '' })"><AppIcon name="Close" /></button>
         </div>
         <AppCombobox
           v-else
           :id="`${idPrefix}-${s.param}`"
           :search="findEntries"
           clear-on-pick
-          :size="compact ? 'sm' : 'md'"
           :placeholder="s.placeholder"
           :aria-label="s.label"
           @pick="(o) => pickEntry(s, o)"
@@ -187,15 +183,8 @@ function pickEntry(s, o) {
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
-  --ff-field: var(--cds-field-02, var(--cds-field));
+  --ff-field: var(--color-field);
   --dd-bg: var(--ff-field);
-}
-.filter-fields.compact {
-  gap: 0;
-}
-.compact .field {
-  padding: 0.625rem 1rem;
-  border-top: 1px solid var(--cds-border-subtle-01);
 }
 fieldset {
   border: 0;
@@ -203,24 +192,24 @@ fieldset {
   padding: 0;
   min-width: 0;
 }
-legend.cds--label {
+legend.label {
   display: flex;
   width: 100%;
   align-items: baseline;
 }
 .picked {
   margin-left: auto;
-  color: var(--cds-link-primary);
+  color: var(--color-link);
 }
-.cds--text-input,
-:deep(.app-combobox .cds--text-input) {
+.input,
+:deep(.app-combobox .input) {
   background: var(--ff-field);
   width: 100%;
 }
-.text-wrap {
+.clearable {
   position: relative;
 }
-.text-wrap .cds--text-input {
+.clearable .input {
   padding-right: 2.5rem;
 }
 .clear-text {
@@ -231,33 +220,21 @@ legend.cds--label {
   width: 2.5rem;
   display: grid;
   place-items: center;
-  border: 0;
   background: none;
-  color: var(--cds-icon-secondary);
+  color: var(--color-ink-soft);
   cursor: pointer;
 }
 .clear-text:hover {
-  color: var(--cds-icon-primary);
+  color: var(--color-ink);
 }
 .clear-text:focus-visible {
-  outline: 2px solid var(--cds-focus);
   outline-offset: -2px;
-}
-.help {
-  margin-top: 0.375rem;
-  color: var(--cds-text-helper);
-  font-size: 0.75rem;
-  line-height: 1.35;
 }
 .option-search {
   margin-bottom: 0.25rem;
 }
-.options {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.options.grid {
+
+.options.two-columns {
   display: grid;
   grid-template-columns: 1fr 1fr;
   column-gap: 0.5rem;
@@ -265,34 +242,34 @@ legend.cds--label {
 .options.scroll {
   max-height: 13.5rem;
   overflow-y: auto;
-  border-bottom: 1px solid var(--cds-border-subtle-01);
+  scrollbar-width: thin;
 }
 .option {
   display: flex;
   align-items: flex-start;
   gap: 0.5rem;
-  padding: 0.3125rem 0.25rem;
-  font-size: 0.875rem;
+  padding: 0.3125rem 0.5rem;
+  margin-inline: -0.5rem;
+  border-radius: 0.75rem;
+  font-size: 0.9375rem;
   line-height: 1.25;
   cursor: pointer;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
 .option:hover {
-  background: var(--cds-layer-hover-01);
-  color: var(--cds-text-primary);
+  background: var(--color-hover);
+  color: var(--color-ink);
 }
 .option.on {
-  color: var(--cds-text-primary);
+  color: var(--color-ink);
+  font-weight: 600;
 }
 .option input {
   margin: 0.125rem 0 0;
-  accent-color: var(--cds-interactive, var(--cds-focus));
+  accent-color: var(--color-accent);
   width: 1rem;
   height: 1rem;
   flex: 0 0 auto;
-}
-.option.check {
-  padding-inline: 0;
 }
 .option-label {
   flex: 1;
@@ -300,11 +277,11 @@ legend.cds--label {
 }
 .option-help {
   display: block;
-  color: var(--cds-text-helper);
+  color: var(--color-ink-faint);
   font-size: 0.75rem;
 }
 .count {
-  color: var(--cds-text-helper);
+  color: var(--color-ink-faint);
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
 }
@@ -314,7 +291,7 @@ legend.cds--label {
   gap: 0.5rem;
 }
 .date-range .and {
-  color: var(--cds-text-helper);
+  color: var(--color-ink-faint);
   font-size: 0.75rem;
 }
 @media (max-width: 640px) {
@@ -331,18 +308,15 @@ legend.cds--label {
   position: relative;
   height: 2.5rem;
   padding: 0 2.5rem 0 1rem;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-control);
   background: var(--ff-field);
-  border-bottom: 1px solid var(--cds-border-strong-01);
-}
-.compact .picked-entry {
-  height: 2rem;
-  padding-left: 0.75rem;
 }
 .picked-name {
-  font-family: var(--garina-serif);
-  font-weight: 600;
+  font-family: var(--font-word);
+  font-weight: 500;
   font-size: 1rem;
-  color: var(--cds-link-primary);
+  color: var(--color-link);
   text-decoration: none;
 }
 </style>

@@ -176,6 +176,11 @@ class EditingTests(TestCase):
         self.assertEqual(words(ends="-tei"), ["bugatei"])
         self.assertEqual(words(starts="ARNI"), ["arnilaubam"])
         self.assertEqual(words(contains="gat"), ["bugatei"])
+        letters = lambda **params: list(self.client.get("/api/letters", params).json().items())
+        self.assertEqual(letters(starts="b", sort="-headword"), [("a", 1), ("b", 1), ("g", 1)])
+        self.assertEqual(letters(pos="verb"), [("b", 1)])
+        self.assertEqual(letters(q="cause"), [("g", 1)])
+        self.assertEqual(letters(kind="affix"), [])
         self.assertEqual(words(pos="verb,adverb"), ["bugatei"])
         # gender and valency share a column: either matches
         self.assertEqual(words(gender="feminine", transitivity="transitive", sort="headword"), ["bugatei", "gentis"])
@@ -418,6 +423,15 @@ class SignedInEditor:
 
 @override_settings(GARINA_REQUIRE_2FA=False)
 class BorrowingApiTests(SignedInEditor, TestCase):
+    def test_list_has_etymologies(self):
+        self.make("abāl", "pie *h₂ébōl", [])
+        entry = self.make("abalēn", "abāl + -ēn", [])
+        linked = [e["headword"] for e in entry["etymology_links"]]
+        rows = {i["headword"]: i for i in self.client.get("/api/entries").json()["items"]}
+        self.assertEqual(rows["abāl"]["etymology"], "pie *h₂ébōl")
+        self.assertEqual(rows["abalēn"]["etymology"], "abāl + -ēn")
+        self.assertEqual((rows["abāl"]["etymology_words"], rows["abalēn"]["etymology_words"]), ([], linked))
+
     def test_save_detect_filter_merge_ignore(self):
         from dictionary.models import Language
 
@@ -1656,6 +1670,7 @@ class VarietyTests(SignedInEditor, TestCase):
             self.assertEqual(shown(ends="ar", respelled=respelled), [])
             self.assertEqual(shown(q="fatar", respelled=respelled), ["pātrs"])  # the standard word finds it still
         self.assertEqual(shown(q="alz"), ["ālz"])
+        self.assertEqual(self.get("/letters?variety=western"), {"a": 1, "g": 1, "p": 1})
         items = self.get("/entries?variety=western")["items"]
         self.assertEqual([i["variety_forms"] for i in items], [["ālz"], [], ["pātrs", "atrs"]])
         self.assertEqual(self.client.get("/api/entries?variety=nowhere").status_code, 404)

@@ -4,7 +4,7 @@ import { ORTHOGRAPHIES, REFLEXES, respell, respellForms, respellWords } from './
 import { toRasnas } from './rasnas.js'
 
 const KEY = 'garina-settings'
-const CHOICES = { theme: ['g10', 'g100'], orthography: ORTHOGRAPHIES, reflex: REFLEXES } // the first is the default
+const CHOICES = { theme: ['light', 'dark'], orthography: ORTHOGRAPHIES, reflex: REFLEXES, listView: ['modern', 'spreadsheet'] } // the first is the default
 
 function read() {
   let saved = {}
@@ -12,6 +12,7 @@ function read() {
     // (the theme was once kept by itself)
     saved = { theme: localStorage.getItem('garina-theme'), ...JSON.parse(localStorage.getItem(KEY) || '{}') }
   } catch { /* storage blocked or damaged: the defaults */ }
+  if (saved.theme === 'g100') saved.theme = 'dark' // as it was called before
   return Object.fromEntries(Object.entries(CHOICES).map(([k, all]) => [k, all.includes(saved[k]) ? saved[k] : all[0]]))
 }
 

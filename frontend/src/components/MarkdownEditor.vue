@@ -16,7 +16,7 @@ import { superscript } from '../lib/format.js'
 import { findInfoboxes } from '../lib/infobox.js'
 import { linkAt, linkMarkdown, linkTarget, pictureId, pictureMarkdown, plainLinkText } from '../lib/mdlink.js'
 import { imageFiles, uploadPicture } from '../lib/pictures.js'
-import CdsIcon from './CdsIcon.vue'
+import AppIcon from './AppIcon.vue'
 import InfoboxEditor from './InfoboxEditor.vue'
 import LinkPopup from './LinkPopup.vue'
 import PicturePopup from './PicturePopup.vue'
@@ -48,11 +48,11 @@ const highlight = HighlightStyle.define([
   { tag: t.strong, fontWeight: '600' },
   { tag: t.emphasis, fontStyle: 'italic' },
   { tag: t.strikethrough, textDecoration: 'line-through' },
-  { tag: t.link, color: 'var(--cds-link-primary)' },
-  { tag: t.url, color: 'var(--cds-text-helper)' },
-  { tag: t.monospace, fontFamily: 'var(--garina-mono)' },
-  { tag: t.quote, color: 'var(--cds-text-secondary)' },
-  { tag: [t.processingInstruction, t.contentSeparator], color: 'var(--cds-text-helper)' },
+  { tag: t.link, color: 'var(--color-link)' },
+  { tag: t.url, color: 'var(--color-ink-faint)' },
+  { tag: t.monospace, fontFamily: 'var(--font-data)' },
+  { tag: t.quote, color: 'var(--color-ink-soft)' },
+  { tag: [t.processingInstruction, t.contentSeparator], color: 'var(--color-ink-faint)' },
 ])
 
 // the lines of an infobox stand on a ground of their own
@@ -375,11 +375,11 @@ const INSERTS = [
     <div class="tools" role="toolbar" aria-label="Formatting">
       <!-- the text keeps its focus and selection while a tool is clicked -->
       <button v-for="b in TOOLS" :key="b.title" type="button" class="tool" :title="b.title" :aria-label="b.title" @pointerdown.prevent @mousedown.prevent @click="b.run()">
-        <CdsIcon v-if="b.icon" :name="b.icon" /><strong v-else>{{ b.text }}</strong>
+        <AppIcon v-if="b.icon" :name="b.icon" /><strong v-else>{{ b.text }}</strong>
       </button>
       <span class="gap" aria-hidden="true"></span>
       <button v-for="b in INSERTS" :key="b.title" type="button" class="tool named" :title="b.title" @pointerdown.prevent @mousedown.prevent @click="b.run()">
-        <CdsIcon :name="b.icon" /><span>{{ b.text }}</span>
+        <AppIcon :name="b.icon" /><span>{{ b.text }}</span>
       </button>
       <span v-if="uploading" class="uploading" role="status">Uploading…</span>
       <slot name="tools" />
@@ -387,7 +387,7 @@ const INSERTS = [
     <div ref="wrap" class="wrap">
       <div ref="host" class="host"></div>
       <div v-if="note && !popup" class="note" :style="{ left: `${at.left}px`, top: `${at.top}px` }">
-        <CdsIcon :name="note.box ? 'Table' : note.picture ? 'Image' : { entry: 'Book', article: 'Document', web: 'Link' }[linkTarget(note.href).kind]" />
+        <AppIcon :name="note.box ? 'Table' : note.picture ? 'Image' : { entry: 'Book', article: 'Document', web: 'Link' }[linkTarget(note.href).kind]" />
         <span class="note-text">{{ noteText }}</span>
         <button type="button" @mousedown.prevent @click="edit">Edit</button>
       </div>
@@ -411,22 +411,23 @@ const INSERTS = [
   </div>
 </template>
 
-<style lang="scss">
+<style>
 .md-editor {
-  border: 1px solid var(--cds-border-subtle-01);
-  border-bottom-color: var(--cds-border-strong-01);
-  background: var(--cds-field);
+  &:has(.cm-focused) { outline: 3px solid var(--color-focus); outline-offset: -1px; }
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-panel);
+  background: var(--color-field);
 
   .tools {
     position: sticky;
-    top: var(--md-tools-top, var(--garina-header-height));
+    top: var(--md-tools-top, var(--spacing-header));
     z-index: 6;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    padding: 0.125rem;
-    background: var(--cds-layer-01);
-    border-bottom: 1px solid var(--cds-border-subtle-01);
+    padding: 0.375rem 0.5rem;
+    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+    background: var(--color-surface);
   }
   .tool {
     display: inline-flex;
@@ -437,27 +438,28 @@ const INSERTS = [
     height: 2rem;
     padding: 0 0.5rem;
     border: 0;
+    border-radius: 1rem;
     background: none;
-    color: var(--cds-text-primary);
+    color: var(--color-ink);
     font: inherit;
     font-size: 0.8125rem;
     cursor: pointer;
   }
-  .tool:hover { background: var(--cds-layer-hover-01); }
-  .tool:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: -2px; }
-  .gap { width: 1px; height: 1.25rem; margin: 0 0.25rem; background: var(--cds-border-subtle-01); }
-  .uploading { padding: 0 0.5rem; font-size: 0.75rem; color: var(--cds-text-secondary); }
+  .tool:hover { background: var(--color-hover); }
+  .tool:focus-visible { outline-offset: -2px; }
+  .gap { width: 1px; height: 1.25rem; margin: 0 0.25rem; background: var(--color-line); }
+  .uploading { padding: 0 0.5rem; font-size: 0.75rem; color: var(--color-ink-soft); }
 
   .wrap { position: relative; }
   .cm-editor { min-height: 26rem; }
-  .cm-editor.cm-focused { outline: 2px solid var(--cds-focus); outline-offset: -2px; }
+  .cm-editor.cm-focused { outline: 0; }
   .cm-scroller { font-family: inherit; line-height: 1.65; min-height: 26rem; }
-  .cm-content { padding: 0.75rem 0; font-size: 1rem; caret-color: var(--cds-text-primary); }
+  .cm-content { padding: 0.75rem 0; font-size: 1rem; caret-color: var(--color-ink); }
   .cm-line { padding: 0 1rem; }
-  .cm-infobox { background: rgb(141 141 141 / 0.14); box-shadow: inset 3px 0 0 var(--cds-border-strong-01); }
-  .cm-cursor { border-left-color: var(--cds-text-primary); }
-  .cm-placeholder { color: var(--cds-text-placeholder, var(--cds-text-helper)); }
-  .cm-editor .cm-scroller .cm-selectionLayer .cm-selectionBackground { background: var(--garina-row-selected); }
+  .cm-infobox { background: var(--color-fill); }
+  .cm-cursor { border-left-color: var(--color-ink); }
+  .cm-placeholder { color: var(--color-ink-faint); }
+  .cm-editor .cm-scroller .cm-selectionLayer .cm-selectionBackground { background: var(--color-selected); }
 
   .note {
     position: absolute;
@@ -467,8 +469,9 @@ const INSERTS = [
     gap: 0.5rem;
     max-width: 20rem;
     padding: 0.125rem 0.25rem 0.125rem 0.625rem;
-    background: var(--cds-layer-01);
-    box-shadow: 0 1px 6px rgb(0 0 0 / 0.3);
+    border-radius: var(--radius-control);
+    background: var(--color-raised);
+    box-shadow: var(--shadow-float);
     font-size: 0.8125rem;
   }
   .note svg { flex: none; }
@@ -477,11 +480,11 @@ const INSERTS = [
     padding: 0.25rem 0.5rem;
     border: 0;
     background: none;
-    color: var(--cds-link-primary);
+    color: var(--color-link);
     font: inherit;
     cursor: pointer;
   }
-  .note button:hover { background: var(--cds-layer-hover-01); }
+  .note button:hover { background: var(--color-hover); }
   .popup-place { position: absolute; z-index: 7; width: min(24rem, 100%); }
 }
 .md-popup {
@@ -490,20 +493,18 @@ const INSERTS = [
   gap: 0.75rem;
   padding: 0.75rem 1rem 1rem;
   scroll-margin: 12rem 0 1rem;
-  background: var(--cds-layer-01);
-  border-top: 2px solid var(--cds-focus);
-  box-shadow: 0 2px 10px rgb(0 0 0 / 0.35);
+  border-radius: var(--radius-panel);
+  background: var(--color-raised);
+  box-shadow: var(--shadow-float);
   font-size: 0.875rem;
-  --dd-bg: var(--cds-field-02, var(--cds-background));
+  --dd-bg: var(--color-field);
 
-  .cds--text-input, .cds--text-area { background: var(--cds-field-02, var(--cds-background)); }
-  .cds--text-area { padding-inline: 1rem; }
   .kinds { display: flex; flex-wrap: wrap; gap: 0.25rem; }
-  .kinds label { padding: 0.25rem 0.625rem; border-radius: 1rem; background: var(--cds-layer-accent-01); font-size: 0.8125rem; cursor: pointer; }
-  .kinds label.on { background: var(--cds-background-inverse, #393939); color: var(--cds-text-inverse, #fff); }
-  .kinds label:focus-within { outline: 2px solid var(--cds-focus); outline-offset: 1px; }
-  .problem { color: var(--cds-text-error); }
-  .popup-hint { margin-top: 0.25rem; font-size: 0.75rem; color: var(--cds-text-helper); }
+  .kinds label { padding: 0.25rem 0.625rem; border-radius: 1rem; background: var(--color-fill); font-size: 0.8125rem; cursor: pointer; }
+  .kinds label.on { background: var(--color-ink); color: var(--color-page); }
+  .kinds label:focus-within { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+  .problem { color: var(--color-danger); }
+  .popup-hint { margin-top: 0.25rem; font-size: 0.75rem; color: var(--color-ink-faint); }
   .popup-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
   .open { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.8125rem; }
   .open svg { width: 0.75rem; height: 0.75rem; }

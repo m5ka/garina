@@ -170,8 +170,8 @@ defineExpose({ focus: () => input.value?.focus() })
       :id="inputId"
       ref="input"
       :value="text"
-      class="cds--text-input"
-      :class="[inputClass, { 'cds--text-input--sm': size === 'sm' }]"
+      class="input"
+      :class="[inputClass, { 'input-sm': size === 'sm' }]"
       :placeholder="placeholder"
       :title="title || undefined"
       role="combobox"
@@ -212,7 +212,7 @@ defineExpose({ focus: () => input.value?.focus() })
 .app-combobox {
   min-width: 0;
 }
-.app-combobox .cds--text-input {
+.app-combobox .input {
   width: 100%;
 }
 </style>

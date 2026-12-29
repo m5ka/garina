@@ -1,0 +1,225 @@
+/* Plain elements, and a few small classes for text. */
+
+html {
+  background: var(--color-page);
+  color: var(--color-ink);
+  font-family: var(--font-text);
+  font-size: 112.5%; /* Alegreya is small for its size; everything is in rem and grows with it */
+  scrollbar-gutter: stable; /* so that nothing shifts when a dialog stops the page from scrolling */
+  accent-color: var(--color-accent);
+  scrollbar-color: var(--color-line-strong) transparent;
+}
+
+/* lists that float (lib/floating.js) are placed by their own styles, not as popovers are by default */
+[data-floating-layer] {
+  inset: auto;
+  margin: 0;
+  border: 0;
+}
+/* the page stays where it is under a dialog */
+html:has(dialog:modal) {
+  overflow: hidden;
+  /* shows in the scrollbar's place, which the dialog's backdrop does not cover */
+  background: color-mix(in srgb, oklch(from var(--color-scrim) l c h / 1), var(--color-page));
+}
+
+body {
+  min-height: 100dvh;
+  background: var(--color-page);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+::selection {
+  background: var(--color-selected-strong);
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+:where(button, summary, [role='button'], label[for], label:has(> :is([type='checkbox'], [type='radio']):enabled)):not(:disabled) {
+  cursor: pointer;
+}
+
+a {
+  color: var(--color-link);
+  text-decoration: underline;
+  text-decoration-thickness: from-font;
+  text-underline-offset: 0.18em;
+  &:hover {
+    color: var(--color-link-hover);
+  }
+}
+
+::placeholder {
+  color: var(--color-ink-faint);
+  opacity: 1;
+}
+
+/* --- ticks, dots and switches (those .visually-hidden are drawn by their label) --- */
+:where([type='checkbox'], [type='radio']):not(.visually-hidden) {
+  appearance: none;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-field);
+  vertical-align: middle;
+  cursor: pointer;
+  transition: background-color 0.12s, border-color 0.12s;
+
+  &::before {
+    content: '';
+    background: var(--color-on-accent);
+    scale: 0;
+    transition: scale 0.12s var(--ease-out), translate 0.12s var(--ease-out);
+  }
+  &:checked,
+  &:indeterminate {
+    border-color: var(--color-accent);
+    background: var(--color-accent);
+    &::before {
+      scale: 1;
+    }
+  }
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+[type='checkbox'] {
+  border-radius: min(var(--radius-control), 0.25rem);
+  &::before {
+    width: 0.6875rem;
+    height: 0.6875rem;
+    clip-path: polygon(12% 48%, 0 62%, 40% 98%, 100% 18%, 86% 6%, 38% 70%);
+  }
+  &:indeterminate::before {
+    clip-path: inset(40% 0);
+  }
+}
+[type='radio'] {
+  border-radius: 50%;
+  &::before {
+    width: 0.4375rem;
+    height: 0.4375rem;
+    border-radius: 50%;
+  }
+  &:not(:checked):indeterminate:not(.visually-hidden) {
+    /* a group with nothing chosen yet also counts as indeterminate */
+    border-color: var(--color-line-strong);
+    background: var(--color-field);
+    &::before {
+      scale: 0;
+    }
+  }
+}
+[role='switch'] {
+  width: 2.25rem;
+  height: 1.25rem;
+  border-radius: 1rem;
+  &::before {
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: 50%;
+    clip-path: none;
+    background: var(--color-ink-soft);
+    scale: 1;
+    translate: -0.5rem;
+  }
+  &:checked::before {
+    background: var(--color-on-accent);
+    translate: 0.5rem;
+  }
+}
+
+/* --- text --- */
+.rasnas {
+  font-family: var(--font-rasnas);
+  letter-spacing: 0.04em;
+}
+/* figures of one height and width */
+.mono {
+  font-family: var(--font-data);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.word-type {
+  font-family: var(--font-word);
+  font-weight: 500;
+  font-style: normal;
+}
+.title-1,
+.title-2,
+.title-3 {
+  font-weight: 700;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.title-1 {
+  font-size: 1.75rem;
+}
+.title-2 {
+  font-size: 1.25rem;
+}
+.title-3 {
+  font-size: 1rem;
+}
+
+/* The period something belongs to: sets --period for whatever is inside. */
+.period-classical {
+  --period: var(--color-classical);
+}
+.period-biblical {
+  --period: var(--color-biblical);
+}
+.period-medieval {
+  --period: var(--color-medieval);
+}
+.period-neo {
+  --period: var(--color-neo);
+}
+
+/* Label kinds (poetic, vulgar, reflexive …) */
+.gloss-label {
+  font-style: italic;
+  color: var(--color-ink-soft);
+  white-space: nowrap;
+
+  &.kind-connotation {
+    color: var(--color-danger);
+  }
+  &.kind-register {
+    color: var(--color-info);
+  }
+  &.kind-grammar {
+    color: var(--color-ink-faint);
+    font-style: normal;
+    font-variant-caps: small-caps;
+  }
+  &.kind-variety {
+    color: var(--color-medieval);
+  }
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

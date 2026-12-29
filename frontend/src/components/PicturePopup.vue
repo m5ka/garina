@@ -30,15 +30,15 @@ const update = () => emit('update', { caption: caption.value, position: position
     </div>
     <p v-else class="problem">This picture is not in the library.</p>
     <div>
-      <label class="cds--label" for="pp-caption">Caption (**bold**, *italics*)</label>
-      <textarea id="pp-caption" v-model="caption" class="cds--text-area" rows="2" maxlength="500" :placeholder="picture?.description || 'none'" @keydown.enter.exact.prevent="update"></textarea>
+      <label class="label" for="pp-caption">Caption (**bold**, *italics*)</label>
+      <textarea id="pp-caption" v-model="caption" class="input" rows="2" maxlength="500" :placeholder="picture?.description || 'none'" @keydown.enter.exact.prevent="update"></textarea>
       <p v-if="picture?.description" class="popup-hint">Left empty, the library’s caption is shown.</p>
     </div>
     <AppDropdown v-model="position" label="Position" :options="POSITIONS" />
     <div class="popup-buttons">
-      <button type="submit" class="cds--btn cds--btn--primary cds--btn--sm">Update</button>
-      <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm" @click="emit('remove')">Remove picture</button>
-      <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm" @click="emit('close')">Cancel</button>
+      <button type="submit" class="btn btn-primary btn-sm">Update</button>
+      <button type="button" class="btn btn-sm" @click="emit('remove')">Remove picture</button>
+      <button type="button" class="btn btn-sm" @click="emit('close')">Cancel</button>
     </div>
   </form>
 </template>

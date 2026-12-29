@@ -10,7 +10,7 @@ import { superscript } from '../lib/format.js'
 import { oderian, oderianCaption } from '../lib/settings.js'
 import { renderInline } from '../lib/markdown.js'
 import { ACCEPT, LICENCES, importFromCommons, uploadPicture } from '../lib/pictures.js'
-import CdsIcon from '../components/CdsIcon.vue'
+import AppIcon from '../components/AppIcon.vue'
 import PictureCredit from '../components/PictureCredit.vue'
 import PictureViewer from '../components/PictureViewer.vue'
 
@@ -29,6 +29,7 @@ const commonsUrl = ref('')
 const busy = ref('')
 const fileInput = ref(null)
 const viewing = ref(null)
+const list = ref(null)
 
 let seq = 0
 async function load(more = false) {
@@ -155,7 +156,7 @@ const forViewer = computed(() => items.value.map((p) => ({ ...p, caption: p.desc
 
 <template>
   <div class="page">
-    <h1 class="cds--type-heading-04">Pictures</h1>
+    <h1 class="title-1">Pictures</h1>
     <p class="lead">
       The pictures meanings are illustrated with, and where each comes from. A picture is added to a meaning in the editor;
       the same picture can illustrate several meanings.
@@ -163,16 +164,16 @@ const forViewer = computed(() => items.value.map((p) => ({ ...p, caption: p.desc
 
     <section class="add">
       <form class="commons" @submit.prevent="importCommons">
-        <label class="cds--label" for="lib-commons">Import from Wikimedia Commons</label>
+        <label class="label" for="lib-commons">Import from Wikimedia Commons</label>
         <div class="row">
-          <input id="lib-commons" v-model="commonsUrl" class="cds--text-input" placeholder="https://commons.wikimedia.org/wiki/File:…" autocomplete="off" />
-          <button type="submit" class="cds--btn cds--btn--primary cds--btn--md" :disabled="!commonsUrl.trim() || !!busy">Import</button>
+          <input id="lib-commons" v-model="commonsUrl" class="input" placeholder="https://commons.wikimedia.org/wiki/File:…" autocomplete="off" />
+          <button type="submit" class="btn btn-primary" :disabled="!commonsUrl.trim() || !!busy">Import</button>
         </div>
         <p class="hint">Paste a file page from Commons (or a Wikipedia picture's link). Its author, licence and source are filled in; the file is kept here, so visitors never contact Wikimedia.</p>
       </form>
       <div>
-        <span class="cds--label">Upload</span>
-        <button type="button" class="cds--btn cds--btn--tertiary cds--btn--md" :disabled="!!busy" @click="fileInput.click()"><CdsIcon name="Image" />&nbsp;From your computer</button>
+        <span class="label">Upload</span>
+        <button type="button" class="btn btn-outline" :disabled="!!busy" @click="fileInput.click()"><AppIcon name="Image" />&nbsp;From your computer</button>
         <input ref="fileInput" type="file" :accept="ACCEPT" multiple hidden @change="upload" />
       </div>
     </section>
@@ -180,62 +181,62 @@ const forViewer = computed(() => items.value.map((p) => ({ ...p, caption: p.desc
 
     <section>
       <div class="tools">
-        <input v-model="q" class="cds--text-input filter" placeholder="Search by title, author, word or meaning…" aria-label="Search pictures" />
+        <input v-model="q" class="input filter-input" placeholder="Search by title, author, word or meaning…" aria-label="Search pictures" />
         <div class="show" role="radiogroup" aria-label="Show">
-          <label v-for="o in [['all', 'All'], ['unused', 'Not used'], ['no_licence', 'No licence']]" :key="o[0]" class="chip" :class="{ on: show === o[0] }">
+          <label v-for="o in [['all', 'All'], ['unused', 'Not used'], ['no_licence', 'No licence']]" :key="o[0]" class="option" :class="{ on: show === o[0] }">
             <input v-model="show" type="radio" :value="o[0]" class="visually-hidden" />{{ o[1] }}
           </label>
         </div>
         <span class="count">{{ count }} {{ count === 1 ? 'picture' : 'pictures' }}</span>
-        <button v-if="route.query.edit" type="button" class="cds--btn cds--btn--ghost cds--btn--sm" @click="showAll">Show all pictures</button>
+        <button v-if="route.query.edit" type="button" class="btn btn-sm" @click="showAll">Show all pictures</button>
       </div>
 
-      <ul class="list">
+      <ul ref="list" class="list">
         <li v-for="(p, i) in items" :key="p.id" class="item">
           <button type="button" class="thumb" :title="'Open the picture'" @click="viewing = i">
             <img :src="p.thumb" :width="p.thumb_width" :height="p.thumb_height" alt="" loading="lazy" />
           </button>
 
           <form v-if="editing === p.id" class="edit" @submit.prevent="save(p)" @keydown.esc="editing = null">
-            <label class="cds--label" :for="`pt-${p.id}`">Title</label>
-            <input :id="`pt-${p.id}`" v-model="draft.title" class="cds--text-input" maxlength="300" placeholder="What it shows, to find it again" />
-            <label class="cds--label" :for="`pd-${p.id}`">Description <span class="muted">(the caption, unless a meaning gives its own; **bold**, *italics*, H~2~O, x^2^)</span></label>
-            <textarea :id="`pd-${p.id}`" v-model="draft.description" class="cds--text-area" rows="2" maxlength="1000" placeholder="e.g. raudas **abāl**"></textarea>
-            <label class="cds--label" :for="`pr-${p.id}`">Translation <span class="muted">(shown under the caption)</span></label>
-            <input :id="`pr-${p.id}`" v-model="draft.translation" class="cds--text-input" maxlength="1000" placeholder="e.g. red **apple**" />
+            <label class="label" :for="`pt-${p.id}`">Title</label>
+            <input :id="`pt-${p.id}`" v-model="draft.title" class="input" maxlength="300" placeholder="What it shows, to find it again" />
+            <label class="label" :for="`pd-${p.id}`">Description <span class="muted">(the caption, unless a meaning gives its own; **bold**, *italics*, H~2~O, x^2^)</span></label>
+            <textarea :id="`pd-${p.id}`" v-model="draft.description" class="input" rows="2" maxlength="1000" placeholder="e.g. raudas **abāl**"></textarea>
+            <label class="label" :for="`pr-${p.id}`">Translation <span class="muted">(shown under the caption)</span></label>
+            <input :id="`pr-${p.id}`" v-model="draft.translation" class="input" maxlength="1000" placeholder="e.g. red **apple**" />
             <div class="two">
               <div>
-                <label class="cds--label" :for="`pa-${p.id}`">Author</label>
-                <input :id="`pa-${p.id}`" v-model="draft.author" class="cds--text-input" maxlength="500" placeholder="e.g. Jane Doe" />
+                <label class="label" :for="`pa-${p.id}`">Author</label>
+                <input :id="`pa-${p.id}`" v-model="draft.author" class="input" maxlength="500" placeholder="e.g. Jane Doe" />
               </div>
               <div>
-                <label class="cds--label" :for="`pl-${p.id}`">Licence</label>
-                <input :id="`pl-${p.id}`" v-model="draft.licence" class="cds--text-input" maxlength="100" :list="`licences-${p.id}`" placeholder="e.g. CC BY-SA 4.0" @change="chooseLicence(draft.licence)" />
+                <label class="label" :for="`pl-${p.id}`">Licence</label>
+                <input :id="`pl-${p.id}`" v-model="draft.licence" class="input" maxlength="100" :list="`licences-${p.id}`" placeholder="e.g. CC BY-SA 4.0" @change="chooseLicence(draft.licence)" />
                 <datalist :id="`licences-${p.id}`"><option v-for="l in LICENCES" :key="l.name" :value="l.name" /></datalist>
               </div>
             </div>
             <div class="two">
               <div>
-                <label class="cds--label" :for="`pu-${p.id}`">Licence link</label>
-                <input :id="`pu-${p.id}`" v-model="draft.licence_url" type="url" class="cds--text-input" maxlength="500" placeholder="https://creativecommons.org/…" />
+                <label class="label" :for="`pu-${p.id}`">Licence link</label>
+                <input :id="`pu-${p.id}`" v-model="draft.licence_url" type="url" class="input" maxlength="500" placeholder="https://creativecommons.org/…" />
               </div>
               <div>
-                <label class="cds--label" :for="`ps-${p.id}`">Source</label>
-                <input :id="`ps-${p.id}`" v-model="draft.source_url" type="url" class="cds--text-input" maxlength="500" placeholder="https://… where it comes from" />
+                <label class="label" :for="`ps-${p.id}`">Source</label>
+                <input :id="`ps-${p.id}`" v-model="draft.source_url" type="url" class="input" maxlength="500" placeholder="https://… where it comes from" />
               </div>
             </div>
             <label class="check"><input v-model="draft.attribution_required" type="checkbox" /> The licence asks for the author to be credited</label>
             <div class="buttons">
-              <button type="submit" class="cds--btn cds--btn--primary cds--btn--sm">Save</button>
-              <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm" @click="editing = null">Cancel</button>
+              <button type="submit" class="btn btn-primary btn-sm">Save</button>
+              <button type="button" class="btn btn-sm" @click="editing = null">Cancel</button>
             </div>
           </form>
 
           <div v-else class="info">
             <p class="title">{{ p.title || 'Untitled' }}</p>
             <!-- eslint-disable vue/no-v-html -- sanitised: bold and italics only -->
-            <p v-if="p.description" class="desc inline-md" v-html="renderInline(oderianCaption(p.description, p.translation))"></p>
-            <p v-if="p.translation" class="desc translation inline-md" v-html="renderInline(p.translation)"></p>
+            <p v-if="p.description" class="desc" v-html="renderInline(oderianCaption(p.description, p.translation))"></p>
+            <p v-if="p.translation" class="desc translation" v-html="renderInline(p.translation)"></p>
             <!-- eslint-enable vue/no-v-html -->
             <p class="credit"><PictureCredit :picture="p" warn /></p>
             <p class="uses">
@@ -258,16 +259,16 @@ const forViewer = computed(() => items.value.map((p) => ({ ...p, caption: p.desc
           </div>
 
           <div v-if="editing !== p.id" class="actions">
-            <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only" :title="`Edit “${p.title || 'picture'}”`" @click="startEdit(p)"><CdsIcon name="Edit" /></button>
-            <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only" :title="`Delete “${p.title || 'picture'}”`" @click="remove(p)"><CdsIcon name="TrashCan" /></button>
+            <button type="button" class="btn btn-sm btn-icon" :title="`Edit “${p.title || 'picture'}”`" @click="startEdit(p)"><AppIcon name="Edit" /></button>
+            <button type="button" class="btn btn-sm btn-icon" :title="`Delete “${p.title || 'picture'}”`" @click="remove(p)"><AppIcon name="TrashCan" /></button>
           </div>
         </li>
       </ul>
       <p v-if="!loading && !items.length" class="none">{{ q || show !== 'all' ? 'No pictures match.' : 'No pictures yet: import one from Wikimedia Commons or upload one above.' }}</p>
-      <button v-if="items.length < count && !route.query.edit" type="button" class="cds--btn cds--btn--ghost cds--btn--sm" :disabled="loading" @click="load(true)">Show more</button>
+      <button v-if="items.length < count && !route.query.edit" type="button" class="btn btn-sm" :disabled="loading" @click="load(true)">Show more</button>
     </section>
 
-    <PictureViewer v-if="viewing !== null" :pictures="forViewer" :start="viewing" @close="viewing = null" />
+    <PictureViewer v-if="viewing !== null" :pictures="forViewer" :start="viewing" :thumb="(i) => list.children[i]?.querySelector('.thumb')" @close="viewing = null" />
   </div>
 </template>
 
@@ -279,18 +280,19 @@ const forViewer = computed(() => items.value.map((p) => ({ ...p, caption: p.desc
 }
 .lead {
   margin: 0.5rem 0 1.5rem;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
 .add {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 2rem;
   align-items: start;
-  padding: 1rem;
-  background: var(--cds-layer-01);
+  padding: 1.25rem 1.5rem;
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
   margin-bottom: 0.5rem;
 }
-.add .cds--label {
+.add .label {
   display: block;
 }
 .row {
@@ -299,7 +301,7 @@ const forViewer = computed(() => items.value.map((p) => ({ ...p, caption: p.desc
 }
 .hint,
 .muted {
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
   font-size: 0.75rem;
 }
 .hint {
@@ -307,7 +309,7 @@ const forViewer = computed(() => items.value.map((p) => ({ ...p, caption: p.desc
 }
 .busy {
   font-size: 0.875rem;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
   margin-bottom: 0.5rem;
 }
 section + section {
@@ -320,53 +322,47 @@ section + section {
   gap: 0.75rem;
   margin-bottom: 0.75rem;
 }
-.filter {
+.filter-input {
   max-width: 22rem;
 }
 .show {
   display: flex;
   gap: 0.25rem;
 }
-.chip {
+.option {
   padding: 0.25rem 0.75rem;
-  border: 1px solid var(--cds-border-subtle-01);
   border-radius: 1rem;
+  background: var(--color-fill);
   font-size: 0.875rem;
   cursor: pointer;
 }
-.chip.on {
-  background: var(--cds-layer-selected-inverse, #161616);
-  color: var(--cds-text-inverse, #fff);
-  border-color: transparent;
+.option.on {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
 }
-.chip:focus-within {
-  outline: 2px solid var(--cds-focus);
+.option:focus-within {
+  outline: 2px solid var(--color-focus);
 }
 .count {
   margin-left: auto;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
   font-size: 0.875rem;
 }
-.list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
+
 .item {
   display: grid;
   grid-template-columns: 8rem 1fr auto;
   gap: 1rem;
   padding: 0.75rem 0;
-  border-top: 1px solid var(--cds-border-subtle-01);
+  border-top: 1px solid var(--color-line);
 }
 .thumb {
   display: grid;
   place-items: center;
   width: 8rem;
   height: 6rem;
-  padding: 0;
-  border: 0;
-  background: var(--cds-layer-01);
+  border-radius: 1rem;
+  background: var(--color-surface);
   cursor: zoom-in;
 }
 .thumb {
@@ -386,7 +382,7 @@ section + section {
 }
 .desc {
   font-size: 0.875rem;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -394,7 +390,7 @@ section + section {
 }
 .desc.translation {
   font-size: 0.75rem;
-  color: var(--cds-text-helper);
+  color: var(--color-ink-faint);
 }
 .credit,
 .uses {
@@ -430,7 +426,7 @@ section + section {
   margin-top: 0.5rem;
 }
 .none {
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
   padding: 1rem 0;
 }
 @media (max-width: 640px) {

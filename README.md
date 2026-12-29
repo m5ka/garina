@@ -3,7 +3,7 @@
 A searchable, editable dictionary of Oderian, from Classical Oderian (ca. 600 BC) to Neo-Oderian.
 
 - `backend/`: Django with django-ninja (JSON API at `/api/`, interactive docs at `/api/docs` in development)
-- `frontend/`: Vue 3 + Vite with the Carbon Design System
+- `frontend/`: Vue 3 + Vite, with its own interface on Tailwind CSS (colours, type and shapes are set in `src/styles/theme.css`)
 - `mcp-server/`: lets AI assistants look words up (see [AI assistants](#ai-assistants-mcp))
 
 Anyone can browse and search. Only editors who have signed in with a password **and** a
@@ -52,13 +52,19 @@ A word that belongs to a variety altogether, or a meaning a word only has there,
 (`Entry.varieties`, `Gloss.varieties`; one or several). When two entries of different varieties are
 merged, the marks go to their meanings, so that neither changes variety.
 
-The word list can be shown in a variety (`?variety=<address>`), chosen in the Filters panel: words
+The word list can be shown in a variety (`?variety=<address>`), chosen under “Filter”: words
 with a form in it are then shown, sorted and filtered by that form (the standard word is in its
 tooltip), and words of other varieties are left out. “Only words of this variety” (`variety_only=1`) also
 leaves out standard words without a form or meaning in it. A variety's page links to its words this way.
 
 Deleting a variety deletes the forms in it too; words and meanings marked with it stay, unmarked.
 Its page has no revision history of its own.
+
+## The word list as a spreadsheet
+
+Under Settings, “List view” shows the word list as a spreadsheet instead (`frontend/src/components/WordSheet.vue`):
+the full width of the window, a line for each word, with its etymology, topics, number and date in columns
+of their own. A click on a heading sorts by it. The columns are in `sheetColumns()` in `frontend/src/lib/columns.js`.
 
 ## Spelling
 
@@ -95,7 +101,8 @@ To take it off the air, stop the `mcp` container: the site works without it.
 
 ## Development
 
-Needs Python 3.14 with [uv](https://docs.astral.sh/uv/), and Node 20+ with npm.
+Needs Python 3.14 with [uv](https://docs.astral.sh/uv/), and Node 24 with [pnpm](https://pnpm.io)
+(`corepack enable` installs the right version).
 
 ```sh
 # backend
@@ -109,15 +116,15 @@ uv run python manage.py runserver                   # http://127.0.0.1:8000
 
 # frontend (second terminal)
 cd frontend
-npm install
-npm run dev                                          # http://localhost:5173, proxies /api to :8000
+pnpm install
+pnpm dev                                             # http://localhost:5173, proxies /api to :8000
 
 # MCP server, if you need it (third terminal)
 cd mcp-server
 uv run uvicorn garina_mcp:create_app --factory --port 8001   # also at http://localhost:5173/mcp
 ```
 
-Tests: `uv run python manage.py test` in `backend/`, `npm test` in `frontend/`,
+Tests: `uv run python manage.py test` in `backend/`, `pnpm test` in `frontend/`,
 `uv run python -m unittest` in `mcp-server/`.
 
 ## Docker
@@ -503,7 +510,7 @@ Environment variables:
 | `GARINA_ENABLE_ADMIN=1` | serve the Django admin in production (off by default; keep it behind an allowlist) |
 
 ```sh
-cd frontend && npm ci && npm run build               # → frontend/dist
+cd frontend && pnpm install --frozen-lockfile && pnpm build   # → frontend/dist
 cd backend && uv run python manage.py migrate && uv run python manage.py collectstatic
 uv run gunicorn config.wsgi --bind 127.0.0.1:8000 --workers 3 --worker-class gthread --threads 8
 ```

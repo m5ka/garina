@@ -26,24 +26,25 @@ function whenTallEnough(position) {
     check()
   })
 }
-const isPage = (route) => /^(wiki|variety)/.test(String(route.name || ''))
+const LIST_ROUTES = ['lexicon', 'entry', 'edit', 'new']
 
 export const router = createRouter({
   history: createWebHistory(),
   scrollBehavior(to, from, saved) {
+    // entries open over the word list, which stays as it is
+    if (LIST_ROUTES.includes(to.name) && LIST_ROUTES.includes(from.name)) return false
     if (saved) return whenTallEnough(saved)
     if (to.path === from.path) {
       const heading = to.hash && document.getElementById(decodeURIComponent(to.hash.slice(1)))
-      return heading ? { el: heading, top: 64 } : false // 64: below the site's header
+      return heading ? { el: heading, top: 76 } : false // 76: below the site's header
     }
-    // (the word list scrolls within itself)
-    return isPage(to) || isPage(from) ? { top: 0 } : false
+    return { top: 0 }
   },
   routes: [
     { path: '/', name: 'lexicon', component: LexiconView },
     { path: '/entry/:id(\\d+)', name: 'entry', component: LexiconView },
     {
-      // the editor opens in the word list's side pane, so the list keeps its place
+      // the editor opens in the entry's dialog, so the list keeps its place
       path: '/entry/:id(\\d+)/edit', name: 'edit', component: LexiconView, beforeEnter: editorOnly,
     },
     { path: '/new', name: 'new', component: LexiconView, beforeEnter: editorOnly, meta: { title: 'New entry' } },
@@ -78,11 +79,10 @@ const remembered = () => {
   try { return JSON.parse(sessionStorage.getItem('garina:list-query')) || {} } catch { return {} }
 }
 let listQuery = remembered()
-const LIST_ROUTES = ['lexicon', 'entry', 'edit', 'new']
 router.beforeEach((to, from) => {
-  // the editor (in the list's pane) keeps the list as it is; a new affix adds kind=affix to it
+  // the editor (in a dialog over the list) keeps the list as it is; a new affix adds kind=affix to it
   if ((to.name === 'edit' || to.name === 'new') && !to.redirectedFrom) {
-    // the list's filters were changed or cleared beside the open editor
+    // the list's filters were changed or cleared with the editor open
     if (from.name === to.name && from.params.id === to.params.id) return
     const base = LIST_ROUTES.includes(from.name) ? from.query : listQuery
     const merged = { ...base, ...to.query }

@@ -1,8 +1,8 @@
 <script setup>
-// Every filter in one place, grouped (word, grammar, meaning, history, etymology …), including
-// those on things the grid doesn't show. Slides over the left of the grid; changes apply live.
+// Everything the word list can be filtered by: words or affixes, then the filters in groups (word, grammar, meaning, history, etymology …). A panel at the right of the
+// window, beside the list where there is room; changes apply live.
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
-import CdsIcon from './CdsIcon.vue'
+import AppIcon from './AppIcon.vue'
 import FilterFields from './FilterFields.vue'
 import { sectionParams } from '../lib/columns.js'
 import { oderian } from '../lib/settings.js'
@@ -23,7 +23,7 @@ const fieldRefs = {}
 const expanded = reactive({})
 
 const activeIn = (g) => g.sections.reduce((n, s) => n + sectionParams(s).filter((p) => props.query[p]).length, 0)
-const total = computed(() => props.groups.reduce((n, g) => n + activeIn(g), 0))
+const total = computed(() => props.groups.reduce((n, g) => n + activeIn(g), 0) + !!props.query.kind)
 
 function setInitial() {
   let any = false
@@ -42,7 +42,7 @@ async function reveal(target) {
   const box = root.value?.querySelector(`[data-group="${target.group}"]`)
   const field = target.param ? box?.querySelector(`[data-param="${target.param}"]`) : null
   ;(field || box)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  ;(field || box)?.querySelector('input, button:not(.group-head)')?.focus({ preventScroll: true })
+  ;(field || box)?.querySelector('input, [aria-pressed="true"], button:not(.group-head)')?.focus({ preventScroll: true })
 }
 watch(() => props.focus, reveal)
 
@@ -73,14 +73,24 @@ onMounted(async () => {
 </script>
 
 <template>
-  <aside ref="root" class="filter-panel" aria-label="Filters" @keydown="onKeydown">
+  <aside ref="root" class="filter-panel" aria-label="Filter" @keydown="onKeydown">
     <header class="panel-head">
-      <h2 class="title">Filters</h2>
+      <h2 class="title">Filter</h2>
       <span v-if="total" class="active-count">{{ total }} active</span>
-      <button type="button" class="panel-close" aria-label="Close filters" title="Close (Esc)" @click="close"><CdsIcon name="Close" /></button>
+      <button type="button" class="panel-close" aria-label="Close" title="Close (Esc)" @click="close"><AppIcon name="Close" /></button>
     </header>
 
     <div class="groups">
+      <div class="basics">
+        <div data-group="kind">
+          <span id="fp-kind" class="label">Show</span>
+          <div class="segments" role="group" aria-labelledby="fp-kind">
+            <button type="button" :aria-pressed="!query.kind" @click="emit('update', { kind: '' })">Words</button>
+            <button type="button" :aria-pressed="!!query.kind" title="Prefixes and suffixes, which make words" @click="emit('update', { kind: 'affix' })">Affixes</button>
+          </div>
+        </div>
+      </div>
+
       <section v-for="g in groups" :key="g.key" class="group" :class="{ open: expanded[g.key] }" :data-group="g.key">
         <h3 class="group-title">
           <button
@@ -90,11 +100,13 @@ onMounted(async () => {
             :aria-controls="`fp-${g.key}`"
             @click="expanded[g.key] = !expanded[g.key]"
           >
-            <CdsIcon :name="g.icon" class="group-icon" />
-            <span class="group-label">{{ g.label }}</span>
-            <span v-if="g.native" class="native">{{ oderian(g.native) }}</span>
+            <AppIcon :name="g.icon" class="group-icon" />
+            <span class="group-names">
+              <span>{{ g.label }}</span>
+              <span v-if="g.native" class="native">{{ oderian(g.native) }}</span>
+            </span>
             <span v-if="activeIn(g)" class="badge" :aria-label="`${activeIn(g)} active`">{{ activeIn(g) }}</span>
-            <CdsIcon name="ChevronDown" class="chev" />
+            <AppIcon name="ChevronDown" class="chev" />
           </button>
         </h3>
         <div v-show="expanded[g.key]" :id="`fp-${g.key}`" class="group-body">
@@ -112,8 +124,8 @@ onMounted(async () => {
     </div>
 
     <footer class="panel-foot">
-      <button type="button" class="cds--btn cds--btn--ghost" :disabled="!total" @click="emit('clear')">Clear all</button>
-      <button type="button" class="cds--btn cds--btn--primary" @click="close">
+      <button type="button" class="btn" :disabled="!total" @click="emit('clear')">Clear all</button>
+      <button type="button" class="btn btn-primary" @click="close">
         <template v-if="loading">Counting…</template>
         <template v-else>Show {{ count.toLocaleString('en-GB') }} {{ noun }}</template>
       </button>
@@ -123,21 +135,21 @@ onMounted(async () => {
 
 <style scoped>
 .filter-panel {
-  position: absolute;
-  inset: 0 auto 0 0;
-  z-index: 30;
-  width: 23rem;
-  max-width: 100%;
+  position: fixed;
+  inset: calc(var(--spacing-header) + 0.5rem) 1rem 1rem auto;
+  z-index: 6000;
+  width: min(23rem, 100vw - 2rem);
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  background: var(--cds-layer-01);
-  border-right: 1px solid var(--cds-border-subtle-01);
-  box-shadow: 4px 0 12px rgba(0, 0, 0, 0.14);
+  border-radius: var(--radius-panel);
+  background: var(--color-raised);
+  box-shadow: var(--shadow-float);
   animation: slide-in 140ms cubic-bezier(0.2, 0, 0.38, 0.9);
 }
 @keyframes slide-in {
   from {
-    transform: translateX(-1.5rem);
+    transform: translateX(1.5rem);
     opacity: 0;
   }
 }
@@ -150,34 +162,31 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.75rem 0.5rem 0.75rem 1.25rem;
-  border-bottom: 1px solid var(--cds-border-subtle-01);
+  padding: 0.75rem 0.75rem 0.5rem 1.5rem;
 }
 .title {
-  font-size: 1.125rem;
-  font-weight: 400;
-  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
 }
 .active-count {
   font-size: 0.75rem;
-  color: var(--cds-link-primary);
+  color: var(--color-link);
 }
 .panel-close {
   margin-left: auto;
   width: 2.5rem;
   height: 2.5rem;
+  border-radius: 50%;
   display: grid;
   place-items: center;
-  border: 0;
   background: none;
-  color: var(--cds-icon-primary);
+  color: var(--color-ink);
   cursor: pointer;
 }
 .panel-close:hover {
-  background: var(--cds-layer-hover-01);
+  background: var(--color-hover);
 }
 .panel-close:focus-visible {
-  outline: 2px solid var(--cds-focus);
   outline-offset: -2px;
 }
 .groups {
@@ -185,45 +194,86 @@ onMounted(async () => {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-.group {
-  border-bottom: 1px solid var(--cds-border-subtle-01);
+
+.basics {
+  display: grid;
+  gap: 1rem;
+  padding: 0.25rem 1.5rem 1rem;
 }
-.group-title {
-  margin: 0;
-  font: inherit;
+.segments {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 1.25rem;
+  background: var(--color-fill);
+
+  /* what is behind the chosen one, which slides from one to the other */
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0.25rem calc(50% + 0.125rem) 0.25rem 0.25rem;
+    border-radius: 1rem;
+    background: var(--color-accent);
+    transition: translate 0.2s var(--ease-out);
+  }
+  &:has(button:last-child[aria-pressed='true'])::before { translate: calc(100% + 0.25rem); }
+
+  button {
+    position: relative;
+    transition: color 0.2s var(--ease-out);
+    min-height: 2rem;
+    padding: 0.25rem 0.75rem;
+    border-radius: 1rem;
+    color: var(--color-ink-soft);
+    font-size: 0.875rem;
+    line-height: 1.2;
+    &:hover:not([aria-pressed='true']) { background: var(--color-fill-strong); }
+    &:focus-visible { outline-offset: -2px; }
+  }
+  button[aria-pressed='true'] {
+    color: var(--color-on-accent);
+    font-weight: 600;
+  }
 }
 .group-head {
   display: flex;
   align-items: center;
   gap: 0.625rem;
-  width: 100%;
-  padding: 0.875rem 1rem 0.875rem 1.25rem;
-  border: 0;
+  width: calc(100% - 1.5rem);
+  margin-inline: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: 1.25rem;
   background: none;
-  color: var(--cds-text-primary);
-  font: inherit;
-  font-size: 0.875rem;
+  color: var(--color-ink);
+  font-size: 1rem;
   font-weight: 600;
   text-align: left;
   cursor: pointer;
 }
 .group-head:hover {
-  background: var(--cds-layer-hover-01);
+  background: var(--color-hover);
 }
 .group-head:focus-visible {
-  outline: 2px solid var(--cds-focus);
   outline-offset: -2px;
 }
 .group-icon {
-  color: var(--cds-icon-secondary);
+  color: var(--color-ink-soft);
   flex: 0 0 auto;
 }
+/* on one baseline, though their typefaces differ */
+.group-names {
+  display: flex;
+  align-items: baseline;
+  gap: 0.625rem;
+  min-width: 0;
+}
 .native {
-  font-family: var(--garina-serif);
-  font-style: italic;
+  font-family: var(--font-word);
   font-weight: 400;
-  font-size: 0.8125rem;
-  color: var(--cds-text-helper);
+  font-size: 1rem;
+  color: var(--color-ink-faint);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -234,8 +284,8 @@ onMounted(async () => {
   height: 1.25rem;
   padding: 0 0.375rem;
   border-radius: 0.625rem;
-  background: var(--cds-interactive, var(--cds-focus));
-  color: var(--cds-text-on-color, #fff);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
   font-size: 0.6875rem;
   font-weight: 600;
   display: inline-grid;
@@ -244,23 +294,20 @@ onMounted(async () => {
 .chev {
   margin-left: auto;
   flex: 0 0 auto;
-  color: var(--cds-icon-secondary);
+  color: var(--color-ink-soft);
   transition: transform 110ms;
 }
 .group.open .chev {
   transform: rotate(180deg);
 }
 .group-body {
-  padding: 0.25rem 1.25rem 1.25rem;
+  padding: 0.25rem 1.5rem 1.25rem;
 }
 .clear-group {
   margin-top: 1rem;
-  border: 0;
-  padding: 0;
   background: none;
-  color: var(--cds-link-primary);
-  font: inherit;
-  font-size: 0.75rem;
+  color: var(--color-link);
+  font-size: 0.875rem;
   cursor: pointer;
 }
 .clear-group:hover {
@@ -269,9 +316,10 @@ onMounted(async () => {
 .panel-foot {
   display: grid;
   grid-template-columns: 1fr 1.6fr;
-  border-top: 1px solid var(--cds-border-subtle-01);
+  gap: 0.5rem;
+  padding: 0.75rem;
 }
-.panel-foot .cds--btn {
+.panel-foot .btn {
   max-width: none;
   width: 100%;
 }
@@ -279,11 +327,10 @@ onMounted(async () => {
    the result count button always at hand. Dropdowns inside it float above it (z-index 9000). */
 @media (max-width: 640px) {
   .filter-panel {
-    position: fixed;
     inset: 0;
     z-index: 8500;
     width: 100%;
-    border-right: 0;
+    border-radius: 0;
     box-shadow: none;
     animation-name: rise;
     animation-duration: 180ms;
@@ -295,7 +342,7 @@ onMounted(async () => {
     }
   }
   .panel-head {
-    padding: 0.5rem 0.25rem 0.5rem 1rem;
+    padding: 0.5rem 0.5rem 0.5rem 1.5rem;
     min-height: 3.5rem;
   }
   .title {
@@ -306,18 +353,16 @@ onMounted(async () => {
     height: 3rem;
   }
   .group-head {
-    padding: 1rem 0.75rem 1rem 1rem;
-    min-height: 3.25rem;
+    min-height: 3rem;
   }
   .group-body {
-    padding: 0.25rem 1rem 1.25rem;
+    padding: 0.25rem 1.5rem 1.25rem;
   }
   .panel-foot {
-    padding-bottom: env(safe-area-inset-bottom);
-    background: var(--cds-layer-01);
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
   }
-  .panel-foot .cds--btn {
-    min-height: 3.5rem;
+  .panel-foot .btn {
+    min-height: 3rem;
   }
 }
 </style>

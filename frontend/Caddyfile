@@ -98,7 +98,7 @@
 		# TLS ends at the proxy in front; browsers only honour this over https.
 		Strict-Transport-Security "max-age=31536000"
 		# Only this site's own scripts, styles, fonts and API. Inline styles are needed by Vue
-		# (style bindings) and the Carbon components; no inline scripts anywhere.
+		# (style bindings); no inline scripts anywhere.
 		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 	}
 }

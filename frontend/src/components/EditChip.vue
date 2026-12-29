@@ -2,7 +2,7 @@
 // Something linked to an entry in the editor, with an × to remove it. With `items`, its text
 // opens a menu of what else can be done with it.
 import ActionMenu from './ActionMenu.vue'
-import CdsIcon from './CdsIcon.vue'
+import AppIcon from './AppIcon.vue'
 
 defineProps({
   name: { type: String, required: true }, // for the buttons' labels
@@ -13,9 +13,9 @@ const emit = defineEmits(['remove'])
 
 <template>
   <span class="edit-chip">
-    <ActionMenu v-if="items" :items="items" :label="`Change ${name}`" class="chip-menu"><span class="cut"><slot /></span><CdsIcon name="ChevronDown" class="chevron" /></ActionMenu>
+    <ActionMenu v-if="items" :items="items" :label="`Change ${name}`" class="chip-menu"><span class="cut"><slot /></span><AppIcon name="ChevronDown" class="chevron" /></ActionMenu>
     <span v-else class="chip-text"><span class="cut"><slot /></span></span>
-    <button type="button" class="chip-remove" :title="`Remove ${name}`" :aria-label="`Remove ${name}`" @click="emit('remove')"><CdsIcon name="Close" /></button>
+    <button type="button" class="chip-remove" :title="`Remove ${name}`" :aria-label="`Remove ${name}`" @click="emit('remove')"><AppIcon name="Close" /></button>
   </span>
 </template>
 
@@ -26,8 +26,8 @@ const emit = defineEmits(['remove'])
   min-height: 1.75rem;
   border-radius: 0.875rem;
   overflow: hidden;
-  background: var(--cds-layer-accent-01);
-  color: var(--cds-text-primary);
+  background: var(--color-fill);
+  color: var(--color-ink);
   font-size: 0.8125rem;
 }
 .chip-text {
@@ -52,7 +52,7 @@ const emit = defineEmits(['remove'])
   font-weight: 600;
 }
 .cut :deep(strong) {
-  font-family: var(--garina-serif);
+  font-family: var(--font-word);
   font-weight: 600;
 }
 .chevron {
@@ -65,16 +65,20 @@ const emit = defineEmits(['remove'])
   display: grid;
   place-items: center;
   width: 1.75rem;
-  border: 0;
   background: none;
   color: inherit;
   cursor: pointer;
 }
 .chip-remove:hover {
-  background: var(--cds-layer-accent-hover-01);
+  background: var(--color-fill-strong);
 }
-.chip-remove:focus-visible {
-  outline: 2px solid var(--cds-focus);
-  outline-offset: -2px;
+/* within the chip, and as round as its ends */
+.chip-remove,
+.chip-menu :deep(.action-trigger) {
+  border-radius: 0.875rem;
+}
+.chip-remove:focus-visible,
+.chip-menu :deep(.action-trigger:focus-visible) {
+  outline-offset: -3px;
 }
 </style>

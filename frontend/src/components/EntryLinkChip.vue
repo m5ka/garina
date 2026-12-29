@@ -16,17 +16,17 @@ defineProps({ link: Object })
   display: inline-flex;
   gap: 0.5rem;
   align-items: baseline;
-  padding: 0.25rem 0.5rem;
-  border: 1px solid var(--cds-border-subtle-01);
-  background: var(--cds-layer-01);
-  color: var(--cds-text-primary);
+  padding: 0.25rem 0.875rem;
+  border-radius: 1.125rem;
+  background: var(--color-surface);
+  color: var(--color-ink);
   text-decoration: none;
   max-width: 100%;
 }
-.link-chip:hover { background: var(--cds-layer-hover-01); }
-.link-chip strong { color: var(--cds-link-primary); font-family: var(--garina-serif); }
+.link-chip:hover { background: var(--color-fill); }
+.link-chip strong { color: var(--color-link); font-family: var(--font-word); font-size: 1.0625rem; font-weight: 500; }
 .g {
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

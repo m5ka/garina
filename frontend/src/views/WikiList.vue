@@ -65,12 +65,12 @@ watch(q, (text) => {
     <p v-if="tag?.gloss_count" class="words">
       <RouterLink :to="{ name: 'lexicon', query: { tag: tag.id } }">Words on this topic in the dictionary →</RouterLink>
     </p>
-    <input v-if="!name || tag" v-model="q" class="cds--text-input" :aria-label="`Search ${name || 'the wiki'}`" :placeholder="name ? 'Search this category…' : 'Search titles and text…'" autocomplete="off" spellcheck="false" />
+    <input v-if="!name || tag" v-model="q" class="input" :aria-label="`Search ${name || 'the wiki'}`" :placeholder="name ? 'Search this category…' : 'Search titles and text…'" autocomplete="off" spellcheck="false" />
     <p v-if="error" class="quiet">{{ error }}</p>
     <template v-else-if="count !== null">
       <p class="quiet" aria-live="polite">{{ count ? `${count.toLocaleString('en-GB')} ${count === 1 ? 'article' : 'articles'}` : route.query.q ? 'No articles match.' : 'No articles yet.' }}</p>
       <ArticleList :articles="items" />
-      <button v-if="items.length < count" type="button" class="cds--btn cds--btn--ghost cds--btn--md" @click="load(true)">Show more</button>
+      <button v-if="items.length < count" type="button" class="btn" @click="load(true)">Show more</button>
     </template>
   </div>
 </template>
@@ -83,13 +83,12 @@ watch(q, (text) => {
 }
 .crumb {
   font-size: 0.875rem;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
 .title {
   margin: 0.25rem 0 1rem;
-  font-family: var(--garina-serif);
   font-size: 2.25rem;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.2;
 }
 .words {
@@ -99,6 +98,6 @@ watch(q, (text) => {
 .quiet {
   margin-top: 0.75rem;
   font-size: 0.875rem;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
 </style>

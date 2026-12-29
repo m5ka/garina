@@ -7,6 +7,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { renderMarkdown } from '../lib/markdown.js'
 import { api } from '../lib/api.js'
+import { getEntry } from '../lib/entry.js'
 import { store, toast, loadMeta } from '../lib/store.js'
 import { toRasnas } from '../lib/rasnas.js'
 // (the form shows words as they are stored, whatever spelling the visitor chose: only messages use it)
@@ -17,12 +18,14 @@ import { allGlosses, blankEntry, cognateTree, newCognate, newSeeAlso, newGloss, 
 import { safeUrl, wiktionaryUrl } from '../lib/wiktionary.js'
 import ActionMenu from '../components/ActionMenu.vue'
 import AddPicker from '../components/AddPicker.vue'
-import CdsIcon from '../components/CdsIcon.vue'
+import AppIcon from '../components/AppIcon.vue'
+import AppModal from '../components/AppModal.vue'
 import EditChip from '../components/EditChip.vue'
 import VarietyPicker from '../components/VarietyPicker.vue'
 import GlossEditor from '../components/GlossEditor.vue'
 import PeriodTimeline from '../components/PeriodTimeline.vue'
 
+const emit = defineEmits(['loaded'])
 const route = useRoute()
 const router = useRouter()
 
@@ -73,13 +76,14 @@ async function load() {
   if (isNew.value) {
     form.value = blankEntry(route.query.kind === 'affix' ? 'affix' : 'word')
   } else {
-    const entry = await api.get(`/entries/${route.params.id}`)
+    const entry = await getEntry(route.params.id)
     form.value = toForm(entry)
   }
   showNotes.value = !!form.value.notes
   showReview.value = form.value.needs_review || !!form.value.review_note
   original.value = JSON.stringify(toPayload(form.value, store.meta))
   setTitle(isNew.value ? 'New entry' : `Edit ${form.value.headword}`)
+  emit('loaded')
 }
 // not on every change of the query: that is the word list beside the form being filtered
 watch(() => `${route.name}/${route.params.id || ''}`, load, { immediate: true })
@@ -113,7 +117,7 @@ function onKey(e) {
 onMounted(() => {
   window.addEventListener('beforeunload', beforeUnload)
   window.addEventListener('keydown', onKey)
-  document.addEventListener('scroll', markSection, true) // the pane scrolls
+  document.addEventListener('scroll', markSection, true) // the dialog scrolls
 })
 onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', beforeUnload)
@@ -585,7 +589,7 @@ function cancel() {
   <div v-if="form" ref="editor" class="editor">
     <header ref="head" class="editor-head">
       <div class="title-row">
-        <h1>{{ classical(form.headword) || (isNew ? 'New entry' : '…') }}</h1>
+        <h1 :class="{ 'word-type': form.headword }">{{ classical(form.headword) || (isNew ? 'New entry' : '…') }}</h1>
         <p class="facts">
           <span v-if="form.headword" class="rasnas" title="In the Etruscan alphabet (generated)">{{ toRasnas(classical(form.headword)) }}</span>
           <span v-if="!isNew">#{{ route.params.id }}</span>
@@ -594,35 +598,30 @@ function cancel() {
           <em v-if="dirty">Unsaved changes</em>
         </p>
         <div class="buttons">
-          <button class="cds--btn cds--btn--ghost cds--btn--md" type="button" @click="cancel">Cancel</button>
-          <button class="cds--btn cds--btn--primary cds--btn--md" type="button" :disabled="saving" title="Save (Ctrl+S)" @click="save">{{ saving ? 'Saving…' : 'Save' }}</button>
+          <button class="btn" type="button" @click="cancel">Cancel</button>
+          <button class="btn btn-primary" type="button" :disabled="saving" title="Save (Ctrl+S)" @click="save">{{ saving ? 'Saving…' : 'Save' }}</button>
         </div>
       </div>
-      <nav class="sections" aria-label="Parts of the form">
+      <nav class="sections" @focusin="$event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' })" aria-label="Parts of the form">
         <button v-for="s in sections" :key="s.id" type="button" :class="{ on: current === s.id }" :aria-current="current === s.id || undefined" @click="goTo(s.id)">{{ s.label }} <span v-if="s.count" class="count">{{ s.count }}</span></button>
       </nav>
     </header>
 
-    <div v-if="error" class="cds--inline-notification cds--inline-notification--error cds--inline-notification--low-contrast form-error" role="alert">
-      <div class="cds--inline-notification__details"><div class="cds--inline-notification__text-wrapper">
-        <div class="cds--inline-notification__title">Not saved</div>
-        <div class="cds--inline-notification__subtitle">{{ error }}</div>
+    <div v-if="error" class="notice tone-error form-error" role="alert"><strong>Not saved</strong>{{ error }}</div>
         <div v-if="conflict" class="conflict-actions">
-          <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm" @click="viewLatest">See their version<CdsIcon name="Launch" class="ext" /></button>
-          <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm" @click="loadLatest">Load the latest version</button>
-          <button type="button" class="cds--btn cds--btn--danger--ghost cds--btn--sm" @click="save({ overwrite: true })">Save mine anyway</button>
+          <button type="button" class="btn btn-sm" @click="viewLatest">See their version<AppIcon name="Launch" class="ext" /></button>
+          <button type="button" class="btn btn-sm" @click="loadLatest">Load the latest version</button>
+          <button type="button" class="btn btn-danger btn-sm" @click="save({ overwrite: true })">Save mine anyway</button>
         </div>
-      </div></div>
-    </div>
 
     <section class="card" data-section="word" aria-label="Word">
       <div class="word-row">
         <div class="grow">
-          <label class="cds--label" for="e-headword">{{ form.kind === 'affix' ? 'Affix, with its hyphen' : 'Word' }}</label>
-          <input id="e-headword" v-model="form.headword" @change="form.headword = classical(form.headword)" class="cds--text-input headword-input" title="sraumnas" :placeholder="form.kind === 'affix' ? 'eti-, -tis' : 'sraumnas'" required autocomplete="off" spellcheck="false" />
+          <label class="label" for="e-headword">{{ form.kind === 'affix' ? 'Affix, with its hyphen' : 'Word' }}</label>
+          <input id="e-headword" v-model="form.headword" @change="form.headword = classical(form.headword)" class="input headword-input" title="sraumnas" :placeholder="form.kind === 'affix' ? 'eti-, -tis' : 'sraumnas'" required autocomplete="off" spellcheck="false" />
         </div>
         <div class="kind" role="radiogroup" aria-labelledby="e-kind">
-          <span id="e-kind" class="cds--label">Kind</span>
+          <span id="e-kind" class="label">Kind</span>
           <div class="switch">
             <label v-for="k in [{ value: 'word', label: 'Word' }, { value: 'affix', label: 'Affix' }]" :key="k.value">
               <input v-model="form.kind" type="radio" name="e-kind" :value="k.value" class="visually-hidden" /><span>{{ k.label }}</span>
@@ -632,27 +631,27 @@ function cancel() {
       </div>
       <div class="word-row">
         <div class="grow">
-          <label class="cds--label" for="e-forms">Other forms</label>
-          <input id="e-forms" v-model="form.forms" @change="form.forms = classical(form.forms)" class="cds--text-input" autocomplete="off" spellcheck="false" :placeholder="form.kind === 'affix' ? 'e.g. -i, -us, -u' : 'other spellings, separated by commas'" />
-          <div v-if="form.kind === 'affix'" class="cds--form__helper-text">Notation such as -(i)kas or -{t,d}am is understood when linking etymologies.</div>
+          <label class="label" for="e-forms">Other forms</label>
+          <input id="e-forms" v-model="form.forms" @change="form.forms = classical(form.forms)" class="input" autocomplete="off" spellcheck="false" :placeholder="form.kind === 'affix' ? 'e.g. -i, -us, -u' : 'other spellings, separated by commas'" />
+          <div v-if="form.kind === 'affix'" class="help">Notation such as -(i)kas or -{t,d}am is understood when linking etymologies.</div>
         </div>
         <div class="coined">
-          <label class="cds--label" for="e-date">Coined on</label>
-          <input id="e-date" v-model="form.date_added" type="date" class="cds--text-input" title="deinas" />
+          <label class="label" for="e-date">Coined on</label>
+          <input id="e-date" v-model="form.date_added" type="date" class="input" title="deinas" />
         </div>
       </div>
       <div class="varieties">
         <div v-for="v in form.variety_forms" :key="v.variety_id" class="variety">
           <label :for="`e-variety-${v.variety_id}`">{{ v.variety }}</label>
-          <input :id="`e-variety-${v.variety_id}`" v-model="v.forms" @change="v.forms = classical(v.forms)" class="cds--text-input" autocomplete="off" spellcheck="false" placeholder="forms in this variety, separated by commas" />
-          <button type="button" class="cds--btn cds--btn--ghost cds--btn--md cds--btn--icon-only" :title="`Remove ${v.variety}`" :aria-label="`Remove ${v.variety}`" @click="without(form.variety_forms, v)"><CdsIcon name="Close" /></button>
+          <input :id="`e-variety-${v.variety_id}`" v-model="v.forms" @change="v.forms = classical(v.forms)" class="input" autocomplete="off" spellcheck="false" placeholder="forms in this variety, separated by commas" />
+          <button type="button" class="btn btn-icon" :title="`Remove ${v.variety}`" :aria-label="`Remove ${v.variety}`" @click="without(form.variety_forms, v)"><AppIcon name="Close" /></button>
         </div>
         <div v-if="form.varieties.length">
-          <span class="cds--label">Belongs to</span>
+          <span class="label">Belongs to</span>
           <div class="chips">
             <EditChip v-for="v in form.varieties" :key="v.id" :name="v.name" @remove="without(form.varieties, v)">{{ v.name }}</EditChip>
           </div>
-          <div class="cds--form__helper-text">Not a word of standard Oderian. For a meaning that only a variety has, open the meaning.</div>
+          <div class="help">Not a word of standard Oderian. For a meaning that only a variety has, open the meaning.</div>
         </div>
         <div class="chips">
           <VarietyPicker label="Form in a variety" name="Add a form in a variety of Oderian" :taken="form.variety_forms.map((v) => v.variety_id)" @pick="addVarietyForms" />
@@ -660,14 +659,14 @@ function cancel() {
         </div>
       </div>
       <div v-if="isNew && choosingId" class="id-field">
-        <label class="cds--label" for="e-id">Number</label>
+        <label class="label" for="e-id">Number</label>
         <div class="id-input">
           <span class="hash" aria-hidden="true">#</span>
           <input
             id="e-id"
             v-model.trim="form.id"
-            class="cds--text-input mono"
-            :class="{ 'cds--text-input--invalid': idProblem }"
+            class="input mono"
+            :class="{ 'invalid': idProblem }"
             inputmode="numeric"
             autocomplete="off"
             :placeholder="idCheck ? String(idCheck.next_free) : ''"
@@ -689,7 +688,7 @@ function cancel() {
 
     <section class="card" data-section="meanings">
       <div class="card-head">
-        <h2 class="cds--type-heading-02">Meanings</h2>
+        <h2 class="title-3">Meanings</h2>
         <button type="button" class="text-button" title="For a word that is, say, both a noun and a verb, with the same etymology" @click="addPos">+ Part of speech</button>
       </div>
       <div v-for="(p, pi) in form.parts_of_speech" :key="p._key" class="pos">
@@ -699,8 +698,8 @@ function cancel() {
           <AppDropdown v-if="hasValency(p)" :id="`p-t-${p._key}`" v-model="p.transitivity" label="Transitivity" title="bugatis" :options="[{ value: '', label: '—' }, ...meta.transitivities]" />
           <AppDropdown v-if="hasStem(p)" :id="`p-s-${p._key}`" v-model="p.stem" label="Stem" title="qrtus" :options="[{ value: '', label: '—' }, ...meta.stems]" />
           <div>
-            <label class="cds--label" :for="`p-i-${p._key}`">Irregular stem / forms</label>
-            <input :id="`p-i-${p._key}`" v-model="p.inflection_notes" class="cds--text-input mono" title="nsaditis" placeholder="e.g. fatar·" />
+            <label class="label" :for="`p-i-${p._key}`">Irregular stem / forms</label>
+            <input :id="`p-i-${p._key}`" v-model="p.inflection_notes" class="input mono" title="nsaditis" placeholder="e.g. fatar·" />
           </div>
           <ActionMenu v-if="form.parts_of_speech.length > 1" class="pos-menu" :items="posActions(pi)" :label="`Actions for ${p.pos || 'this part of speech'}`" />
         </div>
@@ -711,16 +710,16 @@ function cancel() {
 
     <section class="card" data-section="etymology">
       <div class="card-head">
-        <h2 class="cds--type-heading-02"><label for="e-ety">Etymology</label></h2>
-        <button type="button" class="text-button" title="Link the words named in the text, and note the languages it comes from" :disabled="!form.etymology.trim() || filling" @click="fillFromText"><CdsIcon name="MagicWand" />{{ filling ? 'Reading…' : 'Fill in from text' }}</button>
+        <h2 class="title-3"><label for="e-ety">Etymology</label></h2>
+        <button type="button" class="text-button" title="Link the words named in the text, and note the languages it comes from" :disabled="!form.etymology.trim() || filling" @click="fillFromText"><AppIcon name="MagicWand" />{{ filling ? 'Reading…' : 'Fill in from text' }}</button>
       </div>
       <div>
-        <textarea id="e-ety" v-model="form.etymology" class="cds--text-area" rows="2" placeholder='e.g. talkā "collective effort" + -ēnas' aria-describedby="e-ety-wiki"></textarea>
-        <div id="e-ety-wiki" class="wiki-preview cds--form__helper-text" aria-live="polite">
+        <textarea id="e-ety" v-model="form.etymology" class="input" rows="2" placeholder='e.g. talkā "collective effort" + -ēnas' aria-describedby="e-ety-wiki"></textarea>
+        <div id="e-ety-wiki" class="wiki-preview help" aria-live="polite">
           <template v-if="wikiWords.length">
             <span class="wiki-label">On Wiktionary:</span>
             <span v-for="(w, i) in wikiWords" :key="i" class="wiki-item" :class="w.status">
-              <a v-if="w.status === 'linked'" :href="w.url" target="_blank" rel="noopener noreferrer" class="wiki-form" :title="`${w.language} ${w.form} on Wiktionary`">{{ w.form }}<CdsIcon name="Launch" class="ext" /><span class="visually-hidden"> (opens in a new tab)</span></a>
+              <a v-if="w.status === 'linked'" :href="w.url" target="_blank" rel="noopener noreferrer" class="wiki-form" :title="`${w.language} ${w.form} on Wiktionary`">{{ w.form }}<AppIcon name="Launch" class="ext" /><span class="visually-hidden"> (opens in a new tab)</span></a>
               <span v-else class="wiki-form" :title="w.status === 'missing' ? 'Wiktionary has no page for this: it stays plain text' : 'Not checked yet: it is checked when you save'">{{ w.form }}</span>
               <span class="wiki-lang">{{ w.language }}</span>
               <span v-if="w.status === 'missing'" class="wiki-status">no page</span>
@@ -757,8 +756,8 @@ function cancel() {
 
     <section class="card" data-section="related">
       <div class="card-head">
-        <h2 class="cds--type-heading-02">Related</h2>
-        <button type="button" class="text-button" title="Find words with the same meaning" :disabled="!meaningTexts.length || findingSynonyms" @click="suggestSynonyms"><CdsIcon name="MagicWand" />{{ findingSynonyms ? 'Looking…' : 'Find synonyms' }}</button>
+        <h2 class="title-3">Related</h2>
+        <button type="button" class="text-button" title="Find words with the same meaning" :disabled="!meaningTexts.length || findingSynonyms" @click="suggestSynonyms"><AppIcon name="MagicWand" />{{ findingSynonyms ? 'Looking…' : 'Find synonyms' }}</button>
       </div>
       <div class="rows">
         <div class="row" :class="{ empty: !form.synonyms.length }">
@@ -776,18 +775,18 @@ function cancel() {
               <li v-for="{ row: c, depth } in cognateRows" :key="c._key" :data-line="c._key" :style="{ '--depth': depth }">
                 <div class="line" :class="{ open: c._open }">
                   <button v-if="!c._open" type="button" class="summary" aria-expanded="false" @click="openLine(c)">
-                    <CdsIcon name="ChevronRight" class="chevron" />
+                    <AppIcon name="ChevronRight" class="chevron" />
                     <span>{{ c.language || 'language?' }} <em class="foreign">{{ c.form || 'form?' }}</em> <span class="quiet">{{ c.gloss }}</span></span>
                   </button>
                   <template v-else>
-                    <button type="button" class="close" aria-expanded="true" title="Close" :aria-label="`Close ${c.form || 'this cognate'}`" @click="closeLine(c)"><CdsIcon name="ChevronDown" class="chevron" /></button>
+                    <button type="button" class="close" aria-expanded="true" title="Close" :aria-label="`Close ${c.form || 'this cognate'}`" @click="closeLine(c)"><AppIcon name="ChevronDown" class="chevron" /></button>
                     <div class="line-fields">
                       <AppCombobox v-model="c.language" :options="allLanguages" :new-hint="newLanguage" :aria-label="`Language of cognate ${c.form || ''}`" placeholder="language" />
-                      <input v-model="c.form" class="cds--text-input foreign" :aria-label="`Cognate form in ${c.language || 'this language'}`" placeholder="form, e.g. *abūl" title="A form starting with * (or in a Proto- language) links to Wiktionary’s reconstruction page" autocomplete="off" spellcheck="false" />
-                      <input v-model="c.gloss" class="cds--text-input" :aria-label="`Meaning of ${c.form || 'the cognate'}`" placeholder="meaning" autocomplete="off" />
-                      <input v-if="c._custom" v-model="c.url" class="cds--text-input all" type="url" :aria-label="`Custom link for ${c.form || 'the cognate'}`" placeholder="https://…" autocomplete="off" spellcheck="false" />
+                      <input v-model="c.form" class="input foreign" :aria-label="`Cognate form in ${c.language || 'this language'}`" placeholder="form, e.g. *abūl" title="A form starting with * (or in a Proto- language) links to Wiktionary’s reconstruction page" autocomplete="off" spellcheck="false" />
+                      <input v-model="c.gloss" class="input" :aria-label="`Meaning of ${c.form || 'the cognate'}`" placeholder="meaning" autocomplete="off" />
+                      <input v-if="c._custom" v-model="c.url" class="input all" type="url" :aria-label="`Custom link for ${c.form || 'the cognate'}`" placeholder="https://…" autocomplete="off" spellcheck="false" />
                       <div class="link all">
-                        <a v-if="cognateLink(c)" :href="cognateLink(c)" target="_blank" rel="noopener noreferrer" title="Check the link (opens in a new tab)">{{ shortLink(cognateLink(c)) }}<CdsIcon name="Launch" class="ext" /></a>
+                        <a v-if="cognateLink(c)" :href="cognateLink(c)" target="_blank" rel="noopener noreferrer" title="Check the link (opens in a new tab)">{{ shortLink(cognateLink(c)) }}<AppIcon name="Launch" class="ext" /></a>
                         <span v-else-if="c._custom && c.url.trim()" class="bad">A link must start with https://</span>
                         <span v-else>{{ c._custom ? 'Paste a link' : 'Links to Wiktionary once the language and form are filled in' }}</span>
                       </div>
@@ -808,17 +807,17 @@ function cancel() {
               <li v-for="(l, i) in form.see_also" :key="l._key" :data-line="l._key">
                 <div class="line" :class="{ open: l._open }">
                   <button v-if="!l._open" type="button" class="summary" aria-expanded="false" @click="openLine(l)">
-                    <CdsIcon name="ChevronRight" class="chevron" />
+                    <AppIcon name="ChevronRight" class="chevron" />
                     <span class="see">{{ l.label || l.article?.title || shortLink(l.url) || 'link?' }} <span v-if="l.article || l.label" class="quiet">{{ l.article ? 'wiki article' : shortLink(l.url) }}</span></span>
                   </button>
                   <template v-else>
-                    <button type="button" class="close" aria-expanded="true" title="Close" :aria-label="`Close link ${i + 1}`" @click="closeLine(l)"><CdsIcon name="ChevronDown" class="chevron" /></button>
+                    <button type="button" class="close" aria-expanded="true" title="Close" :aria-label="`Close link ${i + 1}`" @click="closeLine(l)"><AppIcon name="ChevronDown" class="chevron" /></button>
                     <div class="line-fields two">
-                      <input v-model="l.label" class="cds--text-input" :aria-label="`Label of link ${i + 1}`" :placeholder="l.article ? l.article.title : 'label (optional)'" title="Without a label, the article’s title or the site’s address is shown" autocomplete="off" />
-                      <span v-if="l.article" class="article"><CdsIcon name="Document" /><RouterLink :to="{ name: 'wiki-article', params: { slug: l.article.slug } }" target="_blank">{{ l.article.title }}</RouterLink></span>
-                      <input v-else v-model="l.url" class="cds--text-input" type="url" :aria-label="`Address of link ${i + 1}`" placeholder="https://…" autocomplete="off" spellcheck="false" />
+                      <input v-model="l.label" class="input" :aria-label="`Label of link ${i + 1}`" :placeholder="l.article ? l.article.title : 'label (optional)'" title="Without a label, the article’s title or the site’s address is shown" autocomplete="off" />
+                      <span v-if="l.article" class="article"><AppIcon name="Document" /><RouterLink :to="{ name: 'wiki-article', params: { slug: l.article.slug } }" target="_blank">{{ l.article.title }}</RouterLink></span>
+                      <input v-else v-model="l.url" class="input" type="url" :aria-label="`Address of link ${i + 1}`" placeholder="https://…" autocomplete="off" spellcheck="false" />
                       <div v-if="!l.article" class="link all">
-                        <a v-if="safeUrl(l.url)" :href="safeUrl(l.url)" target="_blank" rel="noopener noreferrer" title="Check the link (opens in a new tab)">{{ shortLink(safeUrl(l.url)) }}<CdsIcon name="Launch" class="ext" /></a>
+                        <a v-if="safeUrl(l.url)" :href="safeUrl(l.url)" target="_blank" rel="noopener noreferrer" title="Check the link (opens in a new tab)">{{ shortLink(safeUrl(l.url)) }}<AppIcon name="Launch" class="ext" /></a>
                         <span v-else-if="l.url.trim()" class="bad">A link must start with https://</span>
                         <span v-else>Paste a link</span>
                       </div>
@@ -836,28 +835,16 @@ function cancel() {
 
     <section class="card" data-section="notes">
       <div class="card-head">
-        <h2 class="cds--type-heading-02">Notes</h2>
-        <div v-if="showNotes" class="cds--toggle">
-          <input id="notes-preview" v-model="previewNotes" class="cds--toggle__button" type="checkbox" />
-          <label class="cds--toggle__label" for="notes-preview">
-            <span class="cds--toggle__label-text visually-hidden">Preview</span>
-            <span class="cds--toggle__appearance">
-              <span class="cds--toggle__switch"></span>
-              <span class="cds--toggle__text">Preview</span>
-            </span>
-          </label>
-        </div>
+        <h2 class="title-3">Notes</h2>
+        <label v-if="showNotes" class="flex items-center gap-2"><input v-model="previewNotes" type="checkbox" role="switch" />Preview</label>
       </div>
       <template v-if="showNotes">
         <div v-if="previewNotes" class="notes-preview" v-html="notesHtml || '<em>Nothing to preview.</em>'"></div>
-        <textarea v-else id="e-notes" v-model="form.notes" class="cds--text-area" rows="5" aria-label="Notes" placeholder="Usage, history, cultural background… Markdown works: *italic*, **bold**, lists."></textarea>
+        <textarea v-else id="e-notes" v-model="form.notes" class="input" rows="5" aria-label="Notes" placeholder="Usage, history, cultural background… Markdown works: *italic*, **bold**, lists."></textarea>
       </template>
       <div v-if="showReview" class="review">
-        <div class="cds--checkbox-wrapper">
-          <input id="e-review" v-model="form.needs_review" class="cds--checkbox" type="checkbox" />
-          <label for="e-review" class="cds--checkbox-label"><span class="cds--checkbox-label-text">Needs review (only editors see this)</span></label>
-        </div>
-        <textarea id="e-rnote" v-model="form.review_note" class="cds--text-area" rows="2" aria-label="What to check" placeholder="What to check"></textarea>
+        <label class="flex items-center gap-2"><input id="e-review" v-model="form.needs_review" type="checkbox" />Needs review (only editors see this)</label>
+        <textarea id="e-rnote" v-model="form.review_note" class="input" rows="2" aria-label="What to check" placeholder="What to check"></textarea>
       </div>
       <div v-if="!showNotes || !showReview" class="chips">
         <button v-if="!showNotes" type="button" class="add-chip" @click="showNotes = true; focusOn('#e-notes')">+ Note</button>
@@ -865,39 +852,32 @@ function cancel() {
       </div>
     </section>
 
-    <button v-if="!isNew" type="button" class="cds--btn cds--btn--danger--ghost cds--btn--md" @click="confirmDelete = true">Delete entry</button>
+    <button v-if="!isNew" type="button" class="btn btn-danger" @click="confirmDelete = true">Delete entry</button>
 
-    <cds-modal :open="confirmDelete" size="xs" alert @cds-modal-closed="confirmDelete = false">
-      <cds-modal-header>
-        <cds-modal-close-button></cds-modal-close-button>
-        <cds-modal-label>Delete entry</cds-modal-label>
-        <cds-modal-heading>Delete “{{ form.headword }}”?</cds-modal-heading>
-      </cds-modal-header>
-      <cds-modal-body><p>The entry, all its meanings and examples will be removed. A snapshot is kept in the revision log.</p></cds-modal-body>
-      <cds-modal-footer>
-        <cds-modal-footer-button kind="secondary" data-modal-close>Cancel</cds-modal-footer-button>
-        <cds-modal-footer-button kind="danger" @click="remove">Delete</cds-modal-footer-button>
-      </cds-modal-footer>
-    </cds-modal>
+    <AppModal :open="confirmDelete" label="Delete entry" :title="`Delete “${form.headword}”?`" @close="confirmDelete = false">
+      <p>The entry, all its meanings and examples will be removed. A snapshot is kept in the revision log.</p>
+      <template #footer="{ close }">
+        <button type="button" class="btn btn-secondary" @click="close">Cancel</button>
+        <button type="button" class="btn btn-primary btn-danger" @click="remove">Delete</button>
+      </template>
+    </AppModal>
   </div>
-  <div v-else class="loading"><cds-loading active></cds-loading></div>
+  <div v-else class="loading"><span class="spinner spinner-lg" role="status" aria-label="Loading"></span></div>
 </template>
 
-<style scoped lang="scss">
+<style scoped>
 .editor {
-  /* it lives in the word list's side pane: its layout follows the pane's width, not the window's */
+  /* it is in a dialog: its layout follows the dialog's width, not the window's */
   container: editor / inline-size;
-  max-width: 76rem;
-  margin: 0 auto;
-  padding: 0 1.5rem 6rem;
+  padding: 0 2rem 3rem;
 }
 .editor-head {
   position: sticky;
-  top: 0; /* the pane scrolls */
+  top: 0; /* the dialog scrolls */
   z-index: 20;
-  background: var(--cds-background);
-  border-bottom: 1px solid var(--cds-border-subtle-01);
-  margin-bottom: 1rem;
+  margin: 0 -2rem 1rem;
+  padding-inline: 2rem;
+  background: var(--color-raised);
 }
 .title-row {
   display: flex;
@@ -906,10 +886,12 @@ function cancel() {
   gap: 0.25rem 1rem;
   padding-top: 0.75rem;
   h1 {
-    font-family: var(--garina-serif);
     font-size: 1.5rem;
-    font-weight: 600;
-    line-height: 1.3;
+    font-weight: 700;
+    &.word-type { font-weight: 500; }
+    /* as in the entry, whose headword it turns into */
+    line-height: 1.05;
+    margin-block: 0.1875rem;
     overflow-wrap: anywhere;
   }
 }
@@ -920,7 +902,7 @@ function cancel() {
   align-items: center;
   gap: 0 0.875rem;
   font-size: 0.75rem;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
   .rasnas { font-size: 1rem; }
   em { font-style: italic; }
 }
@@ -931,34 +913,36 @@ function cancel() {
 }
 .buttons {
   display: flex;
+  gap: 0.25rem;
 }
-.buttons .cds--btn {
+.buttons .btn {
   min-width: 0;
   padding-inline: 1rem;
 }
 .sections {
   display: flex;
-  gap: 1.25rem;
+  gap: 0.25rem;
+  margin-inline: -0.875rem;
+  padding-block: 0.5rem 0.75rem;
   overflow-x: auto;
   button {
-    padding: 0.625rem 0 0.5rem;
-    border: 0;
-    border-bottom: 2px solid transparent;
+    padding: 0.25rem 0.875rem;
+    border-radius: var(--radius-chip);
     background: none;
-    color: var(--cds-text-secondary);
+    color: var(--color-ink-soft);
     font: inherit;
     font-size: 0.875rem;
     white-space: nowrap;
     cursor: pointer;
-    &:hover { color: var(--cds-text-primary); }
-    &:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: -2px; }
-    &.on { color: var(--cds-text-primary); border-color: var(--cds-border-interactive); }
+    &:hover { color: var(--color-ink); }
+    &:focus-visible { outline-offset: -3px; }
+    &.on { background: var(--color-fill); color: var(--color-accent); font-weight: 700; }
   }
 }
 .count {
   margin-left: 0.125rem;
   font-size: 0.75rem;
-  color: var(--cds-text-helper);
+  color: var(--color-ink-faint);
 }
 .text-button {
   display: inline-flex;
@@ -967,12 +951,11 @@ function cancel() {
   padding: 0.25rem 0;
   border: 0;
   background: none;
-  color: var(--cds-link-primary);
+  color: var(--color-link);
   font: inherit;
   cursor: pointer;
   &:hover { text-decoration: underline; }
-  &:focus-visible { outline: 2px solid var(--cds-focus); }
-  &:disabled { color: var(--cds-text-disabled); cursor: not-allowed; text-decoration: none; }
+  &:disabled { color: var(--color-ink-ghost); cursor: not-allowed; text-decoration: none; }
 }
 .facts .text-button {
   padding: 0;
@@ -994,19 +977,19 @@ function cancel() {
   white-space: pre-line;
 }
 .card {
-  background: var(--cds-layer-01);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
   padding: 1.25rem 1.5rem 1.5rem;
   margin-bottom: 0.75rem;
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  --dd-bg: var(--cds-field-02, var(--cds-background));
-  --dd-bg-hover: var(--cds-field-hover-02, var(--cds-field-hover));
-  :deep(.cds--text-input),
-  :deep(.cds--text-area) {
-    background: var(--cds-field-02, var(--cds-background));
+  --dd-bg: var(--color-field);
+  --dd-bg-hover: var(--color-fill);
+  :deep(.input) {
+    background: var(--color-field);
   }
-  :deep(.cds--text-area) {
+  :deep(textarea.input) {
     padding: 0.6875rem 1rem;
   }
 }
@@ -1026,7 +1009,7 @@ function cancel() {
   min-width: 0;
 }
 .headword-input {
-  font-family: var(--garina-serif);
+  font-family: var(--font-word);
   font-size: 1.5rem;
   height: 3rem;
 }
@@ -1040,16 +1023,18 @@ function cancel() {
 .switch {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  padding: 0.25rem;
+  border-radius: var(--radius-chip);
+  background: var(--color-fill);
   span {
     display: grid;
     place-items: center;
-    height: 3rem;
-    border: 1px solid var(--cds-border-inverse);
+    height: 2.5rem;
+    border-radius: var(--radius-chip);
     cursor: pointer;
   }
-  label:last-child span { border-left: 0; }
-  input:checked + span { background: var(--cds-layer-selected-inverse); color: var(--cds-text-inverse); }
-  input:focus-visible + span { outline: 2px solid var(--cds-focus); outline-offset: 1px; }
+  input:checked + span { background: var(--color-accent); color: var(--color-on-accent); font-weight: 700; }
+  input:focus-visible + span { outline: 2px solid var(--color-focus); outline-offset: 1px; }
 }
 .varieties {
   display: flex;
@@ -1076,30 +1061,30 @@ function cancel() {
   left: 0.75rem;
   top: 50%;
   transform: translateY(-50%);
-  color: var(--cds-text-helper);
-  font-family: var(--garina-mono);
+  color: var(--color-ink-faint);
+  font-family: var(--font-data);
   pointer-events: none;
 }
-.id-input .cds--text-input {
+.id-input .input {
   padding-left: 1.75rem;
 }
 .id-help {
   margin-top: 0.25rem;
   font-size: 0.75rem;
   line-height: 1.35;
-  color: var(--cds-text-helper);
+  color: var(--color-ink-faint);
 }
 .id-help.good {
-  color: var(--cds-support-success, var(--cds-text-helper));
+  color: var(--color-success);
 }
 .id-help.bad {
-  color: var(--cds-text-error);
+  color: var(--color-danger);
 }
 .pos {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  & + & { padding-top: 1.25rem; border-top: 1px solid var(--cds-border-strong-01); }
+  & + & { margin-top: 1.5rem; }
 }
 .pos-fields {
   display: flex;
@@ -1130,11 +1115,11 @@ function cancel() {
   grid-template-columns: 8rem minmax(0, 1fr);
   gap: 0.25rem 1rem;
   padding: 0.625rem 0;
-  border-top: 1px solid var(--cds-border-subtle-01);
+  border-top: 1px solid var(--color-line);
 }
 .row-label {
   padding-top: 0.25rem;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
 .row.empty {
   order: 1;
@@ -1171,8 +1156,8 @@ function cancel() {
   font: inherit;
   text-align: left;
   cursor: pointer;
-  &:hover { background: var(--cds-layer-hover-01); }
-  &:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: -2px; }
+  &:hover { background: var(--color-hover); }
+  &:focus-visible { outline-offset: -2px; }
 }
 .summary {
   flex: 1;
@@ -1187,15 +1172,14 @@ function cancel() {
 }
 .chevron {
   flex: 0 0 auto;
-  color: var(--cds-icon-secondary);
+  color: var(--color-ink-soft);
 }
 .foreign {
-  font-family: var(--garina-serif);
   font-style: italic;
   font-size: 1rem;
 }
 .quiet {
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
 .line-fields {
   flex: 1;
@@ -1214,7 +1198,7 @@ function cancel() {
 }
 .link {
   font-size: 0.75rem;
-  color: var(--cds-text-helper);
+  color: var(--color-ink-faint);
   a { word-break: break-all; }
 }
 .link .ext {
@@ -1224,7 +1208,7 @@ function cancel() {
   vertical-align: -0.1em;
 }
 .bad {
-  color: var(--cds-text-error);
+  color: var(--color-danger);
 }
 .wiki-preview {
   display: flex;
@@ -1234,7 +1218,7 @@ function cancel() {
   row-gap: 0.25rem;
 }
 .wiki-label {
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
 .wiki-item {
   display: inline-flex;
@@ -1242,29 +1226,28 @@ function cancel() {
   gap: 0.3125rem;
 }
 .wiki-form {
-  font-family: var(--garina-serif);
   font-style: italic;
   font-size: 0.875rem;
-  color: var(--cds-text-primary);
+  color: var(--color-ink);
 }
 a.wiki-form {
-  color: var(--cds-link-primary);
+  color: var(--color-link);
   text-decoration: none;
 }
 a.wiki-form:hover {
   text-decoration: underline;
 }
 .wiki-item.missing .wiki-form {
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
 .wiki-lang {
   font-variant: small-caps;
   text-transform: lowercase;
   letter-spacing: 0.03em;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
 .wiki-status {
-  color: var(--cds-text-helper);
+  color: var(--color-ink-faint);
   font-style: italic;
 }
 .wiki-preview .ext {

@@ -22,19 +22,13 @@ defineProps({ articles: { type: Array, required: true }, dates: Boolean })
 </template>
 
 <style scoped>
-.article-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
+
 li {
   padding: 0.875rem 0;
-  border-bottom: 1px solid var(--cds-border-subtle-01);
 }
 h3 {
-  font-family: var(--garina-serif);
   font-size: 1.1875rem;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.3;
 }
 a {
@@ -54,9 +48,9 @@ a:hover {
   gap: 0.125rem 0.75rem;
   margin-top: 0.375rem;
   font-size: 0.75rem;
-  color: var(--cds-text-helper);
+  color: var(--color-ink-faint);
 }
 .about a {
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
 </style>

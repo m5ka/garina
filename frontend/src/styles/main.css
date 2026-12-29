@@ -1,0 +1,7 @@
+/* The site's own UI, from the bottom up: Tailwind (reset and utilities), the theme's variables, the
+   defaults of plain elements, then the few components everything else is made of. */
+@layer theme, base, components, utilities;
+@import 'tailwindcss';
+@import './theme.css';
+@import './base.css' layer(base);
+@import './components.css' layer(components);

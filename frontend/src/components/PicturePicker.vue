@@ -6,7 +6,7 @@ import { nextTick, onMounted, ref, watch } from 'vue'
 import { api } from '../lib/api.js'
 import { toast } from '../lib/store.js'
 import { ACCEPT, importFromCommons, uploadPicture } from '../lib/pictures.js'
-import CdsIcon from './CdsIcon.vue'
+import AppIcon from './AppIcon.vue'
 
 const props = defineProps({ taken: { type: Array, default: () => [] }, suggest: { type: String, default: '' } })
 const emit = defineEmits(['pick', 'close'])
@@ -87,33 +87,33 @@ function onKey(e) {
   <dialog ref="dialog" class="picker" aria-labelledby="picker-title" @close="emit('close')" @keydown="onKey" @click.self="dialog.close()">
     <div class="box">
       <header class="top">
-        <h2 id="picker-title" class="cds--type-heading-03">Add a picture</h2>
-        <button type="button" class="cds--btn cds--btn--ghost cds--btn--icon-only" aria-label="Close" title="Close (Esc)" @click="dialog.close()"><CdsIcon name="Close" /></button>
+        <h2 id="picker-title" class="title-2">Add a picture</h2>
+        <button type="button" class="btn btn-icon" aria-label="Close" title="Close (Esc)" @click="dialog.close()"><AppIcon name="Close" /></button>
       </header>
 
       <div class="sources">
         <form class="commons" @submit.prevent="importCommons">
-          <label class="cds--label" for="commons-url">From Wikimedia Commons</label>
+          <label class="label" for="commons-url">From Wikimedia Commons</label>
           <div class="commons-row">
-            <input id="commons-url" v-model="commonsUrl" class="cds--text-input" placeholder="https://commons.wikimedia.org/wiki/File:…" autocomplete="off" />
-            <button type="submit" class="cds--btn cds--btn--tertiary cds--btn--md" :disabled="!commonsUrl.trim() || !!busy">Import</button>
+            <input id="commons-url" v-model="commonsUrl" class="input" placeholder="https://commons.wikimedia.org/wiki/File:…" autocomplete="off" />
+            <button type="submit" class="btn btn-outline" :disabled="!commonsUrl.trim() || !!busy">Import</button>
           </div>
           <p class="hint">Its author, licence and source are filled in from Commons; the file is kept here.</p>
         </form>
         <div class="upload">
-          <span class="cds--label">From your computer</span>
-          <button type="button" class="cds--btn cds--btn--tertiary cds--btn--md" :disabled="!!busy" @click="fileInput.click()"><CdsIcon name="Image" />&nbsp;Upload</button>
+          <span class="label">From your computer</span>
+          <button type="button" class="btn btn-outline" :disabled="!!busy" @click="fileInput.click()"><AppIcon name="Image" />&nbsp;Upload</button>
           <input ref="fileInput" type="file" :accept="ACCEPT" multiple hidden @change="upload" />
         </div>
       </div>
       <p v-if="busy" class="busy" role="status">{{ busy }}</p>
 
       <div class="library">
-        <label class="cds--label" for="picker-q">From the library</label>
-        <input id="picker-q" v-model="q" class="cds--text-input" placeholder="Search by title, author, word or meaning" autocomplete="off" />
+        <label class="label" for="picker-q">From the library</label>
+        <input id="picker-q" v-model="q" class="input" placeholder="Search by title, author, word or meaning" autocomplete="off" />
         <p v-if="results?.error" class="hint error">{{ results.error }}</p>
         <p v-else-if="results && !results.count" class="hint">{{ q ? 'No pictures match.' : 'The library is empty: import or upload one above.' }}</p>
-        <ul v-if="results?.items.length" class="grid">
+        <ul v-if="results?.items.length" class="results">
           <li v-for="p in results.items" :key="p.id">
             <button type="button" class="tile" :disabled="taken.includes(p.id)" :title="taken.includes(p.id) ? 'Already on this meaning' : `Add “${p.title || 'picture'}”`" @click="pick(p)">
               <img :src="p.thumb" alt="" loading="lazy" />
@@ -131,14 +131,12 @@ function onKey(e) {
 .picker {
   width: min(52rem, 94vw);
   max-height: 88dvh;
-  padding: 0;
-  border: 0;
-  background: var(--cds-layer-01);
-  color: var(--cds-text-primary);
-  box-shadow: 0 2px 24px rgb(0 0 0 / 0.3);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-float);
 }
 .picker::backdrop {
-  background: rgb(22 22 22 / 0.5);
+  background: var(--color-scrim);
 }
 .box {
   display: flex;
@@ -167,37 +165,35 @@ function onKey(e) {
 }
 .hint {
   margin-top: 0.25rem;
-  color: var(--cds-text-helper);
+  color: var(--color-ink-faint);
   font-size: 0.75rem;
 }
 .error {
-  color: var(--cds-text-error);
+  color: var(--color-danger);
 }
 .busy {
   font-size: 0.875rem;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
-.grid {
+.results {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
   gap: 0.5rem;
   margin: 0.75rem 0 0;
-  padding: 0;
-  list-style: none;
 }
 .tile {
   display: flex;
   flex-direction: column;
   width: 100%;
   padding: 0 0 0.5rem;
-  border: 1px solid var(--cds-border-subtle-01);
-  background: var(--cds-background);
+  border: 1px solid var(--color-line);
+  background: var(--color-page);
   color: inherit;
   text-align: left;
   cursor: pointer;
 }
 .tile:hover:not(:disabled) {
-  border-color: var(--cds-border-interactive);
+  border-color: var(--color-accent);
 }
 .tile:disabled {
   opacity: 0.45;
@@ -207,7 +203,7 @@ function onKey(e) {
   width: 100%;
   aspect-ratio: 4 / 3;
   object-fit: cover;
-  background: var(--cds-layer-02, var(--cds-layer-01));
+  background: var(--color-raised);
 }
 .tile-title {
   margin: 0.375rem 0.5rem 0;
@@ -217,11 +213,11 @@ function onKey(e) {
   white-space: nowrap;
 }
 .tile-credit.missing {
-  color: var(--cds-text-error);
+  color: var(--color-danger);
 }
 .tile-credit {
   margin: 0 0.5rem;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
   font-size: 0.75rem;
   overflow: hidden;
   text-overflow: ellipsis;

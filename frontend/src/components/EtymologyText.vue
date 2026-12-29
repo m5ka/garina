@@ -5,7 +5,7 @@ import { computed } from 'vue'
 import { entryMatches, unmentionedLinks } from '../lib/etymology.js'
 import { superscript } from '../lib/format.js'
 import { oderian } from '../lib/settings.js'
-import CdsIcon from './CdsIcon.vue'
+import AppIcon from './AppIcon.vue'
 
 const props = defineProps({
   text: String,
@@ -50,7 +50,7 @@ const unmentioned = computed(() => unmentionedLinks(props.text || '', props.link
         target="_blank"
         rel="noopener noreferrer"
         :title="`${p.wiki.language} ${p.wiki.form} on Wiktionary`"
-      >{{ p.text }}<CdsIcon name="Launch" class="ext" /><span class="visually-hidden"> ({{ p.wiki.language }} on Wiktionary, opens in a new tab)</span></a>
+      >{{ p.text }}<AppIcon name="Launch" class="ext" /><span class="visually-hidden"> ({{ p.wiki.language }} on Wiktionary, opens in a new tab)</span></a>
       <template v-else>{{ p.text }}</template>
     </template>
     <template v-if="unmentioned.length">
@@ -72,15 +72,10 @@ const unmentioned = computed(() => unmentionedLinks(props.text || '', props.link
 /* words in other languages: like cognate forms (italic, link colour, a small “opens elsewhere” mark) */
 .wiki-link {
   font-style: italic;
-  color: var(--cds-link-primary);
+  color: var(--color-link);
   text-decoration: none;
 }
 .wiki-link:hover { text-decoration: underline; }
-.wiki-link:focus-visible,
-.ety-link:focus-visible {
-  outline: 2px solid var(--cds-focus);
-  outline-offset: 1px;
-}
 .ext {
   width: 0.6875rem;
   height: 0.6875rem;
@@ -88,5 +83,5 @@ const unmentioned = computed(() => unmentionedLinks(props.text || '', props.link
   vertical-align: 0.05em;
   opacity: 0.7;
 }
-.see { color: var(--cds-text-secondary); }
+.see { color: var(--color-ink-soft); }
 </style>

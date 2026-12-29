@@ -97,6 +97,29 @@ class SpellingApiTests(SignedInEditor, TestCase):
         self.assertEqual(words("/api/lookup", q="uad"), [])
         self.assertEqual(words("/api/lookup", q="uad", respelled=True), ["wādjas"])
 
+    def test_emoji_used_for_a_word(self):
+        def word(headword, text, emoji):
+            self.word(headword, parts_of_speech=[
+                {"pos": "noun", "glosses": [{"text": text, "emoji": emoji, "first_period": "classical"}]}])
+
+        word("a", "river", "🏞️")
+        word("b", "Rivers; stream", "🏞️")
+        word("c", "river spirit", "🚣")
+        word("d", "driver", "🚗")
+        word("e", "stream", "💧")
+        word("f", "river mouth", "")
+        uses = lambda **q: self.client.get("/api/emoji-uses", q).json()
+        self.assertEqual(uses(q="River"), ["🏞️", "🚣"])
+        self.assertEqual(uses(q="river, spirit"), ["🏞️", "🚣"])
+        self.assertEqual(uses(q="river spirit", typing=True), ["🚣"])
+        for begun in ("ri", "riv", "rive", "river"):
+            self.assertEqual(uses(q=begun, typing=True), ["🏞️", "🚣"])
+        self.assertEqual(uses(q="river sp", typing=True), ["🚣"])
+        self.assertEqual(uses(q="riv"), [])
+        self.assertEqual(uses(q=" (.*"), [])
+        self.client.logout()
+        self.assertEqual(self.client.get("/api/emoji-uses", {"q": "river"}).status_code, 401)
+
     def test_words_with_a_p(self):
         self.word("pātar")
         self.word("fātar")

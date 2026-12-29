@@ -8,7 +8,7 @@ import { setTitle } from '../lib/title.js'
 import { slugify } from '../lib/slug.js'
 import { renderArticle } from '../lib/markdown.js'
 import ArticleBody from '../components/ArticleBody.vue'
-import CdsIcon from '../components/CdsIcon.vue'
+import AppIcon from '../components/AppIcon.vue'
 import MarkdownEditor from '../components/MarkdownEditor.vue'
 
 const route = useRoute()
@@ -161,49 +161,44 @@ function cancel() {
 
 <template>
   <div class="editor" :class="{ wide: preview }">
-    <div v-if="error" class="cds--inline-notification cds--inline-notification--error cds--inline-notification--low-contrast form-error" role="alert">
-      <div class="cds--inline-notification__details"><div class="cds--inline-notification__text-wrapper">
-        <div class="cds--inline-notification__title">{{ form ? 'Not saved' : 'Not found' }}</div>
-        <div class="cds--inline-notification__subtitle">{{ error }}</div>
+    <div v-if="error" class="notice tone-error form-error" role="alert"><strong>{{ form ? 'Not saved' : 'Not found' }}</strong>{{ error }}</div>
         <div v-if="conflict" class="button-row">
-          <a :href="router.resolve({ name: 'wiki-article', params: { slug: loaded.slug } }).href" target="_blank" rel="noopener" class="cds--btn cds--btn--ghost cds--btn--sm">See their version</a>
-          <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm" @click="loadLatest">Load the latest version</button>
-          <button type="button" class="cds--btn cds--btn--danger--ghost cds--btn--sm" @click="save({ overwrite: true })">Save mine anyway</button>
+          <a :href="router.resolve({ name: 'wiki-article', params: { slug: loaded.slug } }).href" target="_blank" rel="noopener" class="btn btn-sm">See their version</a>
+          <button type="button" class="btn btn-sm" @click="loadLatest">Load the latest version</button>
+          <button type="button" class="btn btn-danger btn-sm" @click="save({ overwrite: true })">Save mine anyway</button>
         </div>
-      </div></div>
-    </div>
     <template v-if="form">
       <header class="head">
         <div>
           <p class="crumb"><RouterLink :to="{ name: 'wiki' }">Wiki</RouterLink><template v-if="loaded"> / <RouterLink :to="{ name: 'wiki-article', params: { slug: loaded.slug } }">{{ loaded.title }}</RouterLink></template></p>
-          <h1 class="cds--type-heading-04">{{ isNew ? 'New article' : 'Edit article' }}</h1>
+          <h1 class="title-1">{{ isNew ? 'New article' : 'Edit article' }}</h1>
         </div>
         <div class="button-row">
           <span v-if="dirty" class="unsaved">Unsaved changes</span>
-          <button v-if="!isNew" type="button" class="cds--btn cds--btn--danger--ghost cds--btn--md" @click="remove">Delete</button>
-          <button type="button" class="cds--btn cds--btn--secondary cds--btn--md" @click="cancel">Cancel</button>
-          <button type="button" class="cds--btn cds--btn--primary cds--btn--md" :disabled="saving" title="Save (Ctrl+S)" @click="save()">{{ saving ? 'Saving…' : 'Save' }}</button>
+          <button v-if="!isNew" type="button" class="btn btn-danger" @click="remove">Delete</button>
+          <button type="button" class="btn btn-secondary" @click="cancel">Cancel</button>
+          <button type="button" class="btn btn-primary" :disabled="saving" title="Save (Ctrl+S)" @click="save()">{{ saving ? 'Saving…' : 'Save' }}</button>
         </div>
       </header>
 
       <div class="fields">
         <div class="title-field">
-          <label class="cds--label" for="w-title">Title</label>
-          <input id="w-title" v-model="form.title" class="cds--text-input title-input" maxlength="200" autocomplete="off" spellcheck="false" />
+          <label class="label" for="w-title">Title</label>
+          <input id="w-title" v-model="form.title" class="input title-input" maxlength="200" autocomplete="off" spellcheck="false" />
         </div>
         <div>
-          <label class="cds--label" for="w-slug">Address</label>
-          <input id="w-slug" v-model="form.slug" class="cds--text-input mono" :placeholder="slugify(form.title)" autocomplete="off" spellcheck="false" aria-describedby="w-slug-help" />
-          <div id="w-slug-help" class="cds--form__helper-text">/wiki/{{ address || '…' }}<template v-if="loaded && address !== loaded.slug"> (the old address will lead here)</template></div>
+          <label class="label" for="w-slug">Address</label>
+          <input id="w-slug" v-model="form.slug" class="input mono" :placeholder="slugify(form.title)" autocomplete="off" spellcheck="false" aria-describedby="w-slug-help" />
+          <div id="w-slug-help" class="help">/wiki/{{ address || '…' }}<template v-if="loaded && address !== loaded.slug"> (the old address will lead here)</template></div>
         </div>
         <div>
-          <label class="cds--label" for="w-tags">Categories</label>
+          <label class="label" for="w-tags">Categories</label>
           <AppCombobox id="w-tags" :options="topics" clear-on-pick placeholder="Add a category…" @pick="(o) => form.tags.push(o.value)" />
           <div class="tags">
-            <button v-for="id in form.tags" :key="id" type="button" class="cds--tag cds--tag--filter cds--tag--md" :title="`Remove ${tagById(id)?.name}`" @click="form.tags = form.tags.filter((x) => x !== id)">
-              <span class="cds--tag__label">{{ tagById(id)?.emoji }} {{ tagById(id)?.name }}</span><CdsIcon name="Close" />
+            <button v-for="id in form.tags" :key="id" type="button" class="chip" :title="`Remove ${tagById(id)?.name}`" @click="form.tags = form.tags.filter((x) => x !== id)">
+              <span>{{ tagById(id)?.emoji }} {{ tagById(id)?.name }}</span><AppIcon name="Close" />
             </button>
-            <span v-if="!form.tags.length" class="cds--form__helper-text">The same topics as in the dictionary.</span>
+            <span v-if="!form.tags.length" class="help">The same topics as in the dictionary.</span>
           </div>
         </div>
       </div>
@@ -219,11 +214,11 @@ function cancel() {
         </MarkdownEditor>
         <section v-if="preview" class="pane-preview" aria-label="Preview">
           <ArticleBody v-if="previewed.trim()" :article="rendered" new-tab />
-          <p v-else class="cds--form__helper-text">The article appears here as you write.</p>
+          <p v-else class="help">The article appears here as you write.</p>
         </section>
       </div>
     </template>
-    <cds-skeleton-text v-else-if="!error" paragraph lines="8"></cds-skeleton-text>
+    <div v-else-if="!error" class="skeleton" style="--lines: 8" role="status" aria-label="Loading"></div>
   </div>
 </template>
 
@@ -244,16 +239,16 @@ function cancel() {
   gap: 1rem;
   margin-bottom: 1.5rem;
   padding: 1rem 0;
-  background: var(--cds-background);
+  background: var(--color-page);
 }
 /* Save stays in reach in a long article, with the editor's toolbar below it */
 @media (min-width: 42rem) {
   .editor {
-    --md-tools-top: calc(var(--garina-header-height) + 6rem);
+    --md-tools-top: calc(var(--spacing-header) + 6rem);
   }
   .head {
     position: sticky;
-    top: var(--garina-header-height);
+    top: var(--spacing-header);
     z-index: 20;
     flex-wrap: nowrap;
     height: 6rem;
@@ -267,7 +262,7 @@ function cancel() {
 .unsaved {
   font-size: 0.875rem;
   font-style: italic;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
 .form-error {
   max-width: none;
@@ -284,7 +279,6 @@ function cancel() {
 }
 .title-input {
   height: 3rem;
-  font-family: var(--garina-serif);
   font-size: 1.5rem;
 }
 .tags {
@@ -308,11 +302,12 @@ function cancel() {
 .pane-preview {
   min-width: 0;
   padding: 0.75rem 1.5rem 1.5rem;
-  border: 1px solid var(--cds-border-subtle-01);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-panel);
 }
 .preview-toggle {
   margin-left: auto;
-  color: var(--cds-link-primary) !important;
+  color: var(--color-link) !important;
 }
 @media (max-width: 66rem) {
   /* no room for both: the preview takes the text's place */
@@ -327,7 +322,7 @@ function cancel() {
   /* the way back to the text stays in reach */
   .panes.both .pane-text {
     position: sticky;
-    top: var(--md-tools-top, var(--garina-header-height));
+    top: var(--md-tools-top, var(--spacing-header));
     z-index: 6;
   }
 }

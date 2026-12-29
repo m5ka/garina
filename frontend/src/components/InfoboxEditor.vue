@@ -6,7 +6,7 @@ import { infoboxMarkdown } from '../lib/infobox.js'
 import { renderArticle } from '../lib/markdown.js'
 import { linkAt, linkMarkdown, linkTarget, plainLinkText } from '../lib/mdlink.js'
 import ArticleBody from './ArticleBody.vue'
-import CdsIcon from './CdsIcon.vue'
+import AppIcon from './AppIcon.vue'
 import LinkPopup from './LinkPopup.vue'
 import PicturePicker from './PicturePicker.vue'
 
@@ -155,49 +155,49 @@ const TYPE_NAMES = { property: 'property', heading: 'subheading', text: 'text', 
   <dialog ref="dialog" class="infobox-editor" aria-labelledby="ib-heading" @cancel.prevent="close" @keydown="onKey">
     <div class="box">
       <header class="top">
-        <h2 id="ib-heading" class="cds--type-heading-03">{{ infobox ? 'Edit infobox' : 'New infobox' }}</h2>
-        <button type="button" class="cds--btn cds--btn--ghost cds--btn--icon-only" aria-label="Close" title="Close (Esc)" @click="close"><CdsIcon name="Close" /></button>
+        <h2 id="ib-heading" class="title-2">{{ infobox ? 'Edit infobox' : 'New infobox' }}</h2>
+        <button type="button" class="btn btn-icon" aria-label="Close" title="Close (Esc)" @click="close"><AppIcon name="Close" /></button>
       </header>
 
       <div class="main">
         <div class="fields">
           <div>
-            <label class="cds--label" for="ib-title">Heading</label>
-            <input id="ib-title" v-model="form.title" class="cds--text-input" :placeholder="title || 'the article’s title'" autocomplete="off" spellcheck="false" />
+            <label class="label" for="ib-title">Heading</label>
+            <input id="ib-title" v-model="form.title" class="input" :placeholder="title || 'the article’s title'" autocomplete="off" spellcheck="false" />
           </div>
 
           <ol class="rows" aria-label="Rows">
             <li v-for="(row, i) in form.rows" :key="row.key" class="row" :class="`is-${row.type}`" :data-row="row.key">
               <div class="row-fields">
                 <template v-if="row.type === 'property'">
-                  <input v-model="row.label" class="cds--text-input" aria-label="Label" placeholder="Label" autocomplete="off" spellcheck="false" @keydown.enter.exact.prevent="onEnter($event, i)" />
+                  <input v-model="row.label" class="input" aria-label="Label" placeholder="Label" autocomplete="off" spellcheck="false" @keydown.enter.exact.prevent="onEnter($event, i)" />
                   <textarea
-                    v-model="row.value" class="cds--text-area" :rows="lineCount(row.value)" aria-label="Value" placeholder="Value" spellcheck="false"
+                    v-model="row.value" class="input" :rows="lineCount(row.value)" aria-label="Value" placeholder="Value" spellcheck="false"
                     @input="onInput(row, 'value', $event)" @keydown.enter.exact.prevent="onEnter($event, i)" @keydown.ctrl.k.prevent="openLink(row, 'value', $event.target)" @keydown.meta.k.prevent="openLink(row, 'value', $event.target)"
                   ></textarea>
                 </template>
-                <input v-else-if="row.type === 'heading'" v-model="row.text" class="cds--text-input subheading" aria-label="Subheading" placeholder="Subheading" autocomplete="off" spellcheck="false" @keydown.enter.exact.prevent="add(make.property(), i)" />
+                <input v-else-if="row.type === 'heading'" v-model="row.text" class="input subheading" aria-label="Subheading" placeholder="Subheading" autocomplete="off" spellcheck="false" @keydown.enter.exact.prevent="add(make.property(), i)" />
                 <textarea
-                  v-else-if="row.type === 'text'" v-model="row.text" class="cds--text-area" :rows="lineCount(row.text)" aria-label="Text" placeholder="Text across the whole box" spellcheck="false"
+                  v-else-if="row.type === 'text'" v-model="row.text" class="input" :rows="lineCount(row.text)" aria-label="Text" placeholder="Text across the whole box" spellcheck="false"
                   @input="onInput(row, 'text', $event)" @keydown.ctrl.k.prevent="openLink(row, 'text', $event.target)" @keydown.meta.k.prevent="openLink(row, 'text', $event.target)"
                 ></textarea>
                 <ul v-else class="pictures">
                   <li v-for="(p, pi) in row.pictures" :key="pi">
                     <img v-if="pictures[p.id]" :src="pictures[p.id].thumb" alt="" />
                     <span v-else class="gone">Picture {{ p.id }} is not in the library.</span>
-                    <input v-model="p.caption" class="cds--text-input cds--text-input--sm" aria-label="Caption" :placeholder="pictures[p.id]?.description || 'Caption'" autocomplete="off" spellcheck="false" />
-                    <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only" :aria-label="`Remove ${pictures[p.id]?.title || 'picture'}`" title="Remove this picture" @click="dropPicture(i, pi)"><CdsIcon name="Close" /></button>
+                    <input v-model="p.caption" class="field input-sm" aria-label="Caption" :placeholder="pictures[p.id]?.description || 'Caption'" autocomplete="off" spellcheck="false" />
+                    <button type="button" class="btn btn-sm btn-icon" :aria-label="`Remove ${pictures[p.id]?.title || 'picture'}`" title="Remove this picture" @click="dropPicture(i, pi)"><AppIcon name="Close" /></button>
                   </li>
                   <li v-if="row.pictures.length < PER_ROW" class="beside">
-                    <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm" @click="picking = { row }"><CdsIcon name="Add" />&nbsp;Picture beside {{ row.pictures.length > 1 ? 'these' : 'it' }}</button>
+                    <button type="button" class="btn btn-sm" @click="picking = { row }"><AppIcon name="Add" />&nbsp;Picture beside {{ row.pictures.length > 1 ? 'these' : 'it' }}</button>
                   </li>
                 </ul>
               </div>
               <div class="row-buttons">
-                <button v-if="row.type === 'property' || row.type === 'text'" type="button" class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only" aria-label="Link" title="Link to an entry, article or web page (Ctrl+K, or type [[)" @mousedown.prevent @click="linkButton(row, row.type === 'text' ? 'text' : 'value', $event)"><CdsIcon name="Link" /></button>
-                <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only" aria-label="Move up" title="Move up" :disabled="i === 0" @click="move(i, -1)"><CdsIcon name="ArrowUp" /></button>
-                <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only" aria-label="Move down" title="Move down" :disabled="i === form.rows.length - 1" @click="move(i, 1)"><CdsIcon name="ArrowDown" /></button>
-                <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only" :aria-label="`Remove ${TYPE_NAMES[row.type]}`" :title="`Remove ${TYPE_NAMES[row.type]}`" @click="drop(i)"><CdsIcon name="TrashCan" /></button>
+                <button v-if="row.type === 'property' || row.type === 'text'" type="button" class="btn btn-sm btn-icon" aria-label="Link" title="Link to an entry, article or web page (Ctrl+K, or type [[)" @mousedown.prevent @click="linkButton(row, row.type === 'text' ? 'text' : 'value', $event)"><AppIcon name="Link" /></button>
+                <button type="button" class="btn btn-sm btn-icon" aria-label="Move up" title="Move up" :disabled="i === 0" @click="move(i, -1)"><AppIcon name="ArrowUp" /></button>
+                <button type="button" class="btn btn-sm btn-icon" aria-label="Move down" title="Move down" :disabled="i === form.rows.length - 1" @click="move(i, 1)"><AppIcon name="ArrowDown" /></button>
+                <button type="button" class="btn btn-sm btn-icon" :aria-label="`Remove ${TYPE_NAMES[row.type]}`" :title="`Remove ${TYPE_NAMES[row.type]}`" @click="drop(i)"><AppIcon name="TrashCan" /></button>
               </div>
               <LinkPopup
                 v-if="linking?.row === row" class="row-link" :key="linking.from"
@@ -207,10 +207,10 @@ const TYPE_NAMES = { property: 'property', heading: 'subheading', text: 'text', 
             </li>
           </ol>
           <div class="adders" role="group" aria-label="Add a row">
-            <button type="button" class="cds--btn cds--btn--tertiary cds--btn--sm" @click="add(make.property())"><CdsIcon name="Add" />&nbsp;Property</button>
-            <button type="button" class="cds--btn cds--btn--tertiary cds--btn--sm" @click="add(make.heading())"><CdsIcon name="Add" />&nbsp;Subheading</button>
-            <button type="button" class="cds--btn cds--btn--tertiary cds--btn--sm" @click="picking = { row: null }"><CdsIcon name="Add" />&nbsp;Picture</button>
-            <button type="button" class="cds--btn cds--btn--tertiary cds--btn--sm" @click="add(make.text())"><CdsIcon name="Add" />&nbsp;Text</button>
+            <button type="button" class="btn btn-outline btn-sm" @click="add(make.property())"><AppIcon name="Add" />&nbsp;Property</button>
+            <button type="button" class="btn btn-outline btn-sm" @click="add(make.heading())"><AppIcon name="Add" />&nbsp;Subheading</button>
+            <button type="button" class="btn btn-outline btn-sm" @click="picking = { row: null }"><AppIcon name="Add" />&nbsp;Picture</button>
+            <button type="button" class="btn btn-outline btn-sm" @click="add(make.text())"><AppIcon name="Add" />&nbsp;Text</button>
           </div>
           <p class="hint">Enter goes to the next property, Shift+Enter to a new line. **Bold**, *italics*, H~2~O, x^2^ and links work everywhere. Empty rows are left out.</p>
         </div>
@@ -224,13 +224,13 @@ const TYPE_NAMES = { property: 'property', heading: 'subheading', text: 'text', 
       <footer class="bottom">
         <div v-if="leaving" class="leaving" role="alert">
           <span>Close without keeping your changes?</span>
-          <button type="button" class="cds--btn cds--btn--danger cds--btn--md" @click="emit('close')">Discard changes</button>
-          <button type="button" class="cds--btn cds--btn--secondary cds--btn--md" @click="leaving = false">Keep editing</button>
+          <button type="button" class="btn btn-primary btn-danger" @click="emit('close')">Discard changes</button>
+          <button type="button" class="btn btn-secondary" @click="leaving = false">Keep editing</button>
         </div>
         <template v-else>
-          <button v-if="infobox" type="button" class="cds--btn cds--btn--danger--ghost cds--btn--md" @click="emit('remove')">Remove infobox</button>
-          <button type="button" class="cds--btn cds--btn--secondary cds--btn--md push" @click="close">Cancel</button>
-          <button type="button" class="cds--btn cds--btn--primary cds--btn--md" @click="save">{{ infobox ? 'Update' : 'Insert' }}</button>
+          <button v-if="infobox" type="button" class="btn btn-danger" @click="emit('remove')">Remove infobox</button>
+          <button type="button" class="btn btn-secondary push" @click="close">Cancel</button>
+          <button type="button" class="btn btn-primary" @click="save">{{ infobox ? 'Update' : 'Insert' }}</button>
         </template>
       </footer>
     </div>
@@ -242,14 +242,14 @@ const TYPE_NAMES = { property: 'property', heading: 'subheading', text: 'text', 
 .infobox-editor {
   width: min(68rem, 96vw);
   max-height: 92dvh;
-  padding: 0;
-  border: 0;
-  background: var(--cds-layer-01);
-  color: var(--cds-text-primary);
-  box-shadow: 0 2px 24px rgb(0 0 0 / 0.3);
+  overflow: hidden;
+  border-radius: 2rem;
+  background: var(--color-raised);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-float);
 }
 .infobox-editor::backdrop {
-  background: rgb(22 22 22 / 0.5);
+  background: var(--color-scrim);
 }
 .box {
   display: flex;
@@ -275,8 +275,6 @@ const TYPE_NAMES = { property: 'property', heading: 'subheading', text: 'text', 
   flex-direction: column;
   gap: 0.5rem;
   margin: 1rem 0 0;
-  padding: 0;
-  list-style: none;
 }
 .row {
   display: grid;
@@ -292,15 +290,14 @@ const TYPE_NAMES = { property: 'property', heading: 'subheading', text: 'text', 
 .row.is-property input {
   flex: 0 0 34%;
 }
-.row .cds--text-input,
-.row .cds--text-area {
+.row .input {
   min-width: 0;
-  background: var(--cds-field-02, var(--cds-background));
+  background: var(--color-field);
 }
 #ib-title {
-  background: var(--cds-field-02, var(--cds-background));
+  background: var(--color-field);
 }
-.row .cds--text-area {
+.row textarea.input {
   flex: 1;
   display: block;
   min-height: 2.5rem;
@@ -315,7 +312,7 @@ const TYPE_NAMES = { property: 'property', heading: 'subheading', text: 'text', 
   justify-content: flex-end;
   padding-top: 0.25rem;
 }
-.row-buttons .cds--btn {
+.row-buttons .btn {
   width: 2rem;
   min-width: 2rem;
   height: 2rem;
@@ -332,10 +329,9 @@ const TYPE_NAMES = { property: 'property', heading: 'subheading', text: 'text', 
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-  margin: 0;
   padding: 0.5rem;
-  background: var(--cds-layer-accent-01);
-  list-style: none;
+  border-radius: 1rem;
+  background: var(--color-fill);
 }
 .pictures li {
   position: relative;
@@ -347,14 +343,14 @@ const TYPE_NAMES = { property: 'property', heading: 'subheading', text: 'text', 
   width: 100%;
   height: 6rem;
   object-fit: contain;
-  background: var(--cds-background);
+  background: var(--color-page);
 }
 .pictures .gone {
   padding: 0.5rem;
   font-size: 0.75rem;
-  color: var(--cds-text-error);
+  color: var(--color-danger);
 }
-.pictures li > .cds--btn--icon-only {
+.pictures li > .btn-icon {
   position: absolute;
   top: 0;
   right: 0;
@@ -365,7 +361,7 @@ const TYPE_NAMES = { property: 'property', heading: 'subheading', text: 'text', 
   padding: 0;
   align-items: center;
   justify-content: center;
-  background: var(--cds-layer-01);
+  background: var(--color-surface);
 }
 .pictures .beside {
   align-self: center;
@@ -379,7 +375,7 @@ const TYPE_NAMES = { property: 'property', heading: 'subheading', text: 'text', 
 }
 .hint {
   margin-top: 0.75rem;
-  color: var(--cds-text-helper);
+  color: var(--color-ink-faint);
   font-size: 0.75rem;
 }
 .preview {
@@ -388,7 +384,8 @@ const TYPE_NAMES = { property: 'property', heading: 'subheading', text: 'text', 
   align-self: start;
   min-width: 0;
   padding: 0 1rem 1rem;
-  background: var(--cds-background);
+  border-radius: var(--radius-panel);
+  background: var(--color-page);
 }
 .preview .hint {
   padding: 1rem 0 0;
@@ -398,8 +395,7 @@ const TYPE_NAMES = { property: 'property', heading: 'subheading', text: 'text', 
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 0.5rem;
-  padding: 0.75rem 1.5rem;
-  border-top: 1px solid var(--cds-border-subtle-01);
+  padding: 0.75rem 1.5rem 1.25rem;
 }
 .push {
   margin-left: auto;
@@ -431,7 +427,7 @@ const TYPE_NAMES = { property: 'property', heading: 'subheading', text: 'text', 
   .row {
     grid-template-columns: minmax(0, 1fr);
     padding-bottom: 0.25rem;
-    border-bottom: 1px solid var(--cds-border-subtle-01);
+    border-bottom: 1px solid var(--color-line);
   }
   .row-buttons {
     padding-top: 0;

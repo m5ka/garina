@@ -3,7 +3,7 @@
 //   <ActionMenu label="Actions for sense 1" :items="[{ label: 'Move up', icon: 'ArrowUp', disabled: true, run }]" />
 // ↓ ↑ Home End move, Enter runs, Esc closes. `checked` marks the current one of a choice.
 import { inject, nextTick, ref } from 'vue'
-import CdsIcon from './CdsIcon.vue'
+import AppIcon from './AppIcon.vue'
 import { useFloatingMenu } from '../lib/floating.js'
 
 defineProps({
@@ -49,7 +49,7 @@ function onKeydown(e) {
 <template>
   <span class="action">
     <button ref="button" type="button" class="action-trigger" :class="{ open, dots: !$slots.default }" aria-haspopup="menu" :aria-expanded="open" :aria-label="label" :title="label" @click="open ? close() : openMenu()">
-      <slot><CdsIcon name="OverflowMenu" /></slot>
+      <slot><AppIcon name="OverflowMenu" /></slot>
     </button>
     <Teleport v-if="open" :to="place">
       <div ref="menu" class="action-menu" role="menu" :aria-label="label" data-floating-layer :style="style" @keydown="onKeydown">
@@ -63,9 +63,9 @@ function onKeydown(e) {
           :class="{ danger: item.danger }"
           @click="run(item)"
         >
-          <CdsIcon v-if="item.icon" :name="item.icon" />
+          <AppIcon v-if="item.icon" :name="item.icon" />
           <span>{{ item.label }}</span>
-          <CdsIcon v-if="item.checked" name="Checkmark" class="check" />
+          <AppIcon v-if="item.checked" name="Checkmark" class="check" />
         </button>
       </div>
     </Teleport>
@@ -83,46 +83,47 @@ function onKeydown(e) {
   align-items: center;
   gap: 0.25rem;
   min-width: 0;
-  border: 0;
   background: none;
   color: inherit;
-  font: inherit;
   cursor: pointer;
   outline: 2px solid transparent;
   outline-offset: -2px;
 }
 .action-trigger:hover,
 .action-trigger.open {
-  background: var(--cds-layer-hover-01);
+  background: var(--color-hover);
 }
 .action-trigger:focus-visible {
-  outline-color: var(--cds-focus);
+  outline-color: var(--color-focus);
 }
 .dots {
   flex: 0 0 auto;
   justify-content: center;
-  padding: 0;
   width: 2rem;
   height: 2rem;
-  color: var(--cds-icon-primary);
+  border-radius: 50%;
+  color: var(--color-ink);
 }
 .action-menu {
   position: fixed;
   z-index: 9000;
   overflow-y: auto;
-  background: var(--cds-layer-02, var(--cds-layer-01));
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  margin-block: 0.25rem;
+  padding: 0.375rem;
+  border-radius: 1.25rem;
+  background: var(--color-raised);
+  box-shadow: var(--shadow-float);
 }
 .action-menu button {
   display: flex;
   align-items: center;
   gap: 0.625rem;
   width: 100%;
-  min-height: 2.5rem;
-  padding: 0.5rem 1rem;
-  border: 0;
+  min-height: 2.25rem;
+  padding: 0.375rem 0.875rem;
+  border-radius: 1rem;
   background: none;
-  color: var(--cds-text-primary);
+  color: var(--color-ink);
   font: inherit;
   font-size: 0.875rem;
   text-align: left;
@@ -130,19 +131,18 @@ function onKeydown(e) {
 }
 .action-menu button:hover,
 .action-menu button:focus {
-  background: var(--cds-layer-hover-02, var(--cds-layer-hover-01));
+  background: var(--color-hover);
 }
 .action-menu button:focus-visible {
-  outline: 2px solid var(--cds-focus);
   outline-offset: -2px;
 }
 .action-menu button:disabled {
-  color: var(--cds-text-disabled);
+  color: var(--color-ink-ghost);
   background: none;
   cursor: not-allowed;
 }
 .action-menu .danger:not(:disabled) {
-  color: var(--cds-text-error);
+  color: var(--color-danger);
 }
 .action-menu svg {
   flex: 0 0 auto;

@@ -1,5 +1,6 @@
 <script setup>
 import { ref } from 'vue'
+import AppModal from './AppModal.vue'
 import { api } from '../lib/api.js'
 import { store, toast } from '../lib/store.js'
 import { useRouter, useRoute } from 'vue-router'
@@ -38,38 +39,31 @@ async function signOut() {
 </script>
 
 <template>
-  <cds-modal :open="open" size="sm" @cds-modal-closed="emit('update:open', false)">
-    <cds-modal-header>
-      <cds-modal-close-button></cds-modal-close-button>
-      <cds-modal-label>Signed in as {{ store.session.username }}</cds-modal-label>
-      <cds-modal-heading>Account</cds-modal-heading>
-    </cds-modal-header>
-    <cds-modal-body>
-      <form class="pw" @submit.prevent="changePassword">
-        <h4 class="cds--type-heading-compact-01">Change password</h4>
-        <div class="cds--form-item cds--text-input-wrapper">
-          <label for="pw-cur" class="cds--label">Current password</label>
-          <input id="pw-cur" v-model="current" type="password" class="cds--text-input" autocomplete="current-password" required />
-        </div>
-        <div class="cds--form-item cds--text-input-wrapper">
-          <label for="pw-new" class="cds--label">New password</label>
-          <input id="pw-new" v-model="next" type="password" class="cds--text-input" autocomplete="new-password" minlength="12" required />
-          <div class="cds--form__helper-text">At least 12 characters, not a common password.</div>
-        </div>
-        <div v-if="error" class="error" role="alert">{{ error }}</div>
-        <div><button class="cds--btn cds--btn--tertiary cds--btn--md" type="submit" :disabled="busy">Change password</button></div>
-      </form>
-      <p class="hint">Authenticator app and backup codes are managed on the server with <code>manage.py setup_2fa</code>.</p>
-    </cds-modal-body>
-    <cds-modal-footer>
-      <cds-modal-footer-button kind="secondary" data-modal-close>Close</cds-modal-footer-button>
-      <cds-modal-footer-button kind="danger" @click="signOut">Sign out</cds-modal-footer-button>
-    </cds-modal-footer>
-  </cds-modal>
+  <AppModal :open="open" size="sm" :label="`Signed in as ${store.session.username}`" title="Account" @close="emit('update:open', false)">
+    <form class="pw" @submit.prevent="changePassword">
+      <h3 class="title-3">Change password</h3>
+      <div>
+        <label for="pw-cur" class="label">Current password</label>
+        <input id="pw-cur" v-model="current" type="password" class="input" autocomplete="current-password" required />
+      </div>
+      <div>
+        <label for="pw-new" class="label">New password</label>
+        <input id="pw-new" v-model="next" type="password" class="input" autocomplete="new-password" minlength="12" required />
+        <div class="help">At least 12 characters, not a common password.</div>
+      </div>
+      <div v-if="error" class="error" role="alert">{{ error }}</div>
+      <div><button class="btn btn-outline" type="submit" :disabled="busy">Change password</button></div>
+    </form>
+    <p class="hint">Authenticator app and backup codes are managed on the server with <code>manage.py setup_2fa</code>.</p>
+    <template #footer="{ close }">
+      <button type="button" class="btn btn-secondary" @click="close">Close</button>
+      <button type="button" class="btn btn-primary btn-danger" @click="signOut">Sign out</button>
+    </template>
+  </AppModal>
 </template>
 
 <style scoped>
 .pw { display: flex; flex-direction: column; gap: 1rem; margin-bottom: 1.5rem; }
-.error { color: var(--cds-text-error); }
-.hint { color: var(--cds-text-secondary); font-size: 0.875rem; padding-bottom: 1rem; }
+.error { color: var(--color-danger); }
+.hint { color: var(--color-ink-soft); font-size: 0.875rem; }
 </style>

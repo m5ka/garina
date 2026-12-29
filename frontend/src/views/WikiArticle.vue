@@ -8,7 +8,7 @@ import { formatDate } from '../lib/format.js'
 import { linkText } from '../lib/settings.js'
 import { renderArticle } from '../lib/markdown.js'
 import ArticleBody from '../components/ArticleBody.vue'
-import CdsIcon from '../components/CdsIcon.vue'
+import AppIcon from '../components/AppIcon.vue'
 import EntryLinkChip from '../components/EntryLinkChip.vue'
 
 const route = useRoute()
@@ -76,11 +76,11 @@ async function loadRevisions() {
     <template v-if="error">
       <p class="crumb"><RouterLink :to="{ name: 'wiki' }">Wiki</RouterLink></p>
       <p class="gone">{{ error }}</p>
-      <RouterLink v-if="missing && store.session.editor" :to="{ name: 'wiki-new', query: { title: String(route.params.slug).replace(/-/g, ' ') } }" class="cds--btn cds--btn--primary cds--btn--md">Write it&nbsp;<CdsIcon name="Edit" /></RouterLink>
+      <RouterLink v-if="missing && store.session.editor" :to="{ name: 'wiki-new', query: { title: String(route.params.slug).replace(/-/g, ' ') } }" class="btn btn-primary">Write it&nbsp;<AppIcon name="Edit" /></RouterLink>
     </template>
-    <cds-skeleton-text v-else-if="!article" paragraph lines="8"></cds-skeleton-text>
+    <div v-else-if="!article" class="skeleton" style="--lines: 8" role="status" aria-label="Loading"></div>
     <template v-else>
-      <nav v-if="hasContents" class="contents" aria-label="Contents">
+      <nav v-if="hasContents" class="toc" aria-label="Contents">
         <details :open="contentsOpen">
           <summary>Contents</summary>
           <ol>
@@ -94,19 +94,19 @@ async function loadRevisions() {
         <div class="bar">
           <p class="crumb"><RouterLink :to="{ name: 'wiki' }">Wiki</RouterLink><template v-if="tags.length"> / <RouterLink :to="{ name: 'wiki-category', params: { name: tags[0].name } }">{{ tags[0].name }}</RouterLink></template></p>
           <div class="button-row">
-            <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm" @click="random">Random article</button>
-            <RouterLink v-if="store.session.editor" :to="{ name: 'wiki-edit', params: { slug: article.slug } }" class="cds--btn cds--btn--primary cds--btn--sm">Edit&nbsp;<CdsIcon name="Edit" /></RouterLink>
+            <button type="button" class="btn btn-sm" @click="random">Random article</button>
+            <RouterLink v-if="store.session.editor" :to="{ name: 'wiki-edit', params: { slug: article.slug } }" class="btn btn-primary btn-sm">Edit&nbsp;<AppIcon name="Edit" /></RouterLink>
           </div>
         </div>
         <h1 class="title">{{ article.title }}</h1>
         <ArticleBody v-if="article.body" :article="rendered" />
         <p v-else class="gone">Nothing has been written here yet.</p>
 
-        <section v-if="article.entries.length" class="block">
+        <section v-if="article.entries.length" class="part">
           <h2>In the dictionary</h2>
           <div class="chips"><EntryLinkChip v-for="e in article.entries" :key="e.id" :link="e" /></div>
         </section>
-        <section v-if="tags.length" class="block categories">
+        <section v-if="tags.length" class="part categories">
           <h2>{{ tags.length === 1 ? 'Category' : 'Categories' }}</h2>
           <RouterLink v-for="t in tags" :key="t.id" :to="{ name: 'wiki-category', params: { name: t.name } }">{{ t.emoji }} {{ t.name }}</RouterLink>
         </section>
@@ -137,47 +137,46 @@ async function loadRevisions() {
 }
 .crumb {
   font-size: 0.875rem;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
 .title {
   margin: 0.5rem 0 1.25rem;
-  font-family: var(--garina-serif);
-  font-size: 2.625rem;
-  font-weight: 600;
+  font-size: 2.25rem;
+  font-weight: 700;
   line-height: 1.2;
   overflow-wrap: anywhere;
 }
 .gone {
   margin: 1rem 0;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
-.contents {
+.toc {
   margin-bottom: 1.5rem;
   font-size: 0.875rem;
 }
-.contents summary {
+.toc summary {
   padding: 0.5rem 0;
   font-weight: 600;
   cursor: pointer;
 }
-.contents ol {
+.toc ol {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.contents li {
+.toc li {
   padding: 0.25rem 0 0.25rem calc(var(--depth) * 1rem);
   line-height: 1.35;
 }
-.contents a {
+.toc a {
   text-decoration: none;
 }
-.contents a:hover {
+.toc a:hover {
   text-decoration: underline;
 }
 .number {
   margin-right: 0.25rem;
-  color: var(--cds-text-helper);
+  color: var(--color-ink-faint);
 }
 @media (min-width: 66rem) {
   .page.with-contents {
@@ -186,25 +185,22 @@ async function loadRevisions() {
     gap: 3rem;
     max-width: 67rem;
   }
-  .contents {
+  .toc {
     position: sticky;
-    top: calc(var(--garina-header-height) + 1.5rem);
+    top: calc(var(--spacing-header) + 1.5rem);
     align-self: start;
-    max-height: calc(100dvh - var(--garina-header-height) - 3rem);
+    max-height: calc(100dvh - var(--spacing-header) - 3rem);
     overflow-y: auto;
   }
 }
-.block {
+.part {
   clear: both;
   margin-top: 2.5rem;
 }
-.block h2 {
+.part h2 {
   margin-bottom: 0.5rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--cds-text-secondary);
+  font-size: 0.875rem;
+  font-weight: 700;
 }
 .chips {
   display: flex;
@@ -216,8 +212,9 @@ async function loadRevisions() {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.25rem 1rem;
-  padding: 0.625rem 0.75rem;
-  background: var(--cds-layer-01);
+  padding: 0.625rem 1.25rem;
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
   font-size: 0.875rem;
 }
 .categories h2 {
@@ -234,19 +231,16 @@ async function loadRevisions() {
   gap: 1rem;
   margin-top: 1rem;
   font-size: 0.75rem;
-  color: var(--cds-text-helper);
+  color: var(--color-ink-faint);
 }
 .meta-list {
   margin-top: 0.5rem;
   font-size: 0.75rem;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
 .linklike {
-  padding: 0;
-  border: 0;
   background: none;
-  color: var(--cds-link-primary);
-  font: inherit;
+  color: var(--color-link);
   text-decoration: underline;
   cursor: pointer;
 }

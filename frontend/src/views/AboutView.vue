@@ -4,7 +4,7 @@ import { api } from '../lib/api.js'
 import { store } from '../lib/store.js'
 import { formatYear } from '../lib/format.js'
 import { oderian } from '../lib/settings.js'
-import CdsIcon from '../components/CdsIcon.vue'
+import AppIcon from '../components/AppIcon.vue'
 
 const stats = ref(null)
 onMounted(async () => {
@@ -64,8 +64,8 @@ const total = computed(() => months.value.reduce((a, b) => a + b.count, 0))
     </div>
 
     <section>
-      <h2 class="cds--type-heading-03">Periods</h2>
-      <table class="periods">
+      <h2 class="title-2">Periods</h2>
+      <table class="sheet">
         <thead><tr><th>period</th><th>dates</th><th colspan="2">words first attested</th></tr></thead>
         <tbody>
           <tr v-for="p in periodCounts" :key="p.slug" :class="`period-${p.slug}`">
@@ -79,7 +79,7 @@ const total = computed(() => months.value.reduce((a, b) => a + b.count, 0))
     </section>
 
     <section v-if="store.meta.varieties.length || store.session.editor">
-      <h2 class="cds--type-heading-03">Varieties</h2>
+      <h2 class="title-2">Varieties</h2>
       <p class="sub">Some words or meanings belong to a variety of Oderian beside the standard language, or have another form in it.</p>
       <ul v-if="store.meta.varieties.length" class="varieties">
         <li v-for="v in store.meta.varieties" :key="v.id">
@@ -88,11 +88,11 @@ const total = computed(() => months.value.reduce((a, b) => a + b.count, 0))
           <p v-if="v.excerpt">{{ v.excerpt }}</p>
         </li>
       </ul>
-      <RouterLink v-if="store.session.editor" :to="{ name: 'variety-new' }" class="cds--btn cds--btn--tertiary cds--btn--sm">Add a variety&nbsp;<CdsIcon name="Add" /></RouterLink>
+      <RouterLink v-if="store.session.editor" :to="{ name: 'variety-new' }" class="btn btn-outline btn-sm">Add a variety&nbsp;<AppIcon name="Add" /></RouterLink>
     </section>
 
     <section v-if="months.length">
-      <h2 class="cds--type-heading-03">How the lexicon grew</h2>
+      <h2 class="title-2">How the lexicon grew</h2>
       <p class="sub">Words coined per month, from the first entry ({{ monthLabel(months[0].month) }}) to now: {{ total.toLocaleString('en-GB') }} dated words in all.</p>
       <div class="chart" role="img" :aria-label="`Bar chart of words coined per month, peaking at ${maxMonth} in one month`">
         <div v-for="m in months" :key="m.month" class="col" :title="`${monthLabel(m.month)}: ${m.count} words`">
@@ -106,29 +106,28 @@ const total = computed(() => months.value.reduce((a, b) => a + b.count, 0))
     </section>
 
     <section>
-      <h2 class="cds--type-heading-03">Reading an entry</h2>
+      <h2 class="title-2">Reading an entry</h2>
       <dl class="legend">
         <dt>𐌀𐌁𐌂</dt><dd>The word in the Etruscan alphabet (rasnas), generated from the spelling.</dd>
-        <dt>Period bar</dt><dd>Filled cells show the periods in which the word or meaning is attested. A meaning newer than the word itself is marked with its period.</dd>
+        <dt>Diamonds</dt><dd>The four periods, from Classical to Neo-Oderian. Filled diamonds show the periods in which the word or meaning is attested. A meaning newer than the word itself is marked with its period.</dd>
         <dt>(poetic)</dt><dd>Labels before a meaning describe its register, connotation, grammar or variety.</dd>
         <dt>Varieties</dt><dd>A variety’s name below a word shows that the word belongs to it, or what its form is there; before a meaning, that only that variety has it. The name leads to a page about it. The word list can be shown in a variety: choose it among the filters.</dd>
         <dt>[+DAT]</dt><dd>Grammatical notes in brackets, such as the case a word takes.</dd>
-        <dt>Search</dt><dd>Search for Oderian words or English meanings; accents are optional. Press <kbd>/</kbd> to jump to the search box and use the arrow keys to move through results.</dd>
+        <dt>Search</dt><dd>Search for Oderian words or English meanings; accents are optional. Press <kbd>/</kbd> to jump to the search box and use the arrow keys to move through the words, and Enter to open one. In an open entry, <kbd>←</kbd> and <kbd>→</kbd> lead to the words before and after it.</dd>
       </dl>
     </section>
   </div>
 </template>
 
-<style scoped lang="scss">
+<style scoped>
 .page {
   max-width: 56rem;
   margin: 0 auto;
   padding: 2.5rem 1.5rem 4rem;
 }
 .title {
-  font-family: var(--garina-serif);
-  font-size: 2.625rem;
-  font-weight: 600;
+  font-size: 2.25rem;
+  font-weight: 700;
 }
 .lead {
   margin: 1rem 0 2rem;
@@ -139,22 +138,21 @@ const total = computed(() => months.value.reduce((a, b) => a + b.count, 0))
 .tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-  gap: 1px;
-  background: var(--garina-grid-line);
-  border: 1px solid var(--garina-grid-line);
+  gap: 0.75rem;
   margin-bottom: 3rem;
 }
 .tile {
-  background: var(--cds-layer-01);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
   padding: 1rem 1.25rem;
   display: flex;
   flex-direction: column;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
 .big {
   font-size: 2rem;
-  font-weight: 300;
-  color: var(--cds-text-primary);
+  font-weight: 700;
+  color: var(--color-ink);
 }
 section {
   margin-bottom: 3rem;
@@ -163,23 +161,8 @@ h2 {
   margin-bottom: 0.75rem;
 }
 .sub {
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
   margin-bottom: 1rem;
-}
-.periods {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.875rem;
-}
-.periods th,
-.periods td {
-  border: 1px solid var(--garina-grid-line);
-  padding: 0.375rem 0.75rem;
-  text-align: left;
-}
-.periods th {
-  background: var(--garina-gutter);
-  font-weight: 600;
 }
 .num {
   text-align: right !important;
@@ -191,25 +174,23 @@ h2 {
 .bar {
   display: block;
   height: 0.75rem;
+  border-radius: 1rem;
   background: var(--period);
 }
 .varieties {
   margin: 0 0 1rem;
   padding: 0;
   list-style: none;
-  li {
-    padding: 0.625rem 0;
-    border-top: 1px solid var(--garina-grid-line);
-  }
+  li { padding: 0.5rem 0; }
   .count {
     margin-left: 0.5rem;
     font-size: 0.75rem;
-    color: var(--cds-text-helper);
+    color: var(--color-ink-faint);
   }
   p {
     margin-top: 0.125rem;
     font-size: 0.875rem;
-    color: var(--cds-text-secondary);
+    color: var(--color-ink-soft);
   }
 }
 .chart {
@@ -217,9 +198,10 @@ h2 {
   align-items: flex-end;
   gap: 2px;
   height: 12rem;
-  padding: 0.5rem;
-  background: var(--cds-layer-01);
-  border-bottom: 1px solid var(--cds-border-strong-01);
+  padding: 1rem 1rem 0;
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  overflow: hidden;
 }
 .col {
   flex: 1;
@@ -228,19 +210,20 @@ h2 {
   align-items: flex-end;
 }
 .col:hover .colbar {
-  background: var(--cds-link-primary-hover, #0043ce);
+  background: var(--color-link-hover);
 }
 .colbar {
   display: block;
   width: 100%;
-  background: var(--cds-interactive, #0f62fe);
+  border-radius: 0.25rem 0.25rem 0 0;
+  background: var(--color-accent);
   min-height: 1px;
 }
 .axis {
   display: flex;
   justify-content: space-between;
   font-size: 0.75rem;
-  color: var(--cds-text-helper);
+  color: var(--color-ink-faint);
   margin-top: 0.25rem;
 }
 .legend {
@@ -252,11 +235,12 @@ h2 {
   font-weight: 600;
 }
 .legend dt:first-child {
-  font-family: var(--garina-etruscan);
+  font-family: var(--font-rasnas);
 }
 kbd {
-  font-family: var(--garina-mono);
-  border: 1px solid var(--cds-border-strong-01);
-  padding: 0 0.25rem;
+  font-family: var(--font-data);
+  border: 1px solid var(--color-line-strong);
+  border-radius: 0.375rem;
+  padding: 0 0.375rem;
 }
 </style>

@@ -7,7 +7,7 @@ from django.db.models import (
     Case, Count, Exists, F, IntegerField, OuterRef, Q, Subquery, TextField, Value, When,
 )
 from django.db.models.fields.json import KeyTextTransform
-from django.db.models.functions import Coalesce, Length, Lower, NullIf, StrIndex, Substr, TruncMonth
+from django.db.models.functions import Coalesce, Left, Length, Lower, NullIf, StrIndex, Substr, TruncMonth
 from django.db import IntegrityError, transaction
 from django.conf import settings
 from django.shortcuts import get_object_or_404
@@ -468,6 +468,39 @@ def list_entries(request, f: Query[EntryFilters]):
             row["needs_review"] = False
         items.append(row)
     return {"count": count, "offset": offset, "items": items}
+
+
+@router.get("/letters", response=dict[str, int])
+def list_letters(request, f: Query[EntryFilters]):
+    """{first letter: how many entries}, in order, under the same filters but ``starts``."""
+    f.starts, f.sort = "", DEFAULT_SORT
+    _, key = _word_columns(f)
+    first = filtered_entries(request, f).values_list(Left(key, 1), flat=True)
+    return Counter(letter for letter in first if letter.isalpha())
+
+
+@router.get("/emoji-uses", response=list[str], auth=editor_auth)
+def emoji_uses(request, q: str = "", typing: bool = False):
+    """The emoji that meanings with one of these words have, the most fitting first. While they are
+    being typed: with every one of them, the last of which may be only the beginning of a word."""
+    words = list(dict.fromkeys(re.findall(r"[^\W\d_]+", q[:200].lower())))[:6]
+    if not words:
+        return []
+    whole = [re.compile(rf"\b{word}(s|es)?\b") for word in words]
+    begun = re.compile(rf"\b{words[-1]}") if typing and len(words[-1]) > 1 else None
+    either = Q()
+    for word in words:
+        either |= Q(text__icontains=word)
+    scores = Counter()
+    for text, emoji in Gloss.objects.filter(either).exclude(emoji="").values_list("text", "emoji"):
+        text = text.lower()
+        found = [bool(p.search(text)) for p in whole]
+        if typing and not all(found):
+            if all(found[:-1]) and begun and begun.search(text):
+                scores[emoji] += 1
+        elif any(found):
+            scores[emoji] += 100 * sum(found)  # whole words come before any number of beginnings
+    return [emoji for emoji, _ in scores.most_common(16)]
 
 
 @router.get("/entries/random", response=EntryLink)

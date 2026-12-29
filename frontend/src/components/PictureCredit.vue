@@ -39,6 +39,6 @@ const source = computed(() => sourceName(props.picture.source_url))
 }
 .no-licence {
   margin-left: 0.35rem;
-  color: var(--cds-text-error);
+  color: var(--color-danger);
 }
 </style>

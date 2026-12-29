@@ -3,7 +3,7 @@ import { askConfirm } from '../lib/confirm.js'
 import { computed, reactive, ref } from 'vue'
 import { api } from '../lib/api.js'
 import { store, loadMeta, toast } from '../lib/store.js'
-import CdsIcon from '../components/CdsIcon.vue'
+import AppIcon from '../components/AppIcon.vue'
 import { titleName } from '../lib/wiktionary.js'
 
 const filter = ref('')
@@ -92,7 +92,7 @@ const restore = (l) => run(() => api.post(`/languages/${l.id}/restore`), `${l.na
 
 <template>
   <div class="page">
-    <h1 class="cds--type-heading-04">Languages</h1>
+    <h1 class="title-1">Languages</h1>
     <p class="lead">
       Source languages of borrowed and calqued words, as found at the start of etymologies (“romani ćhaj”, “calque latin …”),
       and the languages of cognates.
@@ -100,7 +100,7 @@ const restore = (l) => run(() => api.post(`/languages/${l.id}/restore`), `${l.na
       Cognates link to Wiktionary under the language’s <em>Wiktionary name</em>.
     </p>
 
-    <input v-model="filter" class="cds--text-input filter" placeholder="Filter languages…" aria-label="Filter languages" />
+    <input v-model="filter" class="input filter-input" placeholder="Filter languages…" aria-label="Filter languages" />
     <table class="sheet">
       <thead><tr><th>language</th><th class="num" title="Words inherited, borrowed or calqued from it">words</th><th class="num" title="Words with a cognate in it">cognates</th><th>Wiktionary</th><th>merge into</th><th></th></tr></thead>
       <tbody>
@@ -108,22 +108,22 @@ const restore = (l) => run(() => api.post(`/languages/${l.id}/restore`), `${l.na
           <td>
             <template v-if="editing === l.id">
               <div class="edit-form" @keydown.esc="editing = null">
-                <label class="cds--label" :for="`ln-${l.id}`">Name</label>
-                <input :id="`ln-${l.id}`" v-model="draftName" class="cds--text-input" @keydown.enter="rename(l)" />
-                <span class="cds--label" :id="`la-${l.id}`">Other names and abbreviations</span>
+                <label class="label" :for="`ln-${l.id}`">Name</label>
+                <input :id="`ln-${l.id}`" v-model="draftName" class="input" @keydown.enter="rename(l)" />
+                <span class="label" :id="`la-${l.id}`">Other names and abbreviations</span>
                 <div class="alias-chips" role="group" :aria-labelledby="`la-${l.id}`">
-                  <span v-for="(a, i) in draft.aliases" :key="a" class="cds--tag cds--tag--md alias-chip">
-                    <span class="cds--tag__label">{{ a }}</span>
-                    <button type="button" class="alias-remove" :title="`Remove ${a}`" :aria-label="`Remove ${a}`" @click="draft.aliases.splice(i, 1)"><CdsIcon name="Close" /></button>
+                  <span v-for="(a, i) in draft.aliases" :key="a" class="chip alias-chip">
+                    {{ a }}
+                    <button type="button" class="alias-remove" :title="`Remove ${a}`" :aria-label="`Remove ${a}`" @click="draft.aliases.splice(i, 1)"><AppIcon name="Close" /></button>
                   </span>
                   <span class="alias-add">
-                    <input v-model="newAlias" class="cds--text-input" placeholder="e.g. fr" :aria-label="`Add another name for ${draftName || l.name}`" @keydown.enter.prevent="addAlias" />
-                    <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm" :disabled="!newAlias.trim()" @click="addAlias"><CdsIcon name="Add" />&nbsp;Add</button>
+                    <input v-model="newAlias" class="input" placeholder="e.g. fr" :aria-label="`Add another name for ${draftName || l.name}`" @keydown.enter.prevent="addAlias" />
+                    <button type="button" class="btn btn-sm" :disabled="!newAlias.trim()" @click="addAlias"><AppIcon name="Add" />&nbsp;Add</button>
                   </span>
                 </div>
                 <p class="field-hint">Etymologies naming the language this way (“calque fr oxygène”) are linked to it, now and in future imports.</p>
-                <label class="cds--label" :for="`lw-${l.id}`">Wiktionary name</label>
-                <input :id="`lw-${l.id}`" v-model="draft.wiktionary_name" class="cds--text-input" :placeholder="titleName(draftName)" @keydown.enter="rename(l)" />
+                <label class="label" :for="`lw-${l.id}`">Wiktionary name</label>
+                <input :id="`lw-${l.id}`" v-model="draft.wiktionary_name" class="input" :placeholder="titleName(draftName)" @keydown.enter="rename(l)" />
                 <label class="check">
                   <input v-model="draft.strip_marks" type="checkbox" />
                   <span>Leave length marks out of links (<em>mālum</em> → <em>malum</em>, as for Latin)</span>
@@ -133,8 +133,8 @@ const restore = (l) => run(() => api.post(`/languages/${l.id}/restore`), `${l.na
                   <span>An ancestor of Oderian (like Proto-Indo-European): its words are <em>inherited</em>, not borrowed</span>
                 </label>
                 <span class="edit-buttons">
-                  <button class="cds--btn cds--btn--primary cds--btn--sm" :disabled="!draftName.trim()" @click="rename(l)">Save</button>
-                  <button class="cds--btn cds--btn--ghost cds--btn--sm" @click="editing = null">Cancel</button>
+                  <button class="btn btn-primary btn-sm" :disabled="!draftName.trim()" @click="rename(l)">Save</button>
+                  <button class="btn btn-sm" @click="editing = null">Cancel</button>
                 </span>
               </div>
             </template>
@@ -168,13 +168,13 @@ const restore = (l) => run(() => api.post(`/languages/${l.id}/restore`), `${l.na
               placeholder="choose a language…"
               :options="targets.filter((t) => t.id !== l.id).map((t) => ({ value: t.id, label: t.name }))"
             />
-            <button class="cds--btn cds--btn--tertiary cds--btn--sm" :disabled="!mergeTarget[l.id]" @click="merge(l)">Merge</button>
+            <button class="btn btn-outline btn-sm" :disabled="!mergeTarget[l.id]" @click="merge(l)">Merge</button>
             </div>
           </td>
           <td class="actions">
-            <button class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only" :title="`Edit ${l.name}: name, other names, Wiktionary name`" @click="startRename(l)"><CdsIcon name="Edit" /></button>
-            <button v-if="l.ignored" class="cds--btn cds--btn--ghost cds--btn--sm" :title="`Treat ${l.name} as a borrowing source again`" @click="restore(l)">Restore</button>
-            <button v-else-if="l.entry_count" class="cds--btn cds--btn--ghost cds--btn--sm cds--btn--icon-only" :title="`Ignore ${l.name}: not a source language`" @click="ignore(l)"><CdsIcon name="TrashCan" /></button>
+            <button class="btn btn-sm btn-icon" :title="`Edit ${l.name}: name, other names, Wiktionary name`" @click="startRename(l)"><AppIcon name="Edit" /></button>
+            <button v-if="l.ignored" class="btn btn-sm" :title="`Treat ${l.name} as a borrowing source again`" @click="restore(l)">Restore</button>
+            <button v-else-if="l.entry_count" class="btn btn-sm btn-icon" :title="`Ignore ${l.name}: not a source language`" @click="ignore(l)"><AppIcon name="TrashCan" /></button>
           </td>
         </tr>
         <tr v-if="!active.length"><td colspan="6" class="none">No languages{{ filter ? ' match' : ' yet' }}.</td></tr>
@@ -182,12 +182,12 @@ const restore = (l) => run(() => api.post(`/languages/${l.id}/restore`), `${l.na
     </table>
 
     <section v-if="ignored.length" class="ignored">
-      <h2 class="cds--type-heading-02">Ignored</h2>
+      <h2 class="title-3">Ignored</h2>
       <p class="lead">Not treated as source languages: imports and “Detect in etymology” skip them.</p>
       <ul>
         <li v-for="l in ignored" :key="l.id">
           {{ l.name }}<span v-if="l.aliases.length" class="aliases">also {{ l.aliases.join(', ') }}</span>
-          <button class="cds--btn cds--btn--ghost cds--btn--sm" @click="restore(l)">Restore and relink</button>
+          <button class="btn btn-sm" @click="restore(l)">Restore and relink</button>
         </li>
       </ul>
     </section>
@@ -202,30 +202,14 @@ const restore = (l) => run(() => api.post(`/languages/${l.id}/restore`), `${l.na
 }
 .lead {
   margin: 0.5rem 0 1.5rem;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
-.filter {
+.filter-input {
   margin-bottom: 0.5rem;
   max-width: 20rem;
 }
-.sheet {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.875rem;
-}
-.sheet th,
-.sheet td {
-  border: 1px solid var(--garina-grid-line);
-  padding: 0.25rem 0.5rem;
-  text-align: left;
-  vertical-align: middle;
-}
-.sheet th {
-  background: var(--garina-gutter);
-  font-weight: 600;
-}
 .sheet a {
-  color: var(--cds-link-primary);
+  color: var(--color-link);
 }
 .num {
   text-align: right !important;
@@ -233,7 +217,7 @@ const restore = (l) => run(() => api.post(`/languages/${l.id}/restore`), `${l.na
 }
 .aliases {
   margin-left: 0.5rem;
-  color: var(--cds-text-helper);
+  color: var(--color-ink-faint);
   font-size: 0.75rem;
 }
 .merge {
@@ -244,8 +228,8 @@ const restore = (l) => run(() => api.post(`/languages/${l.id}/restore`), `${l.na
 .merge-target {
   width: 13rem;
 }
-.merge .cds--btn,
-.rename .cds--btn {
+.merge .btn,
+.rename .btn {
   min-height: 2rem;
   padding-block: 0;
   align-items: center;
@@ -260,7 +244,7 @@ const restore = (l) => run(() => api.post(`/languages/${l.id}/restore`), `${l.na
   white-space: nowrap;
 }
 .none {
-  color: var(--cds-text-helper);
+  color: var(--color-ink-faint);
 }
 .ignored {
   margin-top: 2.5rem;
@@ -278,18 +262,18 @@ const restore = (l) => run(() => api.post(`/languages/${l.id}/restore`), `${l.na
   font-weight: 600;
 }
 .zero {
-  color: var(--cds-text-disabled);
+  color: var(--color-ink-ghost);
 }
 .wikt {
   font-size: 0.8125rem;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
   white-space: nowrap;
 }
 .tag {
   margin-left: 0.375rem;
   padding: 0 0.375rem;
   border-radius: 0.5rem;
-  background: var(--cds-layer-accent-01);
+  background: var(--color-fill);
   font-size: 0.6875rem;
 }
 .edit-form {
@@ -297,7 +281,7 @@ const restore = (l) => run(() => api.post(`/languages/${l.id}/restore`), `${l.na
   gap: 0.25rem;
   min-width: 16rem;
 }
-.edit-form .cds--label {
+.edit-form .label {
   margin: 0.25rem 0 0;
 }
 .edit-form .check {
@@ -306,10 +290,10 @@ const restore = (l) => run(() => api.post(`/languages/${l.id}/restore`), `${l.na
   align-items: flex-start;
   margin-top: 0.375rem;
   font-size: 0.75rem;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
 .edit-form .check input {
-  accent-color: var(--cds-interactive, var(--cds-focus));
+  accent-color: var(--color-accent);
 }
 .edit-buttons {
   display: flex;
@@ -330,30 +314,25 @@ const restore = (l) => run(() => api.post(`/languages/${l.id}/restore`), `${l.na
 .alias-remove {
   display: inline-flex;
   padding: 0.125rem;
-  border: 0;
   border-radius: 50%;
   background: none;
   color: inherit;
   cursor: pointer;
 }
 .alias-remove:hover {
-  background: var(--cds-layer-hover-01, rgba(0, 0, 0, 0.08));
-}
-.alias-remove:focus-visible {
-  outline: 2px solid var(--cds-focus);
+  background: var(--color-hover);
 }
 .alias-add {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
 }
-.alias-add .cds--text-input {
+.alias-add .input {
   width: 9rem;
   height: 2rem;
 }
 .field-hint {
-  margin: 0;
   font-size: 0.75rem;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
 </style>

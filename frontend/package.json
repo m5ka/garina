@@ -3,6 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
+  "packageManager": "pnpm@12.29.0",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -10,28 +11,27 @@
     "test": "node --test \"src/lib/*.test.js\""
   },
   "dependencies": {
-    "@carbon/icon-helpers": "^10.87.0",
-    "@carbon/icons": "^11.94.0",
-    "@carbon/styles": "^1.122.0",
-    "@carbon/web-components": "^2.70.0",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-markdown": "^6.5.3",
     "@codemirror/language": "^6.13.1",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.4",
-    "@fontsource/ibm-plex-mono": "^5.3.2",
-    "@fontsource/ibm-plex-sans": "^5.3.1",
-    "@fontsource/ibm-plex-serif": "^5.3.1",
+    "@fontsource-variable/alegreya": "^6.0.1",
+    "@fontsource-variable/grenze-gotisch": "^6.0.1",
     "@fontsource/noto-sans-old-italic": "^5.3.1",
     "@lezer/highlight": "^1.2.5",
+    "@lucide/vue": "^1.96.0",
     "dompurify": "^3.5.1",
+    "emojilib": "^4.0.3",
     "marked": "^18.4.2",
+    "unicode-emoji-json": "^0.9.0",
     "vue": "^3.5.47",
     "vue-router": "^5.7.2"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
     "@vitejs/plugin-vue": "^6.1.1",
-    "sass-embedded": "^1.109.0",
+    "tailwindcss": "^4.3.5",
     "vite": "^8.4.4"
   }
 }

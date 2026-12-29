@@ -8,7 +8,7 @@ import { setTitle } from '../lib/title.js'
 import { linkText } from '../lib/settings.js'
 import { renderArticle } from '../lib/markdown.js'
 import ArticleBody from '../components/ArticleBody.vue'
-import CdsIcon from '../components/CdsIcon.vue'
+import AppIcon from '../components/AppIcon.vue'
 
 const route = useRoute()
 const variety = ref(null)
@@ -45,11 +45,11 @@ const rendered = computed(() => renderArticle(variety.value.body, {
       <p class="crumb"><RouterLink :to="{ name: 'about' }">About</RouterLink></p>
       <p class="gone">{{ error }}</p>
     </template>
-    <cds-skeleton-text v-else-if="!variety" paragraph lines="8"></cds-skeleton-text>
+    <div v-else-if="!variety" class="skeleton" style="--lines: 8" role="status" aria-label="Loading"></div>
     <article v-else>
       <div class="bar">
         <p class="crumb"><RouterLink :to="{ name: 'about' }">About</RouterLink> / Varieties</p>
-        <RouterLink v-if="store.session.editor" :to="{ name: 'variety-edit', params: { slug: variety.slug } }" class="cds--btn cds--btn--primary cds--btn--sm">Edit&nbsp;<CdsIcon name="Edit" /></RouterLink>
+        <RouterLink v-if="store.session.editor" :to="{ name: 'variety-edit', params: { slug: variety.slug } }" class="btn btn-primary btn-sm">Edit&nbsp;<AppIcon name="Edit" /></RouterLink>
       </div>
       <h1 class="title">{{ variety.name }}</h1>
       <ArticleBody v-if="variety.body" :article="rendered" />
@@ -77,19 +77,18 @@ const rendered = computed(() => renderArticle(variety.value.body, {
 }
 .crumb {
   font-size: 0.875rem;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
 .title {
   margin: 0.5rem 0 1.25rem;
-  font-family: var(--garina-serif);
-  font-size: 2.625rem;
-  font-weight: 600;
+  font-size: 2.25rem;
+  font-weight: 700;
   line-height: 1.2;
   overflow-wrap: anywhere;
 }
 .gone {
   margin: 1rem 0;
-  color: var(--cds-text-secondary);
+  color: var(--color-ink-soft);
 }
 .words {
   clear: both;

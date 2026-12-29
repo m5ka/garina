@@ -1,8 +1,8 @@
 FROM node:24-alpine AS deps
-ENV IBM_TELEMETRY_DISABLED=true
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci
+COPY package.json pnpm-lock.yaml ./
+# corepack installs the pnpm version named in package.json
+RUN corepack enable && pnpm install --frozen-lockfile
 
 # --- development: Vite dev server, source bind-mounted -------------------------
 FROM deps AS dev
@@ -12,7 +12,7 @@ CMD ["node", "node_modules/vite/bin/vite.js", "--host", "0.0.0.0", "--port", "51
 # --- build the static site -------------------------------------------------------
 FROM deps AS build
 COPY . .
-RUN npm test && npm run build
+RUN pnpm test && pnpm build
 
 # --- production: Caddy serves the app and proxies the API -----------------------
 FROM caddy:2-alpine AS prod

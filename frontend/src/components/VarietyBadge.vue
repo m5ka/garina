@@ -15,19 +15,15 @@ defineProps({
   display: inline-block;
   padding: 0 0.625rem;
   border-radius: 0.75rem;
-  background: var(--cds-layer-accent-01);
-  color: var(--cds-text-primary);
+  background: var(--color-fill);
+  color: var(--color-ink);
   font-size: 0.75rem;
   line-height: 1.5rem;
   text-decoration: none;
   overflow-wrap: anywhere;
 }
 .variety-badge:hover {
-  background: var(--cds-layer-accent-hover-01, var(--cds-layer-hover-01));
+  background: var(--color-fill-strong);
   text-decoration: underline;
-}
-.variety-badge:focus-visible {
-  outline: 2px solid var(--cds-focus);
-  outline-offset: 1px;
 }
 </style>

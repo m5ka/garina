@@ -1,11 +1,11 @@
 <script setup>
-// In-app dropdown (Carbon look) instead of the browser's native <select> list.
+// In-app dropdown instead of the browser's native <select> list.
 //   <AppDropdown v-model="p.pos" :options="[{ value: 'noun', label: 'noun' }]" label="Part of speech" />
 // Keyboard: ↓/↑/Enter/Space open; ↓ ↑ Home End move; Enter/Space choose; Esc closes; typing jumps
 // to the first matching option (or filters, with `searchable`).
 // For typing a value with suggestions instead, see AppCombobox.
 import { computed, nextTick, ref, useId, watch } from 'vue'
-import CdsIcon from './CdsIcon.vue'
+import AppIcon from './AppIcon.vue'
 import OptionList from './OptionList.vue'
 import { fold, useFloatingMenu } from '../lib/floating.js'
 
@@ -18,6 +18,7 @@ const props = defineProps({
   id: { type: String, default: '' },
   size: { type: String, default: 'md' }, // sm | md | lg
   searchable: Boolean,
+  menuWidth: { type: Number, default: 160 }, // of the list, at least; else as wide as the field
   title: { type: String, default: '' },
 })
 const emit = defineEmits(['update:modelValue', 'change'])
@@ -31,7 +32,7 @@ const searchInput = ref(null)
 const active = ref(-1)
 const query = ref('')
 const menuEl = computed(() => list.value?.el)
-const { open, style, show, hide } = useFloatingMenu(field, menuEl)
+const { open, style, show, hide } = useFloatingMenu(field, menuEl, { minWidth: props.menuWidth })
 
 const selected = computed(() => props.options.find((o) => o.value === props.modelValue))
 const shown = computed(() => {
@@ -129,7 +130,7 @@ watch(query, () => {
 
 <template>
   <div class="app-dropdown" :class="`size-${size}`">
-    <label v-if="label" class="cds--label" :for="fieldId">{{ label }}</label>
+    <label v-if="label" class="label" :for="fieldId">{{ label }}</label>
     <button
       :id="fieldId"
       ref="field"
@@ -147,7 +148,7 @@ watch(query, () => {
       @keydown="onKeydown"
     >
       <span class="dd-value">{{ selected ? selected.label : placeholder }}</span>
-      <CdsIcon name="ChevronDown" class="dd-chevron" />
+      <AppIcon name="ChevronDown" class="dd-chevron" />
     </button>
     <OptionList
       v-if="open"
@@ -191,15 +192,13 @@ watch(query, () => {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  box-sizing: border-box; /* also outside #app, in a dialog */
   width: 100%;
   height: 2.5rem;
   padding: 0 0.75rem 0 1rem;
-  border: 0;
-  border-bottom: 1px solid var(--dd-border, var(--cds-border-strong-01));
-  background: var(--dd-bg, var(--cds-field));
-  color: var(--cds-text-primary);
-  font: inherit;
+  border: 1px solid var(--dd-border, var(--color-line-strong));
+  border-radius: var(--radius-control);
+  background: var(--dd-bg, var(--color-field));
+  color: var(--color-ink);
   font-size: 0.875rem;
   text-align: left;
   cursor: pointer;
@@ -214,14 +213,14 @@ watch(query, () => {
   height: 3rem;
 }
 .dd-field:hover {
-  background: var(--dd-bg-hover, var(--cds-field-hover));
+  background: var(--dd-bg-hover, var(--color-fill));
 }
 .dd-field:focus-visible,
 .dd-field.open {
-  outline-color: var(--cds-focus);
+  outline-color: var(--color-focus);
 }
 .dd-field.placeholder .dd-value {
-  color: var(--cds-text-placeholder);
+  color: var(--color-ink-faint);
 }
 .dd-value {
   flex: 1;
@@ -232,7 +231,7 @@ watch(query, () => {
 }
 .dd-chevron {
   flex: 0 0 auto;
-  color: var(--cds-icon-primary);
+  color: var(--color-ink);
   transition: transform 110ms;
 }
 .dd-field.open .dd-chevron {

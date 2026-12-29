@@ -1,6 +1,6 @@
 <script setup>
-// A row of cells, one per period, filled where the word or sense is attested,
-// like a spreadsheet row with conditional formatting.
+// A row of lozenges, one per period, filled where the word or sense is attested and
+// an outline where it is not; large, with the names and years of the periods.
 import { computed } from 'vue'
 import { store } from '../lib/store.js'
 import { formatYear } from '../lib/format.js'
@@ -36,44 +36,58 @@ const summary = computed(() => {
       :class="[`period-${c.slug}`, { on: c.on }]"
       :title="`${c.emoji} ${c.name} (${formatYear(c.start_year)} – ${formatYear(c.end_year)})`"
     >
-      <template v-if="showNames">{{ c.emoji }} {{ c.name }}</template>
+      <i class="mark"></i><template v-if="showNames"><b>{{ c.name }}</b><small>{{ formatYear(c.start_year) }}</small></template>
     </span>
   </span>
 </template>
 
-<style scoped lang="scss">
+<style scoped>
 .timeline {
+  --size: 0.5625rem;
   display: inline-flex;
-  gap: 2px;
+  gap: 0.375rem;
   vertical-align: middle;
 }
-.cell {
-  background: var(--cds-layer-accent-01, #e0e0e0);
+.mark {
+  display: block;
+  width: var(--size);
+  height: var(--size);
+  rotate: 45deg;
+  border: 1.5px solid var(--color-line-strong);
   border-radius: 1px;
 }
-.cell.on {
+.on .mark {
+  border-color: var(--period);
   background: var(--period);
 }
-.timeline--sm .cell {
-  width: 0.875rem;
-  height: 0.5rem;
-}
 .timeline--lg {
-  display: flex;
-  width: 100%;
-}
-.timeline--lg .cell {
-  flex: 1;
-  min-height: 0.375rem;
-  font-size: 0.75rem;
-  line-height: 1.5rem;
-  padding: 0 0.5rem;
-  color: var(--cds-text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.timeline--lg .cell.on {
-  color: #fff;
+  --size: 0.6875rem;
+  flex-wrap: wrap;
+  gap: 0.375rem 1.5rem;
+
+  .cell {
+    display: grid;
+    grid-template-columns: auto auto;
+    column-gap: 0.5rem;
+    align-items: center;
+    line-height: 1.25;
+    color: var(--color-ink-faint);
+  }
+  b {
+    font-weight: 400;
+  }
+  .on b {
+    color: var(--period);
+    font-weight: 700;
+  }
+  small {
+    grid-column: 2;
+    font-size: 0.8125rem;
+  }
+  /* not attested: as faint as the outline */
+  .cell:not(.on) {
+    color: var(--color-line-strong);
+    b { font-style: italic; }
+  }
 }
 </style>

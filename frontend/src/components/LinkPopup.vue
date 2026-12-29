@@ -7,7 +7,7 @@ import { superscript } from '../lib/format.js'
 import { respelled } from '../lib/settings.js'
 import { linkTarget, plainLinkText, webUrl } from '../lib/mdlink.js'
 import AppCombobox from './AppCombobox.vue'
-import CdsIcon from './CdsIcon.vue'
+import AppIcon from './AppIcon.vue'
 
 const props = defineProps({
   kind: { type: String, default: 'entry' }, // entry | article | web
@@ -86,11 +86,11 @@ const current = computed(() => (target.value && linkTarget(target.value).kind ==
     <p v-if="existing && kind !== 'web' && current" class="current">Leads to <strong>{{ current }}</strong></p>
     <div class="target">
       <template v-if="kind === 'web'">
-        <label class="cds--label" for="lp-url">Address</label>
-        <input id="lp-url" v-model="url" class="cds--text-input" placeholder="https://…" autocomplete="off" spellcheck="false" />
+        <label class="label" for="lp-url">Address</label>
+        <input id="lp-url" v-model="url" class="input" placeholder="https://…" autocomplete="off" spellcheck="false" />
       </template>
       <template v-else>
-        <label class="cds--label" for="lp-find">{{ kind === 'entry' ? 'Word or meaning' : 'Article' }}</label>
+        <label class="label" for="lp-find">{{ kind === 'entry' ? 'Word or meaning' : 'Article' }}</label>
         <AppCombobox
           id="lp-find"
           :key="kind"
@@ -103,15 +103,15 @@ const current = computed(() => (target.value && linkTarget(target.value).kind ==
       </template>
     </div>
     <div>
-      <label class="cds--label" for="lp-text">Text shown</label>
-      <input id="lp-text" v-model="text" class="cds--text-input" :placeholder="kind === 'web' ? 'the address' : kind === 'entry' ? 'the word itself' : 'the article’s title'" autocomplete="off" spellcheck="false" />
+      <label class="label" for="lp-text">Text shown</label>
+      <input id="lp-text" v-model="text" class="input" :placeholder="kind === 'web' ? 'the address' : kind === 'entry' ? 'the word itself' : 'the article’s title'" autocomplete="off" spellcheck="false" />
     </div>
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
     <div class="popup-buttons">
-      <button v-if="existing || kind === 'web'" type="submit" class="cds--btn cds--btn--primary cds--btn--sm">{{ existing ? 'Update' : 'Insert' }}</button>
-      <button v-if="existing" type="button" class="cds--btn cds--btn--ghost cds--btn--sm" @click="emit('remove')">Remove link</button>
-      <button type="button" class="cds--btn cds--btn--ghost cds--btn--sm" @click="emit('close')">Cancel</button>
-      <a v-if="existing" :href="href" target="_blank" rel="noopener noreferrer" class="open">Open<CdsIcon name="Launch" /></a>
+      <button v-if="existing || kind === 'web'" type="submit" class="btn btn-primary btn-sm">{{ existing ? 'Update' : 'Insert' }}</button>
+      <button v-if="existing" type="button" class="btn btn-sm" @click="emit('remove')">Remove link</button>
+      <button type="button" class="btn btn-sm" @click="emit('close')">Cancel</button>
+      <a v-if="existing" :href="href" target="_blank" rel="noopener noreferrer" class="open">Open<AppIcon name="Launch" /></a>
     </div>
   </form>
 </template>

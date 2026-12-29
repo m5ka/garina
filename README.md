@@ -6,8 +6,8 @@ A searchable, editable dictionary of Oderian, from Classical Oderian (ca. 600 BC
 - `frontend/`: Vue 3 + Vite with the Carbon Design System
 - `mcp-server/`: lets AI assistants look words up (see [AI assistants](#ai-assistants-mcp))
 
-Anyone can browse and search. Only editors who have signed in with a password **and** an
-authenticator-app code can change anything. There is no public registration.
+Anyone can browse and search. Only editors who have signed in with a password **and** a
+second factor (an authenticator-app or emailed code) can change anything. There is no public registration.
 
 ## Data model
 
@@ -426,6 +426,8 @@ Accounts are created only on the server:
 ```sh
 uv run python manage.py create_editor maria          # add --admin for Django admin access
 uv run python manage.py setup_2fa maria              # replace a lost authenticator, new backup codes
+uv run python manage.py create_editor jonas --email jonas@example.org   # codes by email instead
+uv run python manage.py setup_2fa jonas --email jonas@example.org       # switch an account to email
 uv run python manage.py changepassword maria
 ```
 
@@ -433,13 +435,43 @@ uv run python manage.py changepassword maria
 then prints ten one-time backup codes.
 
 Signing in is two steps. After the password, the session only remembers a “pending” user for five
-minutes. The user is logged in only after a valid TOTP or backup code. All write endpoints require a
+minutes. The user is logged in only after a valid authenticator, email or backup code. All write endpoints require a
 verified second factor and a CSRF token. Failed attempts are throttled for 15 minutes: 5 for an
 account from one address, 50 for an account from anywhere (so nobody can lock an editor out from
 elsewhere), and 20 per address. Failed sign-ins and lockouts are logged. The Django admin at
 `/admin/` (development only, or with `GARINA_ENABLE_ADMIN=1`) also requires the second factor.
 
 In the app, sign-in sits behind the small lock icon at the top right.
+
+### Sign-in codes by email
+
+For an editor without an authenticator app, `--email` makes the second step a code sent to them. An
+account uses one method at a time: setting up either one replaces the other and the backup codes. Both
+commands first send a code to the address and ask for it.
+
+This is weaker than an authenticator app, because whoever can read the mailbox can read the codes. The
+editor should have two-factor sign-in on the mailbox itself, and a different password there. For the
+same reason, never add password resets by email. The address can only be changed on the server.
+
+Codes are sent only after a correct password, at most once a minute per account. They work once, for five
+minutes. If the email can't be sent, the editor can still use a backup code, and the error is logged.
+
+It needs a mail server that speaks SMTP with STARTTLS. With Amazon SES:
+
+1. Verify the sending domain (with DKIM). While the SES account is in the sandbox, verify each editor's
+   address too.
+2. Create SMTP credentials in the same region (they are not ordinary AWS access keys), and limit their
+   IAM user to `ses:SendRawEmail` with a condition on `ses:FromAddress`.
+3. Set these variables (in Coolify, under Environment Variables) and redeploy:
+
+| variable | |
+|---|---|
+| `GARINA_EMAIL_HOST` | e.g. `email-smtp.eu-central-1.amazonaws.com` |
+| `GARINA_EMAIL_PORT` | default `587` |
+| `GARINA_EMAIL_USER`, `GARINA_EMAIL_PASSWORD` | the SMTP credentials |
+| `GARINA_EMAIL_FROM` | the sender, e.g. `noreply@example.org` |
+
+In development, without `GARINA_EMAIL_HOST`, emails are printed in the backend's console.
 
 ### Turning two-factor sign-in off for local development
 
@@ -465,6 +497,7 @@ Environment variables:
 | `GARINA_DB_PATH` | SQLite file (default `backend/db.sqlite3`) |
 | `GARINA_STATIC_ROOT`, `GARINA_CACHE_DIR` | optional paths |
 | `GARINA_REQUIRE_2FA` | leave unset (on); `0` only for local development |
+| `GARINA_EMAIL_*` | optional, for [sign-in codes by email](#sign-in-codes-by-email) |
 | `GARINA_WIKTIONARY_ONLINE` | `0` stops all requests to Wiktionary (default on; always off in tests) |
 | `GARINA_WIKTIONARY_CONTACT` | optional address or URL added to the requests' generic user agent |
 | `GARINA_ENABLE_ADMIN=1` | serve the Django admin in production (off by default; keep it behind an allowlist) |

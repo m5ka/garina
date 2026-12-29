@@ -416,7 +416,7 @@ const cognateActions = (c) => [
   { label: 'Move down', icon: 'ArrowDown', disabled: siblings(c).at(-1) === c, run: () => moveCognate(c, 1) },
   { label: 'Remove', icon: 'TrashCan', danger: true, run: () => removeCognate(c) },
 ]
-// --- see also: links to articles of the wiki and to other sites, with optional labels
+// --- see also: links to articles of the encyclopedia and to other sites, with optional labels
 // One field takes both: the title of an article, or an address
 function asUrl(text) {
   const t = text.trim()
@@ -801,14 +801,14 @@ function cancel() {
         </div>
 
         <div class="row" :class="{ empty: !form.see_also.length }">
-          <span class="row-label" title="Articles about this word or its concept, in the wiki or elsewhere">See also</span>
+          <span class="row-label" title="Articles about this word or its concept, in the encyclopedia or elsewhere">See also</span>
           <div class="lines">
             <ul v-if="form.see_also.length">
               <li v-for="(l, i) in form.see_also" :key="l._key" :data-line="l._key">
                 <div class="line" :class="{ open: l._open }">
                   <button v-if="!l._open" type="button" class="summary" aria-expanded="false" @click="openLine(l)">
                     <AppIcon name="ChevronRight" class="chevron" />
-                    <span class="see">{{ l.label || l.article?.title || shortLink(l.url) || 'link?' }} <span v-if="l.article || l.label" class="quiet">{{ l.article ? 'wiki article' : shortLink(l.url) }}</span></span>
+                    <span class="see">{{ l.label || l.article?.title || shortLink(l.url) || 'link?' }} <span v-if="l.article || l.label" class="quiet">{{ l.article ? 'encyclopedia article' : shortLink(l.url) }}</span></span>
                   </button>
                   <template v-else>
                     <button type="button" class="close" aria-expanded="true" title="Close" :aria-label="`Close link ${i + 1}`" @click="closeLine(l)"><AppIcon name="ChevronDown" class="chevron" /></button>
@@ -827,7 +827,7 @@ function cancel() {
                 </div>
               </li>
             </ul>
-            <AddPicker :label="form.see_also.length ? 'Article or link' : 'See also'" name="Add an article or a link" placeholder="wiki article, or https://…" :search="findArticles" :keep="typedAddress" @pick="addSeeAlso" />
+            <AddPicker :label="form.see_also.length ? 'Article or link' : 'See also'" name="Add an article or a link" placeholder="encyclopedia article, or https://…" :search="findArticles" :keep="typedAddress" @pick="addSeeAlso" />
           </div>
         </div>
       </div>

@@ -1,0 +1,235 @@
+<script setup>
+// The dictionary in figures, its varieties and how to read it: the second half of the About page.
+import { computed, onMounted, ref } from 'vue'
+import { api } from '../lib/api.js'
+import { store } from '../lib/store.js'
+import { formatYear } from '../lib/format.js'
+import AppIcon from './AppIcon.vue'
+
+const stats = ref(null)
+onMounted(async () => {
+  stats.value = await api.get('/stats')
+})
+
+const periodCounts = computed(() =>
+  store.meta.periods.map((p) => ({ ...p, count: stats.value?.by_period.find((b) => b.slug === p.slug)?.count ?? 0 })),
+)
+const maxPeriod = computed(() => Math.max(1, ...periodCounts.value.map((p) => p.count)))
+
+// Words coined per month, filling in empty months so the timeline is honest.
+const months = computed(() => {
+  const data = stats.value?.words_per_month ?? []
+  if (!data.length) return []
+  const counts = new Map(data.map((d) => [d.month, d.count]))
+  const out = []
+  let [y, m] = data[0].month.split('-').map(Number)
+  const [ey, em] = data[data.length - 1].month.split('-').map(Number)
+  while (y < ey || (y === ey && m <= em)) {
+    const key = `${y}-${String(m).padStart(2, '0')}`
+    out.push({ month: key, count: counts.get(key) || 0 })
+    m += 1
+    if (m > 12) { m = 1; y += 1 }
+  }
+  return out
+})
+const maxMonth = computed(() => Math.max(1, ...months.value.map((m) => m.count)))
+const monthLabel = (key) => new Date(key + '-01T00:00:00').toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })
+const total = computed(() => months.value.reduce((a, b) => a + b.count, 0))
+</script>
+
+<template>
+  <div class="figures">
+    <h2 id="the-dictionary" class="heading">The dictionary</h2>
+    <p class="lead">
+      The dictionary collects words from all periods of Oderian, from Classical to Neo-Oderian, and shows when each
+      meaning was in use.
+    </p>
+    <div v-if="stats" class="tiles">
+      <div class="tile"><span class="big">{{ stats.entries.toLocaleString('en-GB') }}</span><span>entries</span></div>
+      <div class="tile"><span class="big">{{ stats.glosses.toLocaleString('en-GB') }}</span><span>meanings</span></div>
+      <div class="tile"><span class="big">{{ store.meta.tags.length }}</span><span>topics</span></div>
+    </div>
+
+    <section>
+      <h3 id="periods" class="title-2">Periods</h3>
+      <table class="sheet">
+        <thead><tr><th>period</th><th>dates</th><th colspan="2">words first attested</th></tr></thead>
+        <tbody>
+          <tr v-for="p in periodCounts" :key="p.slug" :class="`period-${p.slug}`">
+            <td><RouterLink :to="{ name: 'lexicon', query: { origin: p.slug } }">{{ p.emoji }} {{ p.name }}</RouterLink></td>
+            <td class="mono">{{ formatYear(p.start_year) }} – {{ formatYear(p.end_year) }}</td>
+            <td class="num mono">{{ p.count.toLocaleString('en-GB') }}</td>
+            <td class="bar-cell"><span class="bar" :style="{ width: (p.count / maxPeriod) * 100 + '%' }"></span></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section v-if="store.meta.varieties.length || store.session.editor">
+      <h3 id="varieties" class="title-2">Varieties</h3>
+      <p class="sub">Some words or meanings belong to a variety of Oderian beside the standard language, or have another form in it.</p>
+      <ul v-if="store.meta.varieties.length" class="varieties">
+        <li v-for="v in store.meta.varieties" :key="v.id">
+          <RouterLink :to="{ name: 'variety', params: { slug: v.slug } }">{{ v.name }}</RouterLink>
+          <span class="mono count">{{ v.entry_count.toLocaleString('en-GB') }} {{ v.entry_count === 1 ? 'word' : 'words' }}</span>
+          <p v-if="v.excerpt">{{ v.excerpt }}</p>
+        </li>
+      </ul>
+      <RouterLink v-if="store.session.editor" :to="{ name: 'variety-new' }" class="btn btn-outline btn-sm">Add a variety&nbsp;<AppIcon name="Add" /></RouterLink>
+    </section>
+
+    <section v-if="months.length">
+      <h3 id="growth" class="title-2">How the lexicon grew</h3>
+      <p class="sub">Words coined per month, from the first entry ({{ monthLabel(months[0].month) }}) to now: {{ total.toLocaleString('en-GB') }} dated words in all.</p>
+      <div class="chart" role="img" :aria-label="`Bar chart of words coined per month, peaking at ${maxMonth} in one month`">
+        <div v-for="m in months" :key="m.month" class="col" :title="`${monthLabel(m.month)}: ${m.count} words`">
+          <span class="colbar" :style="{ height: (m.count / maxMonth) * 100 + '%' }"></span>
+        </div>
+      </div>
+      <div class="axis mono">
+        <span>{{ monthLabel(months[0].month) }}</span>
+        <span>{{ monthLabel(months[months.length - 1].month) }}</span>
+      </div>
+    </section>
+
+    <section>
+      <h3 id="reading-an-entry" class="title-2">Reading an entry</h3>
+      <dl class="legend">
+        <dt>𐌀𐌁𐌂</dt><dd>The word in the Etruscan alphabet (rasnas), generated from the spelling.</dd>
+        <dt>Diamonds</dt><dd>The four periods, from Classical to Neo-Oderian. Filled diamonds show the periods in which the word or meaning is attested. A meaning newer than the word itself is marked with its period.</dd>
+        <dt>(poetic)</dt><dd>Labels before a meaning describe its register, connotation, grammar or variety.</dd>
+        <dt>Varieties</dt><dd>A variety’s name below a word shows that the word belongs to it, or what its form is there; before a meaning, that only that variety has it. The name leads to a page about it. The word list can be shown in a variety: choose it among the filters.</dd>
+        <dt>[+DAT]</dt><dd>Grammatical notes in brackets, such as the case a word takes.</dd>
+        <dt>Search</dt><dd>Search for Oderian words or English meanings; accents are optional. Press <kbd>/</kbd> to jump to the search box and use the arrow keys to move through the words, and Enter to open one. In an open entry, <kbd>←</kbd> and <kbd>→</kbd> lead to the words before and after it.</dd>
+      </dl>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.figures {
+  clear: both;
+  padding-top: 2.5rem;
+}
+h2,
+h3 {
+  scroll-margin-top: calc(var(--spacing-header) + 1rem + var(--contents-bar, 0rem));
+}
+.heading {
+  margin-bottom: 0.75rem;
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+.lead {
+  margin-bottom: 1.5rem;
+  line-height: 1.65;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 3rem;
+}
+.tile {
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  padding: 1rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  color: var(--color-ink-soft);
+}
+.big {
+  font-size: 2rem;
+  font-weight: 700;
+  color: var(--color-ink);
+}
+section {
+  margin-bottom: 3rem;
+}
+h3 {
+  margin-bottom: 0.75rem;
+}
+.sub {
+  color: var(--color-ink-soft);
+  margin-bottom: 1rem;
+}
+.num {
+  text-align: right !important;
+  width: 5rem;
+}
+.bar-cell {
+  width: 40%;
+}
+.bar {
+  display: block;
+  height: 0.75rem;
+  border-radius: 1rem;
+  background: var(--period);
+}
+.varieties {
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+  li { padding: 0.5rem 0; }
+  .count {
+    margin-left: 0.5rem;
+    font-size: 0.75rem;
+    color: var(--color-ink-faint);
+  }
+  p {
+    margin-top: 0.125rem;
+    font-size: 0.875rem;
+    color: var(--color-ink-soft);
+  }
+}
+.chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12rem;
+  padding: 1rem 1rem 0;
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+.col {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+}
+.col:hover .colbar {
+  background: var(--color-link-hover);
+}
+.colbar {
+  display: block;
+  width: 100%;
+  border-radius: 0.25rem 0.25rem 0 0;
+  background: var(--color-accent);
+  min-height: 1px;
+}
+.axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.75rem;
+  color: var(--color-ink-faint);
+  margin-top: 0.25rem;
+}
+.legend {
+  display: grid;
+  grid-template-columns: 8rem 1fr;
+  gap: 0.75rem 1.5rem;
+}
+.legend dt {
+  font-weight: 600;
+}
+.legend dt:first-child {
+  font-family: var(--font-rasnas);
+}
+kbd {
+  font-family: var(--font-data);
+  border: 1px solid var(--color-line-strong);
+  border-radius: 0.375rem;
+  padding: 0 0.375rem;
+}
+</style>

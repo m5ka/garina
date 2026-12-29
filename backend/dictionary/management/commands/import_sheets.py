@@ -25,6 +25,8 @@ from dictionary.models import Citation, Entry, Example, Gloss, Label, Language, 
 from dictionary.borrowings import LanguageIndex
 from dictionary.services import refresh_all_search, relink_etymologies
 from dictionary.text import add_pie_prefix, flatten, gloss_key, label_kind, normalise, parse_gloss_cell, split_forms
+from library.models import Page, Work
+from library.services import linking_to_entries
 from wiki.models import Article
 
 POS_VALUES = {c.value for c in PartOfSpeech.Pos}
@@ -468,7 +470,7 @@ class Command(BaseCommand):
             articles = Article.objects.count()
             if articles and not opts["discard_app_edits"]:
                 raise CommandError(
-                    f"The wiki has {articles} articles. --replace gives entries and topics new numbers, so "
+                    f"The encyclopedia has {articles} articles. --replace gives entries and topics new numbers, so "
                     "the articles would lose their categories and their links to entries could lead to "
                     "other words. If that is really what you want, add --discard-app-edits.")
             varieties = Variety.objects.count()
@@ -477,6 +479,12 @@ class Command(BaseCommand):
                     f"There are {varieties} varieties of Oderian. --replace would delete what "
                     "the words are in them, and links to entries on their pages could lead to other words. If that is really "
                     "what you want, add --discard-app-edits.")
+            linking = [t.title for model in (Page, Work) for t in linking_to_entries(model).only("title")]
+            if linking and not opts["discard_app_edits"]:
+                raise CommandError(
+                    f"These pages and works link to entries: {', '.join(linking)}. --replace gives entries new "
+                    "numbers, so the links could lead to other words. If that is really what you want, add "
+                    "--discard-app-edits.")
             call_command("backup_db", label="pre-import", stdout=self.stdout)
 
         with transaction.atomic():

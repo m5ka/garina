@@ -1,5 +1,5 @@
 <script setup>
-// The wiki's front page: how many articles, a random one, the categories, the newest articles
+// The encyclopedia's front page: how many articles, a random one, the categories, the newest articles
 // and, more quietly, what was changed lately.
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -23,7 +23,7 @@ async function load() {
   }
 }
 onMounted(load)
-watch(() => store.session.editor, load)
+watch(() => [store.session.editor, store.session.display_name], load)
 
 const categories = computed(() => (home.value?.categories || [])
   .map((c) => ({ ...c, tag: tagById(c.id) })).filter((c) => c.tag)
@@ -47,7 +47,7 @@ function search() {
   <div class="page">
     <header class="head">
       <div>
-        <h1 class="title">Wiki</h1>
+        <h1 class="title">Encyclopedia</h1>
         <p v-if="home" class="lead">
           <RouterLink :to="{ name: 'wiki-all' }"><strong>{{ home.count.toLocaleString('en-GB') }}</strong> {{ home.count === 1 ? 'article' : 'articles' }}</RouterLink>
         </p>
@@ -58,7 +58,7 @@ function search() {
       </div>
     </header>
     <form v-if="home?.count" class="search" role="search" @submit.prevent="search">
-      <input v-model="q" class="input" aria-label="Search the wiki" placeholder="Search the wiki…" autocomplete="off" spellcheck="false" />
+      <input v-model="q" class="input" aria-label="Search the encyclopedia" placeholder="Search the encyclopedia…" autocomplete="off" spellcheck="false" />
       <button type="submit" class="btn btn-secondary btn-icon" aria-label="Search" title="Search"><AppIcon name="Search" /></button>
     </form>
 

@@ -12,8 +12,9 @@
 		# Slow clients are cut off here instead of holding a Django worker.
 		timeouts {
 			read_header 10s
-			read_body 15s
-			write 60s
+			# (long enough for a PDF of 25 MB on a home connection)
+			read_body 60s
+			write 5m
 			idle 2m
 		}
 	}
@@ -31,9 +32,17 @@
 	request_body @upload {
 		max_size 12MB
 	}
+	# PDFs of works: at most 25 MB (backend/library/files.py)
+	@document {
+		method POST
+		path /api/work-files
+	}
+	request_body @document {
+		max_size 26MB
+	}
 	@other not {
 		method POST
-		path /api/pictures
+		path /api/pictures /api/work-files
 	}
 	request_body @other {
 		max_size 1MB
@@ -61,15 +70,19 @@
 		header /assets/* Cache-Control "public, max-age=31536000, immutable"
 		# Pages of the app are page.html: index.html with its <title> and <meta> tags filled in
 		# for link previews (Discord, WhatsApp …) from the backend; a word's from its number, an article's from
-		# its address.
+		# its address, a work's from its, and those of the About and Grammar pages.
 		@entry path_regexp entry ^/entry/([0-9]+)/?$
 		@article path_regexp article ^/wiki/([a-z0-9-]+)/?$
+		@work path_regexp work ^/works/([a-z0-9-]+)/?$
+		@page path_regexp page ^/(about|grammar)/?$
 		@app {
 			not path /assets/*
 			not file
 		}
 		rewrite @entry /page.html
 		rewrite @article /page.html
+		rewrite @work /page.html
+		rewrite @page /page.html
 		rewrite / /page.html
 		rewrite @app /page.html
 		templates /page.html
@@ -98,7 +111,7 @@
 		# TLS ends at the proxy in front; browsers only honour this over https.
 		Strict-Transport-Security "max-age=31536000"
 		# Only this site's own scripts, styles, fonts and API. Inline styles are needed by Vue
-		# (style bindings); no inline scripts anywhere.
+		# (style bindings) and PDF.js; no inline scripts anywhere.
 		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 	}
 }

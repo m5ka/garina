@@ -2,19 +2,19 @@
 // these end up in the bundle.
 import {
   ALargeSmall, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Bold, BookOpen, Check, ChevronDown,
-  ChevronLeft, ChevronRight, CircleUserRound, Clock, Ellipsis, ExternalLink, FileText, Image, Info, Italic, Languages, Link,
+  ChevronLeft, ChevronRight, CircleUserRound, Clock, Download, Ellipsis, ExternalLink, FileText, FileUp, Grid3x3, Image, Info, Italic, Languages, Link,
   List, ListFilter, ListIndentDecrease, ListIndentIncrease, ListOrdered, ListTree, Lock, Menu, Merge,
-  MessageCircle, Pencil, Plus, Quote, Search, Settings, Shuffle, SlidersHorizontal, SmilePlus, Split, Subscript,
-  Superscript, Table, Tag, Trash2, TriangleAlert, WandSparkles, X,
+  Maximize, MessageCircle, Minimize, Pencil, Plus, Quote, RectangleVertical, ScrollText, Search, Settings, Shuffle, SlidersHorizontal, SmilePlus, Split, Subscript,
+  Superscript, Table, Tag, Trash2, TriangleAlert, WandSparkles, WholeWord, X, ZoomIn, ZoomOut,
 } from '@lucide/vue'
 
 export const icons = {
   Add: Plus, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowsVertical: ArrowUpDown, Book: BookOpen, Chat: MessageCircle,
-  Checkmark: Check, ChevronDown, ChevronLeft, ChevronRight, Close: X, Document: FileText, Edit: Pencil, Filter: ListFilter,
+  Checkmark: Check, ChevronDown, ChevronLeft, ChevronRight, Close: X, Document: FileText, Download, Upload: FileUp, Edit: Pencil, Filter: ListFilter,
   Image, Information: Info, IndentLess: ListIndentDecrease, IndentMore: ListIndentIncrease, Language: Languages, Launch: ExternalLink,
-  FaceAdd: SmilePlus, Link, ListBulleted: List, ListNumbered: ListOrdered, Lock, MagicWand: WandSparkles, Menu, Merge,
-  OverflowMenu: Ellipsis, Quotes: Quote, Search, Settings, SettingsAdjust: SlidersHorizontal, Shuffle, Split,
-  Table, Tag, TextBold: Bold, TextFont: ALargeSmall, TextItalic: Italic, TextSubscript: Subscript,
+  FaceAdd: SmilePlus, Grid: Grid3x3, Link, ListBulleted: List, ListNumbered: ListOrdered, Lock, MagicWand: WandSparkles, Menu, Merge,
+  OverflowMenu: Ellipsis, Quotes: Quote, Scroll: ScrollText, Search, Settings, SettingsAdjust: SlidersHorizontal, Shuffle, Split,
+  Maximize, Minimize, OnePage: RectangleVertical, Table, Tag, TextBold: Bold, TextFont: ALargeSmall, TextItalic: Italic, TextSubscript: Subscript,
   TextSuperscript: Superscript, Time: Clock, TrashCan: Trash2, Tree: ListTree, UserAvatar: CircleUserRound,
-  WarningAlt: TriangleAlert,
+  WarningAlt: TriangleAlert, WholeWord, ZoomIn, ZoomOut,
 }

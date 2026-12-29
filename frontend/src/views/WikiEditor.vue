@@ -34,7 +34,7 @@ async function load() {
     form.value = { title: '', slug: '', body: '', tags: [] }
     original.value = JSON.stringify(payload())
     form.value.title = String(route.query.title || '')
-    setTitle('New article', 'Wiki')
+    setTitle('New article', 'Encyclopedia')
     return
   }
   try {
@@ -43,7 +43,7 @@ async function load() {
     for (const p of a.pictures) pictures[p.id] = p
     form.value = { title: a.title, slug: a.slug, body: a.body, tags: [...a.tags] }
     original.value = JSON.stringify(payload())
-    setTitle(`Edit ${a.title}`, 'Wiki')
+    setTitle(`Edit ${a.title}`, 'Encyclopedia')
   } catch (e) {
     error.value = e.message
   }
@@ -140,7 +140,7 @@ async function remove() {
   const n = loaded.value.entries.length
   const ok = await askConfirm({
     label: 'Delete article', title: `Delete “${loaded.value.title}”?`,
-    body: n ? `${n} dictionary ${n === 1 ? 'entry links' : 'entries link'} to it under “See also”; ${n === 1 ? 'that link goes' : 'those links go'} too.` : 'It will be gone from the wiki.',
+    body: n ? `${n} dictionary ${n === 1 ? 'entry links' : 'entries link'} to it under “See also”; ${n === 1 ? 'that link goes' : 'those links go'} too.` : 'It will be gone from the encyclopedia.',
     confirmText: 'Delete', danger: true,
   })
   if (!ok) return
@@ -170,7 +170,7 @@ function cancel() {
     <template v-if="form">
       <header class="head">
         <div>
-          <p class="crumb"><RouterLink :to="{ name: 'wiki' }">Wiki</RouterLink><template v-if="loaded"> / <RouterLink :to="{ name: 'wiki-article', params: { slug: loaded.slug } }">{{ loaded.title }}</RouterLink></template></p>
+          <p class="crumb"><RouterLink :to="{ name: 'wiki' }">Encyclopedia</RouterLink><template v-if="loaded"> / <RouterLink :to="{ name: 'wiki-article', params: { slug: loaded.slug } }">{{ loaded.title }}</RouterLink></template></p>
           <h1 class="title-1">{{ isNew ? 'New article' : 'Edit article' }}</h1>
         </div>
         <div class="button-row">

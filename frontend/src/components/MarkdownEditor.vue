@@ -1,5 +1,5 @@
 <script setup>
-// The Markdown editor for wiki articles: CodeMirror with a toolbar, and popups at the cursor for
+// The Markdown editor for encyclopedia articles, pages and works: CodeMirror with a toolbar, and popups at the cursor for
 // links to dictionary entries, articles and web pages, and for pictures of the library. They open
 // from the toolbar, with Ctrl+K, by typing “[[”, or from the note shown at an existing one. An
 // infobox (lib/infobox.js) is edited in a form of its own.
@@ -16,6 +16,7 @@ import { superscript } from '../lib/format.js'
 import { findInfoboxes } from '../lib/infobox.js'
 import { linkAt, linkMarkdown, linkTarget, pictureId, pictureMarkdown, plainLinkText } from '../lib/mdlink.js'
 import { imageFiles, uploadPicture } from '../lib/pictures.js'
+import { NEW_TABLE } from '../lib/table.js'
 import AppIcon from './AppIcon.vue'
 import InfoboxEditor from './InfoboxEditor.vue'
 import LinkPopup from './LinkPopup.vue'
@@ -309,6 +310,24 @@ async function closeInfobox() {
   view.value?.focus()
 }
 
+// --- tables
+
+/** A new table below the paragraph at the cursor, with its first empty cell chosen. */
+function insertTable() {
+  const v = view.value
+  const { doc } = v.state
+  let line = doc.lineAt(v.state.selection.main.head)
+  while (line.text.trim() && line.number < doc.lines && doc.line(line.number + 1).text.trim()) line = doc.line(line.number + 1)
+  const above = line.text.trim() ? '\n\n' : line.number > 1 && doc.line(line.number - 1).text.trim() ? '\n' : ''
+  const below = line.number < doc.lines && doc.line(line.number + 1).text.trim() ? '\n' : ''
+  const cell = line.to + above.length + NEW_TABLE.indexOf('**nom.** |') + '**nom.** | '.length
+  v.dispatch({
+    changes: { from: line.to, insert: above + NEW_TABLE + below },
+    selection: { anchor: cell }, scrollIntoView: true, userEvent: 'input',
+  })
+  v.focus()
+}
+
 // --- pictures
 
 /** Put a picture on a line of its own, before the paragraph at the cursor. */
@@ -366,6 +385,7 @@ const INSERTS = [
   { icon: 'Document', text: 'Article', title: 'Link to another article', run: () => openLink('article') },
   { icon: 'Link', text: 'Web page', title: 'Link to a web page', run: () => openLink('web') },
   { icon: 'Image', text: 'Picture', title: 'Add a picture from the library, or a new one', run: () => { picking.value = true } },
+  { icon: 'Grid', text: 'Table', title: 'Add a table. A cell with only < joins the one on its left, one with only ^ the one above; a cell all in **bold** is a heading', run: insertTable },
   { icon: 'Table', text: 'Infobox', title: 'Add an infobox, or edit the one there is', run: openInfobox },
 ]
 </script>

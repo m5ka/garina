@@ -4,6 +4,7 @@ from ninja import NinjaAPI
 from accounts.api import router as auth_router
 from dictionary.api import router as dictionary_router
 from dictionary.services import ValidationFailed
+from library.api import router as library_router
 from wiki.api import router as wiki_router
 
 api = NinjaAPI(
@@ -14,6 +15,7 @@ api = NinjaAPI(
 )
 api.add_router("/auth", auth_router)
 api.add_router("/wiki", wiki_router)
+api.add_router("/", library_router)
 api.add_router("/", dictionary_router)
 
 

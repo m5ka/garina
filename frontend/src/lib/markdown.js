@@ -47,13 +47,13 @@ export function renderInline(text) {
   return text ? DOMPurify.sanitize(captions.parseInline(text), INLINE) : ''
 }
 
-// Wiki articles: also pictures of the library, infoboxes, and headings to link to. Raw HTML never gets this
+// Wiki articles, pages and works: also pictures of the library, infoboxes, merged cells, and headings to link to. Raw HTML never gets this
 // far (articleHtml shows it as text), so the classes and ids are only ever its own.
 const ARTICLE = {
   ...ALLOWED,
   ALLOWED_TAGS: [...ALLOWED.ALLOWED_TAGS, 'figure', 'figcaption', 'img', 'span', 'aside', 'caption', 'div'],
-  ALLOWED_ATTR: [...ALLOWED.ALLOWED_ATTR, 'class', 'id', 'src', 'alt', 'width', 'height', 'loading', 'data-index', 'colspan', 'scope'],
-  ADD_URI_SAFE_ATTR: [...ALLOWED.ADD_URI_SAFE_ATTR, 'width', 'height', 'loading', 'colspan', 'scope'],
+  ALLOWED_ATTR: [...ALLOWED.ALLOWED_ATTR, 'class', 'id', 'src', 'alt', 'width', 'height', 'loading', 'data-index', 'colspan', 'rowspan', 'scope'],
+  ADD_URI_SAFE_ATTR: [...ALLOWED.ADD_URI_SAFE_ATTR, 'width', 'height', 'loading', 'colspan', 'rowspan', 'scope'],
 }
 /** → { html, toc, pictures }: see articleHtml */
 export function renderArticle(text, options) {

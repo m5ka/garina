@@ -114,14 +114,20 @@ def head_tags(*, base: str, entry=None, data: dict | None = None) -> str:
 
 
 def article_head_tags(*, base: str, article, picture=None) -> str:
-    """The tags for a wiki article: its first paragraph, and its first picture (or the site's card)."""
-    desc = plain(article.excerpt) or f"An article in the wiki of the {SITE_NAME}"
+    """The tags for an encyclopedia article: its first paragraph, and its first picture (or the site's card)."""
+    return text_head_tags(base=base, path=f"/wiki/{article.slug}", title=article.title, section="Encyclopedia", picture=picture,
+                          description=plain(article.excerpt) or f"An article in the encyclopedia of the {SITE_NAME}")
+
+
+def text_head_tags(*, base: str, path: str, title: str, description: str, section: str = "", picture=None) -> str:
+    """The tags for a page of text: an article, a work, the About page …"""
     image, size, alt = f"{base}/api/share/card", (WIDTH, HEIGHT), SITE_NAME
     if picture:
         image, size = f"{base}{pictures.url_for(picture.name)}", (picture.width, picture.height)
-        alt = plain(picture.description) or picture.title or article.title
-    return _tags(page_title=f"{article.title} · Wiki · Oderian dictionary", title=article.title, desc=desc,
-                 url=f"{base}/wiki/{article.slug}", colour=DEFAULT_COLOUR, image=image, alt=alt, size=size, kind="article")
+        alt = plain(picture.description) or picture.title or title
+    page_title = " · ".join(p for p in (title, section, "Oderian dictionary") if p)
+    return _tags(page_title=page_title, title=title, desc=plain(description) or SITE_DESCRIPTION,
+                 url=f"{base}{path}", colour=DEFAULT_COLOUR, image=image, alt=alt, size=size, kind="article")
 
 
 def _tags(*, page_title, title, desc, url, colour, image, alt, size=(WIDTH, HEIGHT), kind="website") -> str:

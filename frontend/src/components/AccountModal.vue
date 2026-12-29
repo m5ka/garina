@@ -1,11 +1,11 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import AppModal from './AppModal.vue'
 import { api } from '../lib/api.js'
 import { store, toast } from '../lib/store.js'
 import { useRouter, useRoute } from 'vue-router'
 
-defineProps({ open: Boolean })
+const props = defineProps({ open: Boolean })
 const emit = defineEmits(['update:open'])
 const router = useRouter()
 const route = useRoute()
@@ -14,6 +14,28 @@ const current = ref('')
 const next = ref('')
 const error = ref('')
 const busy = ref(false)
+
+const name = ref('')
+const nameError = ref('')
+const naming = ref(false)
+watch(() => props.open, (open) => {
+  if (!open) return
+  name.value = store.session.display_name || ''
+  nameError.value = ''
+}, { immediate: true })
+async function saveName() {
+  naming.value = true
+  nameError.value = ''
+  try {
+    store.session = await api.put('/auth/display-name', { display_name: name.value })
+    name.value = store.session.display_name
+    toast(name.value ? `Others now see you as ${name.value}` : 'Others now see you as “an editor”')
+  } catch (e) {
+    nameError.value = e.message
+  } finally {
+    naming.value = false
+  }
+}
 
 async function changePassword() {
   busy.value = true
@@ -40,6 +62,17 @@ async function signOut() {
 
 <template>
   <AppModal :open="open" size="sm" :label="`Signed in as ${store.session.username}`" title="Account" @close="emit('update:open', false)">
+    <form class="pw" @submit.prevent="saveName">
+      <div>
+        <label for="ac-name" class="label">Display name</label>
+        <div class="name-row">
+          <input id="ac-name" v-model="name" class="input" maxlength="60" autocomplete="nickname" spellcheck="false" placeholder="an editor" aria-describedby="ac-name-help" />
+          <button class="btn btn-outline" type="submit" :disabled="naming || name.trim() === (store.session.display_name || '')">Save</button>
+        </div>
+        <div id="ac-name-help" class="help">Shown to other editors beside what you change. They never see your username.</div>
+        <div v-if="nameError" class="error" role="alert">{{ nameError }}</div>
+      </div>
+    </form>
     <form class="pw" @submit.prevent="changePassword">
       <h3 class="title-3">Change password</h3>
       <div>
@@ -64,6 +97,7 @@ async function signOut() {
 
 <style scoped>
 .pw { display: flex; flex-direction: column; gap: 1rem; margin-bottom: 1.5rem; }
+.name-row { display: flex; gap: 0.5rem; }
 .error { color: var(--color-danger); }
 .hint { color: var(--color-ink-soft); font-size: 0.875rem; }
 </style>

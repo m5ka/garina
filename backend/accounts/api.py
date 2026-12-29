@@ -27,6 +27,7 @@ from .security import (
 log = logging.getLogger(__name__)
 router = Router(tags=["auth"])
 
+MAX_DISPLAY_NAME = 60
 PENDING_USER = "garina_pending_2fa_user"
 PENDING_AT = "garina_pending_2fa_at"
 PENDING_TTL = 5 * 60
@@ -35,10 +36,15 @@ PENDING_TTL_EMAIL = 10 * 60  # emails can be slow, and a second one may be neede
 
 class SessionOut(Schema):
     editor: bool
-    username: str | None = None
+    username: str | None = None  # one's own; nobody else's is ever sent
+    display_name: str | None = None  # as chosen; empty: none yet
     step: str | None = None  # "otp" while waiting for the second factor
     method: str | None = None  # with step "otp": "app" or "email"
     code_sent: bool | None = None  # with method "email", after /login and /resend
+
+
+class DisplayNameIn(Schema):
+    display_name: str
 
 
 class LoginIn(Schema):
@@ -83,10 +89,14 @@ def _send_code(request, device: EmailDevice) -> bool:
     return True
 
 
+def _signed_in(user) -> SessionOut:
+    return SessionOut(editor=True, username=user.get_username(), display_name=user.first_name)
+
+
 def _state(request) -> SessionOut:
     user = request.user
     if is_editor(user):
-        return SessionOut(editor=True, username=user.get_username())
+        return _signed_in(user)
     if user_id := request.session.get(PENDING_USER):
         return SessionOut(editor=False, step="otp", method="email" if _email_device(user_id) else "app")
     return SessionOut(editor=False)
@@ -111,7 +121,7 @@ def login(request, data: LoginIn):
     if not settings.GARINA_REQUIRE_2FA:
         # Local development only (see settings): the password is enough.
         auth.login(request, user)
-        return SessionOut(editor=True, username=user.get_username())
+        return _signed_in(user)
     if not any(True for _ in devices_for_user(user, confirmed=True)):
         raise HttpError(403, "This account has no second factor set up. Ask the administrator.")
     # Not logged in yet: remember who passed step one, for a few minutes only.
@@ -165,7 +175,7 @@ def verify(request, data: CodeIn):
     auth.login(request, user)
     attempt_succeeded(request, user.get_username())
     clear_failures(request, user.get_username())
-    return SessionOut(editor=True, username=user.get_username())
+    return _signed_in(user)
 
 
 @router.post("/logout", response=SessionOut)
@@ -173,6 +183,23 @@ def logout(request):
     require_csrf(request)
     auth.logout(request)
     return SessionOut(editor=False)
+
+
+@router.put("/display-name", response=SessionOut, auth=editor_auth)
+def change_display_name(request, data: DisplayNameIn):
+    """The name shown to others beside what one has changed; empty: none."""
+    user = request.auth
+    name = " ".join(data.display_name.split())
+    if len(name) > MAX_DISPLAY_NAME:
+        raise HttpError(400, f"A display name can have at most {MAX_DISPLAY_NAME} characters.")
+    if not name.isprintable():
+        raise HttpError(400, "The display name has characters in it that cannot be seen.")
+    # (compared with display names only: the answer must not tell which usernames there are)
+    if name and auth.get_user_model().objects.exclude(pk=user.pk).filter(first_name__iexact=name).exists():
+        raise HttpError(400, "Someone else goes by that name.")
+    user.first_name = name
+    user.save(update_fields=["first_name"])
+    return _state(request)
 
 
 @router.post("/password", response=SessionOut, auth=editor_auth)

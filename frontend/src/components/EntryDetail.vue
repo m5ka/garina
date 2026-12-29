@@ -375,7 +375,7 @@ function senseNumbers(pos) {
                 <li v-for="(l, i) in entry.see_also" :key="i">
                   <template v-if="l.article">
                     <RouterLink :to="{ name: 'wiki-article', params: { slug: l.article.slug } }">{{ l.label || l.article.title }}</RouterLink>
-                    <span class="site">wiki article</span>
+                    <span class="site">encyclopedia article</span>
                   </template>
                   <template v-else>
                     <a :href="l.url" target="_blank" rel="noopener noreferrer">{{ l.label || siteOf(l.url) }}<AppIcon name="Launch" class="ext" /></a>

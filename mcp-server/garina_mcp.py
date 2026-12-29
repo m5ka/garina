@@ -1,5 +1,5 @@
 """
-MCP server for the Oderian dictionary: lets AI assistants look words up and read the wiki.
+MCP server for the Oderian dictionary: lets AI assistants look words up and read the encyclopedia.
 
 Read-only, and it stays so by what it can reach rather than by what it promises: it runs in its
 own container without the data volume, holds no credentials, and only ever sends anonymous GET
@@ -213,7 +213,7 @@ def full_entry(entry: dict, meta: dict) -> dict:
 # ---------------------------------------------------------------------------
 
 INSTRUCTIONS = """\
-The dictionary and wiki of Oderian, a fictional western Indo-European language with a history from about 600 BC to \
+The dictionary and encyclopedia of Oderian, a fictional western Indo-European language with a history from about 600 BC to \
 today. These tools only read. Oderian is constructed: do not guess words or forms, look them up, and say so when \
 something is not in the dictionary.
 
@@ -306,13 +306,13 @@ async def list_varieties() -> str:
     ]})
 
 
-@mcp.tool(title="Search the wiki", annotations=READ_ONLY, structured_output=False)
+@mcp.tool(title="Search the encyclopedia", annotations=READ_ONLY, structured_output=False)
 async def search_wiki(
     query: Annotated[Query, Field(description="Words the article must contain. Empty: all articles")] = "",
     limit: Limit = 20,
     offset: Offset = 0,
 ) -> str:
-    """Search the wiki that accompanies the dictionary: articles on the language, its speakers, their culture and
+    """Search the encyclopedia that accompanies the dictionary: articles on the language, its speakers, their culture and
     history. Use get_article to read one."""
     meta = await api.meta()
     page = await api.get("/wiki/articles", {"q": query.strip(), "limit": limit, "offset": offset})
@@ -329,7 +329,7 @@ async def get_article(
     offset: Annotated[int, Field(ge=0, le=1_000_000, description="For a long article: the next_offset of the "
                                                                  "previous part")] = 0,
 ) -> str:
-    """Read a wiki article (Markdown). Long ones come in parts: go on with next_offset if there is one."""
+    """Read an encyclopedia article (Markdown). Long ones come in parts: go on with next_offset if there is one."""
     meta = await api.meta()
     article = await api.get(f"/wiki/articles/{slug}", missing="There is no such article. See search_wiki.")
     end = offset + MAX_TEXT

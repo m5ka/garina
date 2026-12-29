@@ -1,4 +1,4 @@
-// A wiki article's Markdown → HTML, its table of contents and its pictures. The result is not
+// An encyclopedia article's Markdown → HTML, its table of contents and its pictures. The result is not
 // safe to show yet: renderArticle in markdown.js sanitises it. HTML written in an article is
 // shown as text (except <sup>, <sub> and <br>), so every other tag and class comes from here.
 import { Marked } from 'marked'
@@ -6,6 +6,7 @@ import { infoboxStart, readInfobox } from './infobox.js'
 import { pictureId, pictureMarkdown } from './mdlink.js'
 import { scripts, withoutMarks } from './scripts.js'
 import { slugify } from './slug.js'
+import { tableHtml } from './table.js'
 
 const escape = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const escapeHtml = (s) => s.replace(/<!--[\s\S]*?-->/g, '')
@@ -42,9 +43,10 @@ function numbered(headings) {
  * pictures: the library pictures by id. A picture not among them is left out, or with
  * `showMissing` (the editor's preview) marked. title: the article's, for an infobox without a heading.
  * entryText: (text, entry id) => what a link to an entry says, for showing its word in another spelling.
+ * idPrefix: what the headings' ids begin with, for a second text on the same page.
  * → { html, toc: [{ id, text, depth, number }], pictures: [shown, in order] }
  */
-export function articleHtml(text, { pictures = {}, showMissing = false, title: articleTitle = '', entryText = null } = {}) {
+export function articleHtml(text, { pictures = {}, showMissing = false, title: articleTitle = '', entryText = null, idPrefix = 'h-' } = {}) {
   const headings = []
   const ids = new Set()
   const shown = []
@@ -116,7 +118,7 @@ export function articleHtml(text, { pictures = {}, showMissing = false, title: a
         .replace(/&(amp|lt|gt|quot|#39);/g, (_, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[e]).trim()
       const plain = words(tokens) // (its address stays the same in every spelling)
       // “h-”: so that no heading takes a name the page itself uses (#app, #main)
-      const base = `h-${slugify(plain) || 'section'}`
+      const base = `${idPrefix}${slugify(plain) || 'section'}`
       let id = base
       for (let n = 2; ids.has(id); n++) id = `${base}-${n}`
       ids.add(id)
@@ -142,9 +144,12 @@ export function articleHtml(text, { pictures = {}, showMissing = false, title: a
       const { href, title, tokens } = token
       if (entryText) respellLinks(entryText)(token)
       // “[above](#early-history)” leads to that heading
-      const to = href.startsWith('#') ? `#h-${slugify(decode(href.slice(1)).replace(/^h-/, ''))}` : encode(href)
+      const to = href.startsWith('#') ? `#${idPrefix}${slugify(decode(href.slice(1)).replace(/^h-/, ''))}` : encode(href)
       const entry = /^\/entry\/\d+/.test(href) ? ' class="entry-link"' : ''
       return `<a href="${escape(to)}"${entry}${title ? ` title="${escape(title)}"` : ''}>${this.parser.parseInline(tokens)}</a>`
+    },
+    table(token) {
+      return tableHtml(token, (tokens) => this.parser.parseInline(tokens))
     },
     html({ text: raw }) {
       return escapeHtml(raw)

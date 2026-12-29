@@ -7,6 +7,9 @@ const editorOnly = async (to) => {
   if (!store.session.editor) await loadSession()
   if (!store.session.editor) {
     store.signInOpen = true
+    if (to.name === 'about-edit' || to.name === 'grammar-edit') return { name: to.name.replace('-edit', '') }
+    if (to.name === 'works-edit') return { name: 'works-item', params: { slug: to.params.slug } }
+    if (to.name === 'works-new') return { name: 'works' }
     if (to.name === 'variety-edit') return { name: 'variety', params: { slug: to.params.slug } }
     if (to.name === 'variety-new') return { name: 'about' }
     if (to.params.slug) return { name: 'wiki-article', params: { slug: to.params.slug } }
@@ -36,7 +39,8 @@ export const router = createRouter({
     if (saved) return whenTallEnough(saved)
     if (to.path === from.path) {
       const heading = to.hash && document.getElementById(decodeURIComponent(to.hash.slice(1)))
-      return heading ? { el: heading, top: 76 } : false // 76: below the site's header
+      // below the site's header, and the contents where they are a bar
+      return heading ? { el: heading, top: (parseFloat(getComputedStyle(heading).scrollMarginTop) || 68) + 8 } : false
     }
     return { top: 0 }
   },
@@ -53,7 +57,7 @@ export const router = createRouter({
     { path: '/roots', name: 'roots', component: () => import('./views/RootsView.vue'), beforeEnter: editorOnly, meta: { title: 'Roots' } },
     { path: '/languages', name: 'languages', component: () => import('./views/LanguagesView.vue'), beforeEnter: editorOnly, meta: { title: 'Languages' } },
     // not addresses an article can have: see RESERVED_SLUGS in backend/wiki/text.py
-    { path: '/wiki', name: 'wiki', component: () => import('./views/WikiHome.vue'), meta: { title: 'Wiki' } },
+    { path: '/wiki', name: 'wiki', component: () => import('./views/WikiHome.vue'), meta: { title: 'Encyclopedia' } },
     { path: '/wiki/all', name: 'wiki-all', component: () => import('./views/WikiList.vue') },
     { path: '/wiki/category/:name', name: 'wiki-category', component: () => import('./views/WikiList.vue') },
     { path: '/wiki/new', name: 'wiki-new', component: () => import('./views/WikiEditor.vue'), beforeEnter: editorOnly },
@@ -63,7 +67,21 @@ export const router = createRouter({
     { path: '/variety/new', name: 'variety-new', component: () => import('./views/VarietyEditor.vue'), beforeEnter: editorOnly },
     { path: '/variety/:slug', name: 'variety', component: () => import('./views/VarietyView.vue') },
     { path: '/variety/:slug/edit', name: 'variety-edit', component: () => import('./views/VarietyEditor.vue'), beforeEnter: editorOnly },
-    { path: '/about', name: 'about', component: () => import('./views/AboutView.vue'), meta: { title: 'About' } },
+    { path: '/about', name: 'about', component: () => import('./views/AboutView.vue') },
+    { path: '/about/edit', name: 'about-edit', component: () => import('./views/PageEditor.vue'), props: { slug: 'about' }, beforeEnter: editorOnly },
+    { path: '/grammar', name: 'grammar', component: () => import('./views/GrammarView.vue') },
+    { path: '/grammar/edit', name: 'grammar-edit', component: () => import('./views/PageEditor.vue'), props: { slug: 'grammar' }, beforeEnter: editorOnly },
+    // “new” is not an address a work can have: see RESERVED_SLUGS in backend/library/services.py
+    { path: '/works', name: 'works', component: () => import('./views/WorksView.vue'), meta: { title: 'Works' } },
+    { path: '/works/new', name: 'works-new', component: () => import('./views/WorkEditor.vue'), beforeEnter: editorOnly },
+    { path: '/works/:slug', name: 'works-item', component: () => import('./views/WorkView.vue') },
+    { path: '/works/:slug/edit', name: 'works-edit', component: () => import('./views/WorkEditor.vue'), beforeEnter: editorOnly },
+    // addresses of the project's former site
+    { path: '/history', redirect: '/about' },
+    { path: '/glates', redirect: { path: '/about', hash: '#h-glates' } },
+    { path: '/about-the-project', redirect: { path: '/about', hash: '#h-the-project' } },
+    { path: '/language', redirect: '/grammar' },
+    { path: '/a-christmas-carol', redirect: '/works/a-christmas-carol' },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })

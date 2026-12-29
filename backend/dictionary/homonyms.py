@@ -112,9 +112,10 @@ def merge_entry(entry_id: int, into_id: int, *, user) -> Entry:
     """Move everything of an entry into its homonym, and delete it → the homonym.
 
     Nothing is lost: what both have is joined, and links to the entry (from etymologies, synonyms,
-    notes and wiki articles) lead to the homonym instead.
+    notes, wiki articles, pages and works) lead to the homonym instead.
     """
-    from wiki.services import relink_entry  # imports this app
+    from library.services import relink_entry as relink_texts  # these import this app
+    from wiki.services import relink_entry
 
     with transaction.atomic():
         entry, into = (Entry.objects.filter(pk=pk).first() for pk in (entry_id, into_id))
@@ -173,6 +174,7 @@ def merge_entry(entry_id: int, into_id: int, *, user) -> Entry:
         _move_cognates(entry, into)
         _join_variety_forms(entry, into)
         relink_entry(entry.pk, into.pk, user=user)
+        relink_texts(entry.pk, into.pk, user=user)
         for other in Entry.objects.filter(notes__contains=f"/entry/{entry.pk}"):
             notes = relink(other.notes, entry.pk, into.pk)
             if notes != other.notes:

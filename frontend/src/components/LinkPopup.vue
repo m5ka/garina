@@ -1,5 +1,5 @@
 <script setup>
-// The editor's popup for a link: to a dictionary entry or a wiki article (found by typing), or to
+// The editor's popup for a link: to a dictionary entry or an encyclopedia article (found by typing), or to
 // a web page. Picking one inserts the link at once; an existing link is changed with “Update”.
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { api } from '../lib/api.js'
@@ -17,7 +17,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['insert', 'remove', 'close'])
 
-const KINDS = [['entry', 'Dictionary entry'], ['article', 'Wiki article'], ['web', 'Web page']]
+const KINDS = [['entry', 'Dictionary entry'], ['article', 'Encyclopedia article'], ['web', 'Web page']]
 const existing = computed(() => !!props.href)
 const kind = ref(props.kind)
 const text = ref(plainLinkText(props.text))

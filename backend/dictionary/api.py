@@ -18,8 +18,10 @@ from ninja.files import UploadedFile
 from ninja.errors import HttpError
 from pydantic import Field
 
+from accounts.models import display_name
 from accounts.security import editor_auth
 from accounts.security import is_editor as _is_editor
+from library.models import Page, Work
 from wiki.models import Article
 from wiki.services import article_counts
 
@@ -630,7 +632,7 @@ def merge_into_homonym(request, entry_id: int, data: EntryMergeIn):
 @router.get("/entries/{entry_id}/revisions", response=list[RevisionOut], auth=editor_auth)
 def revisions(request, entry_id: int):
     return [
-        {"id": r.id, "action": r.action, "user": r.user.get_username() if r.user else None,
+        {"id": r.id, "action": r.action, "user": display_name(r.user),
          "created_at": r.created_at}
         for r in Revision.objects.filter(entry_id=entry_id).select_related("user")[:50]
     ]
@@ -1067,16 +1069,15 @@ def _picture_out(picture) -> dict:
 
 
 def _pictures_out(pictures) -> list[dict]:
-    """Library pictures with the meanings, the wiki articles and the varieties that show them."""
-    uses, articles, varieties = _picture_uses(pictures), {}, {}
-    for link in (Variety.pictures.through.objects.filter(picture__in=pictures).order_by("variety__name")
-                 .values("picture_id", "variety__slug", "variety__name")):
-        varieties.setdefault(link["picture_id"], []).append({"slug": link["variety__slug"], "title": link["variety__name"]})
-    for link in (Article.pictures.through.objects.filter(picture__in=pictures).order_by("article__sort_title")
-                 .values("picture_id", "article__slug", "article__title")):
-        articles.setdefault(link["picture_id"], []).append({"slug": link["article__slug"], "title": link["article__title"]})
-    return [{**picture_files.serialize(p, uses=uses.get(p.id, [])), "articles": articles.get(p.id, []),
-             "varieties": varieties.get(p.id, [])} for p in pictures]
+    """Library pictures with the meanings, articles, varieties, pages and works that show them."""
+    uses, texts = _picture_uses(pictures), {}
+    for key, model, title, order in (("articles", Article, "title", "sort_title"), ("varieties", Variety, "name", "name"),
+                                     ("pages", Page, "title", "title"), ("works", Work, "title", "sort_title")):
+        for picture_id, slug, name in (model.objects.filter(pictures__in=pictures).order_by(order)
+                                       .values_list("pictures", "slug", title)):
+            texts.setdefault((key, picture_id), []).append({"slug": slug, "title": name})
+    return [{**picture_files.serialize(p, uses=uses.get(p.id, [])),
+             **{key: texts.get((key, p.id), []) for key in ("articles", "varieties", "pages", "works")}} for p in pictures]
 
 
 class PicturePage(Schema):
@@ -1092,9 +1093,11 @@ def list_pictures(request, q: str = "", unused: bool = False, no_licence: bool =
     for word in q.split()[:8]:
         qs = qs.filter(Q(title__icontains=word) | Q(description__icontains=word) | Q(author__icontains=word)
                        | Q(uses__gloss__text__icontains=word) | Q(uses__gloss__part_of_speech__entry__headword__icontains=word)
-                       | Q(articles__title__icontains=word) | Q(varieties__name__icontains=word))
+                       | Q(articles__title__icontains=word) | Q(varieties__name__icontains=word)
+                       | Q(pages__title__icontains=word) | Q(works__title__icontains=word))
     if unused:
-        qs = qs.filter(uses__isnull=True, articles__isnull=True, varieties__isnull=True)
+        qs = qs.filter(uses__isnull=True, articles__isnull=True, varieties__isnull=True,
+                       pages__isnull=True, works__isnull=True)
     if no_licence:
         qs = qs.filter(licence="")
     qs = qs.distinct()

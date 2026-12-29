@@ -44,7 +44,7 @@ async function load(more = false) {
 watch(() => [route.name, route.params.name, route.query.q], () => {
   if (!String(route.name).startsWith('wiki-')) return // on the way to another page
   if ((route.query.q || '') !== q.value.trim()) q.value = String(route.query.q || '')
-  setTitle(name.value || 'All articles', 'Wiki')
+  setTitle(name.value || 'All articles', 'Encyclopedia')
   load()
 }, { immediate: true })
 
@@ -60,12 +60,12 @@ watch(q, (text) => {
 
 <template>
   <div class="page">
-    <p class="crumb"><RouterLink :to="{ name: 'wiki' }">Wiki</RouterLink> / {{ name ? 'Category' : 'Articles' }}</p>
+    <p class="crumb"><RouterLink :to="{ name: 'wiki' }">Encyclopedia</RouterLink> / {{ name ? 'Category' : 'Articles' }}</p>
     <h1 class="title">{{ heading }}</h1>
     <p v-if="tag?.gloss_count" class="words">
       <RouterLink :to="{ name: 'lexicon', query: { tag: tag.id } }">Words on this topic in the dictionary →</RouterLink>
     </p>
-    <input v-if="!name || tag" v-model="q" class="input" :aria-label="`Search ${name || 'the wiki'}`" :placeholder="name ? 'Search this category…' : 'Search titles and text…'" autocomplete="off" spellcheck="false" />
+    <input v-if="!name || tag" v-model="q" class="input" :aria-label="`Search ${name || 'the encyclopedia'}`" :placeholder="name ? 'Search this category…' : 'Search titles and text…'" autocomplete="off" spellcheck="false" />
     <p v-if="error" class="quiet">{{ error }}</p>
     <template v-else-if="count !== null">
       <p class="quiet" aria-live="polite">{{ count ? `${count.toLocaleString('en-GB')} ${count === 1 ? 'article' : 'articles'}` : route.query.q ? 'No articles match.' : 'No articles yet.' }}</p>

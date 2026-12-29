@@ -87,7 +87,7 @@ class ArticleTests(SignedInEditor, TestCase):
 
     def test_addresses(self):
         self.write("Edrinios")
-        for data, message in [({"title": "Édriniōs"}, "already an article"), ({"title": "New"}, "used by the wiki"),
+        for data, message in [({"title": "Édriniōs"}, "already an article"), ({"title": "New"}, "used by the encyclopedia"),
                               ({"title": "𐌀"}, "address"), ({"title": "  "}, "title")]:
             r = self.send("post", "/articles", data)
             self.assertEqual(r.status_code, 400)
@@ -125,8 +125,8 @@ class ArticleTests(SignedInEditor, TestCase):
         self.assertEqual((home["count"], home["categories"]), (7, [{"id": self.topic.id, "count": 3}]))
         self.assertEqual([a["title"] for a in home["recent"]], [f"Article {i}" for i in (7, 6, 4, 3, 2, 1)])
         self.assertEqual([(a["title"], a["action"], a["slug"], a["user"]) for a in home["activity"][:3]],
-                         [("Article 5", "deleted", None, "ed"), ("Article 0", "updated", "article-0", "ed"),
-                          ("Article 7", "created", "article-7", "ed")])
+                         [("Article 5", "deleted", None, "an editor"), ("Article 0", "updated", "article-0", "an editor"),
+                          ("Article 7", "created", "article-7", "an editor")])
         self.sign_out()
         activity = self.get("/home")["activity"]
         self.assertEqual(len(activity), 7)
@@ -182,7 +182,7 @@ class ArticleTests(SignedInEditor, TestCase):
 
         self.sign_out()
         head = self.client.get("/api/wiki/share/head/henbane-x").content.decode()
-        self.assertIn("<title>Henbane &quot;x&quot; · Wiki · Oderian dictionary</title>", head)
+        self.assertIn("<title>Henbane &quot;x&quot; · Encyclopedia · Oderian dictionary</title>", head)
         self.assertIn(f'og:image" content="https://testserver/api/picture-files/{two.name}.webp"', head)
         self.assertIn('og:type" content="article"', head)
         self.assertIn('og:image:width" content="800"', head)
@@ -196,5 +196,5 @@ class ArticleTests(SignedInEditor, TestCase):
 
         self.write("Runes")
         Entry.objects.create(headword="x", source=Entry.Source.CLASSICAL_SHEET)
-        with self.assertRaisesMessage(CommandError, "The wiki has 1"):
+        with self.assertRaisesMessage(CommandError, "The encyclopedia has 1"):
             call_command("import_sheets", classical="/nonexistent.csv", neo="/nonexistent.csv", replace=True)

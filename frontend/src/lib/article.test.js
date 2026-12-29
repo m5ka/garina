@@ -46,3 +46,9 @@ test('links as written', () => {
   assert.equal(webUrl('javascript:alert(1)'), '')
   assert.equal(webUrl('//evil.example'), '')
 })
+
+test('a second text on a page has ids of its own', () => {
+  const { html, toc } = articleHtml('## Notes\n\n[up](#notes)', { idPrefix: 'p-' })
+  assert.equal(toc[0].id, 'p-notes')
+  assert.match(html, /<h2 id="p-notes">.*href="#p-notes"/s)
+})

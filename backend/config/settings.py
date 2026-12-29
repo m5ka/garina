@@ -83,6 +83,7 @@ INSTALLED_APPS = [
     "accounts",
     "dictionary",
     "wiki",
+    "library",
 ]
 
 MIDDLEWARE = [
@@ -157,11 +158,13 @@ STORAGES = {
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # No request the app makes is anywhere near this (Caddy also refuses bodies over 1 MB, except
-# picture uploads, which are files and not counted here).
+# uploads of pictures and PDFs, which are files and not counted here).
 DATA_UPLOAD_MAX_MEMORY_SIZE = 512 * 1024
 
 # Pictures for meanings: uploaded, re-encoded, kept beside the database (in the data volume).
 GARINA_PICTURES_DIR = Path(os.environ.get("GARINA_PICTURES_DIR") or Path(DATABASES["default"]["NAME"]).parent / "pictures")
+# PDFs of works (backend/library/files.py), likewise.
+GARINA_DOCUMENTS_DIR = Path(os.environ.get("GARINA_DOCUMENTS_DIR") or Path(DATABASES["default"]["NAME"]).parent / "documents")
 
 # --- Sessions & cookies ---------------------------------------------------
 SESSION_COOKIE_HTTPONLY = True

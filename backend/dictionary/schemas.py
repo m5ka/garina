@@ -278,6 +278,8 @@ class PictureOut(Schema):
     uses: list[PictureUse] | None = None
     articles: list[PictureArticle] | None = None  # wiki articles showing it
     varieties: list[PictureArticle] | None = None  # pages of varieties showing it
+    pages: list[PictureArticle] | None = None  # the About and Grammar pages, if they show it
+    works: list[PictureArticle] | None = None
 
 
 class VarietyPage(VarietyOut):

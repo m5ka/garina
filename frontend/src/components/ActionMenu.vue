@@ -1,13 +1,15 @@
 <script setup>
 // A button opening a short list of actions, “⋯” unless the slot gives it other contents:
 //   <ActionMenu label="Actions for sense 1" :items="[{ label: 'Move up', icon: 'ArrowUp', disabled: true, run }]" />
-// ↓ ↑ Home End move, Enter runs, Esc closes. `checked` marks the current one of a choice.
+// An item with `to` instead of `run` is a link to a page. ↓ ↑ Home End move, Enter runs, Esc closes.
+// `checked` marks the current one of a choice.
 import { inject, nextTick, ref } from 'vue'
+import { RouterLink } from 'vue-router'
 import AppIcon from './AppIcon.vue'
 import { useFloatingMenu } from '../lib/floating.js'
 
 defineProps({
-  items: { type: Array, required: true }, // [{ label, run, icon?, disabled?, danger?, checked? }]
+  items: { type: Array, required: true }, // [{ label, run | to, icon?, disabled?, danger?, checked? }]
   label: { type: String, required: true },
 })
 
@@ -16,7 +18,7 @@ const menu = ref(null)
 const place = inject('floating-place', 'body')
 const { open, style, show, hide } = useFloatingMenu(button, menu, { minWidth: 224 })
 
-const enabled = () => [...(menu.value?.querySelectorAll('button:not(:disabled)') || [])]
+const enabled = () => [...(menu.value?.querySelectorAll('a, button:not(:disabled)') || [])]
 async function openMenu() {
   show()
   await nextTick()
@@ -28,7 +30,7 @@ function close() {
 }
 async function run(item) {
   close() // first, so an action can move the focus elsewhere
-  await item.run()
+  await item.run?.() // (a link leads there by itself)
 }
 function onKeydown(e) {
   if (e.key === 'Escape' || e.key === 'Tab') {
@@ -53,10 +55,13 @@ function onKeydown(e) {
     </button>
     <Teleport v-if="open" :to="place">
       <div ref="menu" class="action-menu" role="menu" :aria-label="label" data-floating-layer :style="style" @keydown="onKeydown">
-        <button
+        <component
+          :is="item.to ? RouterLink : 'button'"
           v-for="item in items"
           :key="item.label"
-          type="button"
+          :to="item.to"
+          :type="item.to ? undefined : 'button'"
+          :aria-current="item.current ? 'page' : undefined"
           :role="item.checked === undefined ? 'menuitem' : 'menuitemradio'"
           :aria-checked="item.checked"
           :disabled="item.disabled"
@@ -66,7 +71,7 @@ function onKeydown(e) {
           <AppIcon v-if="item.icon" :name="item.icon" />
           <span>{{ item.label }}</span>
           <AppIcon v-if="item.checked" name="Checkmark" class="check" />
-        </button>
+        </component>
       </div>
     </Teleport>
   </span>
@@ -114,7 +119,7 @@ function onKeydown(e) {
   background: var(--color-raised);
   box-shadow: var(--shadow-float);
 }
-.action-menu button {
+.action-menu :is(a, button) {
   display: flex;
   align-items: center;
   gap: 0.625rem;
@@ -127,13 +132,18 @@ function onKeydown(e) {
   font: inherit;
   font-size: 0.875rem;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
-.action-menu button:hover,
-.action-menu button:focus {
+.action-menu [aria-current] {
+  color: var(--color-accent);
+  font-weight: 700;
+}
+.action-menu :is(a, button):hover,
+.action-menu :is(a, button):focus {
   background: var(--color-hover);
 }
-.action-menu button:focus-visible {
+.action-menu :is(a, button):focus-visible {
   outline-offset: -2px;
 }
 .action-menu button:disabled {

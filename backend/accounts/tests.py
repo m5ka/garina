@@ -45,7 +45,7 @@ class AuthFlowTests(TestCase):
 
     def sign_in(self):
         r = self.post("/api/auth/login", {"username": "maria", "password": "a-very-long-password-1"})
-        self.assertEqual(r.json(), {"editor": False, "username": None, "step": "otp",
+        self.assertEqual(r.json(), {"editor": False, "username": None, "display_name": None, "step": "otp",
                                     "method": "app", "code_sent": None})
         r = self.post("/api/auth/verify", {"code": current_code(self.device)})
         self.assertEqual(r.status_code, 200, r.content)
@@ -134,6 +134,57 @@ class AuthFlowTests(TestCase):
         self.post("/api/auth/logout")
         self.assertFalse(self.client.get("/api/auth/session").json()["editor"])
 
+    def test_display_name(self):
+        def choose(name):
+            return self.client.put("/api/auth/display-name", json.dumps({"display_name": name}), content_type="application/json",
+                                   HTTP_X_CSRFTOKEN=self.client.cookies["csrftoken"].value)
+
+        self.assertEqual(choose("Marja").status_code, 401)
+        self.sign_in()
+        get_user_model().objects.create_user("jonas", first_name="Jānis")
+        r = choose("  Marja   Wadgarā ")
+        self.assertEqual((r.status_code, r.json()["display_name"], r.json()["username"]), (200, "Marja Wadgarā", "maria"))
+        self.assertEqual(self.client.get("/api/auth/session").json()["display_name"], "Marja Wadgarā")
+        for bad in ("Jānis", "jānis", "x" * 61, "a\u202eb"):
+            self.assertEqual(choose(bad).status_code, 400, bad)
+        entry = self.post("/api/entries", {"headword": "x", "parts_of_speech": [
+            {"pos": "noun", "glosses": [{"text": "thing", "first_period": "classical"}]}]}).json()
+        self.post("/api/wiki/articles", {"title": "Dogs", "body": "Bark."})
+        shown = lambda: [self.client.get(url).json() for url in (f"/api/entries/{entry['id']}/revisions", "/api/wiki/articles/dogs/revisions")]
+        self.assertEqual([r[0]["user"] for r in shown()], ["Marja Wadgarā"] * 2)
+        self.assertEqual(self.client.get("/api/wiki/home").json()["activity"][0]["user"], "Marja Wadgarā")
+        self.assertEqual(choose("").json()["display_name"], "")
+        self.assertEqual([r[0]["user"] for r in shown()], ["an editor"] * 2)
+        self.assertEqual(choose("Jonas").status_code, 200)  # a username: not given away by an error
+
+    def test_usernames_stay_private(self):
+        """Nothing that can be fetched names an account to anyone but its owner."""
+        from config.api import api
+
+        self.sign_in()
+        self.user.username = "sekretname"
+        self.user.save()
+        entry = self.post("/api/entries", {"headword": "x", "parts_of_speech": [
+            {"pos": "noun", "glosses": [{"text": "thing", "first_period": "classical"}]}]}).json()
+        for url, data in (("wiki/articles", {"title": "Dogs", "body": "Bark."}), ("varieties", {"name": "Dogs", "body": "Bark."}),
+                          ("works", {"kind": "original", "title": "Dogs", "body": "Bark."})):
+            self.assertEqual(self.post(f"/api/{url}", data).status_code, 201, url)
+        self.assertIn("sekretname", self.client.get("/api/auth/session").content.decode())
+
+        other = Client()
+        other.force_login(get_user_model().objects.create_user("jonas"))
+        with override_settings(GARINA_REQUIRE_2FA=False):
+            for who, client in (("visitor", Client()), ("another editor", other)):
+                checked = 0
+                for pattern in api.urls[0]:
+                    path = re.sub(r"<(?:\w+:)?(\w+)>", lambda m: {"entry_id": str(entry["id"])}.get(m[1], "1" if m[1].endswith("id") else "dogs"),
+                                  str(pattern.pattern))
+                    r = client.get(f"/api/{path}")
+                    if not r.streaming:
+                        self.assertNotIn(b"sekretname", r.content, f"{who}: {path}")
+                        checked += r.status_code == 200
+                self.assertGreater(checked, 12, who)
+
     def test_no_registration_endpoint(self):
         self.assertEqual(self.post("/api/auth/register", {"username": "x"}).status_code, 404)
 
@@ -156,7 +207,7 @@ class NoTwoFactorInDevelopmentTests(TestCase):
     def test_password_only_sign_in(self):
         r = self.client.post("/api/auth/login", json.dumps({"username": "maria", "password": "a-very-long-password-1"}),
                              content_type="application/json", HTTP_X_CSRFTOKEN=self.csrf)
-        self.assertEqual(r.json(), {"editor": True, "username": "maria", "step": None,
+        self.assertEqual(r.json(), {"editor": True, "username": "maria", "display_name": "", "step": None,
                                     "method": None, "code_sent": None})
         self.csrf = self.client.cookies["csrftoken"].value  # rotated on sign-in
         r = self.client.post("/api/entries", json.dumps({"headword": "x", "parts_of_speech": [
@@ -214,7 +265,7 @@ class EmailCodeTests(TestCase):
 
     def test_full_sign_in(self):
         r = self.login()
-        self.assertEqual(r.json(), {"editor": False, "username": None, "step": "otp",
+        self.assertEqual(r.json(), {"editor": False, "username": None, "display_name": None, "step": "otp",
                                     "method": "email", "code_sent": True})
         self.assertEqual(self.client.get("/api/auth/session").json()["method"], "email")
         self.assertEqual(self.post("/api/entries", ENTRY).status_code, 401)

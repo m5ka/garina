@@ -3,6 +3,7 @@ from django.http import HttpResponse
 from ninja import Router
 from ninja.errors import HttpError
 
+from accounts.models import display_name
 from accounts.security import editor_auth, is_editor
 from dictionary.text import normalise
 
@@ -40,7 +41,7 @@ def random_article(request, exclude: str = ""):
     qs = Article.objects.order_by("?")
     article = qs.exclude(slug=exclude).first() or qs.first()
     if article is None:
-        raise HttpError(404, "The wiki has no articles yet.")
+        raise HttpError(404, "The encyclopedia has no articles yet.")
     return article
 
 
@@ -87,7 +88,7 @@ def remove_article(request, slug: str):
 @router.get("/articles/{slug}/revisions", response=list[ArticleRevisionOut], auth=editor_auth)
 def revisions(request, slug: str):
     return [
-        {"id": r.id, "action": r.action, "user": r.user.get_username() if r.user else None, "created_at": r.created_at}
+        {"id": r.id, "action": r.action, "user": display_name(r.user), "created_at": r.created_at}
         for r in ArticleRevision.objects.filter(article=_get(slug)).select_related("user").defer("snapshot")[:50]
     ]
 

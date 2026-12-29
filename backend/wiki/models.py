@@ -1,5 +1,5 @@
 """
-The wiki: articles about topics, beside the dictionary's entries about words.
+The encyclopedia: articles about topics, beside the dictionary's entries about words.
 
 Articles are Markdown. They use the dictionary's topics (Tag) as categories and its picture
 library: ``![caption](picture:12)`` shows picture 12. Links to entries are ordinary links to their

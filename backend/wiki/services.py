@@ -3,6 +3,7 @@
 from django.db import transaction
 from django.db.models import Count, Prefetch
 
+from accounts.models import display_name
 from dictionary import pictures as picture_files
 from dictionary.homonyms import relink
 from dictionary.models import Picture, Tag
@@ -68,7 +69,7 @@ def recent_activity(*, editor: bool) -> list[dict]:
         out.append({
             "title": r.article.title if r.article else r.title, "slug": r.article.slug if r.article else None,
             "action": r.action, "created_at": r.created_at,
-            "user": r.user.get_username() if editor and r.user else None,
+            "user": display_name(r.user) if editor else None,
         })
         if len(out) == ACTIVITY:
             break
@@ -85,7 +86,7 @@ def _claim_slug(wanted: str, title: str, article: Article) -> str:
     if not slug:
         raise ValidationFailed("Give the article an address: its title has no letters from a to z to make one from.")
     if slug in RESERVED_SLUGS:
-        raise ValidationFailed(f"“{slug}” is used by the wiki itself: choose another address.")
+        raise ValidationFailed(f"“{slug}” is used by the encyclopedia itself: choose another address.")
     taken = Article.objects.filter(slug=slug).exclude(pk=article.pk).first()
     if taken:
         raise ValidationFailed(f"There is already an article at /wiki/{slug}: “{taken.title}”. Choose another address.")

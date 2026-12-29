@@ -49,7 +49,7 @@ export async function upload(url, formData) {
     body: formData,
   })
   const data = await res.json().catch(() => null)
-  if (res.status === 413) throw new ApiError(413, 'The picture is too large.')
+  if (res.status === 413) throw new ApiError(413, 'The file is too large.')
   if (!res.ok) throw new ApiError(res.status, messageFrom(data, res.status), data?.code || '')
   return data
 }

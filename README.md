@@ -1,6 +1,7 @@
 # garina: the Oderian dictionary
 
-A searchable, editable dictionary of Oderian, from Classical Oderian (ca. 600 BC) to Neo-Oderian.
+A searchable, editable dictionary of Oderian, from Classical Oderian (ca. 600 BC) to Neo-Oderian, with
+the history and grammar of the language, an encyclopedia, and translations and original works.
 
 - `backend/`: Django with django-ninja (JSON API at `/api/`, interactive docs at `/api/docs` in development)
 - `frontend/`: Vue 3 + Vite, with its own interface on Tailwind CSS (colours, type and shapes are set in `src/styles/theme.css`)
@@ -35,13 +36,16 @@ Entry            one etymology (homonyms with different origins are separate ent
 An entry's period is the earliest period of its glosses. Periods (classical, biblical, mediæval,
 neo) are seeded by a migration.
 
-Beside the entries stands the **wiki** (`backend/wiki`): `Article` (title, address, Markdown text,
-topics as its categories), linked from entries under “See also”. See [The wiki](#the-wiki).
+Beside the entries stands the **encyclopedia** (`backend/wiki`): `Article` (title, address, Markdown text,
+topics as its categories), linked from entries under “See also”. See [The encyclopedia](#the-encyclopedia).
+
+The site's longer texts are in `backend/library`: `Page` (About, Grammar) and `Work` (translations and
+original works). See [Pages and works](#pages-and-works).
 
 ## Varieties
 
 A `Variety` is a dialect of Oderian beside the standard language. It has a name, an address and a
-page about it (`/variety/<address>`) in the wiki's Markdown. The About page lists the varieties;
+page about it (`/variety/<address>`) in the encyclopedia's Markdown. The About page lists the varieties, below its text;
 editors add them there, or while editing a word.
 
 A word's forms in varieties are entered under its other forms, and shown below the word, each
@@ -249,7 +253,7 @@ What the importer does:
   speech an entry of its own, either with a copy of the etymology, languages, roots and cognates, or
   derived from the original: its etymology is then just the headword, linked to the original. *Merge
   entry* adds the entry's parts of speech to a homonym: what both have is joined, links to the entry
-  (etymologies, synonyms, notes, wiki articles) lead to the homonym, and the entry is removed. A
+  (etymologies, synonyms, notes, encyclopedia articles) lead to the homonym, and the entry is removed. A
   snapshot of it stays in the revisions.
 - **Glosses.** Each line of *meinam* becomes a gloss with its emoji. A leading “(poetic, archaic)”
   becomes labels. A period word in it, “(neo)” or “(medieval)”, sets that gloss's period. Subject
@@ -380,11 +384,11 @@ What the importer does:
 - The *rasnas* column is ignored. The Etruscan spelling is generated in the frontend
   (`frontend/src/lib/rasnas.js`).
 
-## The wiki
+## The encyclopedia
 
 Articles about topics, at `/wiki` (the front page: number of articles, a random one, categories,
 newest articles, recent activity) and `/wiki/<address>`. Editors of the dictionary are the editors
-of the wiki.
+of the encyclopedia. (In the code and in addresses it is called wiki.)
 
 - **Addresses** are made from the title: lower case, dashes, no length marks or other accents
   (*Wadgarinas Urdabāgs* → `/wiki/wadgarinas-urdabags`). A changed title keeps its address; an
@@ -417,6 +421,19 @@ of the wiki.
   :::
   ```
 
+- **Tables** can have merged cells and headings anywhere (`frontend/src/lib/table.js`). A cell with
+  only `<` is part of the cell to its left, one with only `^` part of the cell above, and a cell all
+  in **bold** is a heading, of its row or its columns. Rows of headings below the first belong to the
+  table's head; a first row left empty is not shown. `\<` and `\^` are the signs themselves.
+
+  ```
+  |          | Singular | <      | Plural | <      |
+  | -------- | -------- | ------ | ------ | ------ |
+  | **Case** | **m.**   | **f.** | **m.** | **f.** |
+  | **nom.** | one      | two    | both   | <      |
+  | **acc.** | ^        | three  | four   | five   |
+  ```
+
 - **Categories** are the dictionary's topics (Tags & labels page).
 - **From entries**: “See also” in the entry editor takes articles as well as links to other sites;
   the article lists those entries under “In the dictionary”.
@@ -424,7 +441,33 @@ of the wiki.
 - Every save and deletion is kept in `ArticleRevision`. Visitors see recent activity without names
   or deletions. Articles are in the database, so its backups include them.
 - `import_sheets --replace` gives entries and topics new numbers, which would break the articles'
-  links and categories: with articles in the wiki it refuses without `--discard-app-edits`.
+  links and categories: with articles in the encyclopedia it refuses without `--discard-app-edits`.
+
+## Pages and works
+
+**About** (`/about`) and **Grammar** (`/grammar`) are long texts that editors change with the *Edit* button
+on them, in the encyclopedia's Markdown. Their contents, made from the headings, stand beside the text and mark the
+section being read. Below its text, About shows the dictionary in figures (`DictionaryFigures.vue`).
+
+**Works** (`/works`) are translations into Oderian or original works, finished or in progress. The media type
+(Poem, Literature, Academic article …) can be any name: a new one appears among the filters as soon as a
+work has it, and goes with the last. A work has a text in Markdown, a PDF, or both. Its **preface**, also
+Markdown, is for what is said *about* it (background, notes on the translation): it is shown before the work,
+set apart from it. PDFs:
+
+- at most 25 MB, kept as uploaded in `documents/` beside the database (`GARINA_DOCUMENTS_DIR` to move
+  them). Like the pictures they are **not** in the database backups: back up the volume, or that folder;
+- replacing one (say with a newer draft) or deleting its work deletes the file. The work's address
+  stays the same, the file's own does not: link to the work;
+- read in the page with the site's own reader (`PdfReader.vue`, on Mozilla's PDF.js): one page at a time, or
+  two like an open book on wide screens; ← → or swiping turn the pages, the PDF's own outline is its
+  contents, and `/works/<address>?page=12` leads to a page. Only the parts of the file that are being read
+  are fetched. PDF.js is loaded with the first PDF; the odd files it needs for some PDFs are at `/pdfjs/`.
+
+About and Grammar are empty until an editor writes them: no migration adds any text. Every save and deletion
+is kept in `TextRevision` (the texts, not the PDFs). Addresses of the project's former site, wadgaris.org
+(`/history`, `/language`, `/glates`, `/a-christmas-carol` …), lead to where their texts belong here (see
+`frontend/src/router.js`).
 
 ## Editors and two-factor sign-in
 
@@ -437,6 +480,9 @@ uv run python manage.py create_editor jonas --email jonas@example.org   # codes 
 uv run python manage.py setup_2fa jonas --email jonas@example.org       # switch an account to email
 uv run python manage.py changepassword maria
 ```
+
+Editors see who changed what, by the display name each can choose under Account in the app; until then it says
+“an editor”. Usernames are never sent to anyone but their owner.
 
 `create_editor` shows a QR code for any TOTP app (Aegis, 2FAS, Google Authenticator…), checks a code,
 then prints ten one-time backup codes.
@@ -502,7 +548,7 @@ Environment variables:
 | `GARINA_CSRF_TRUSTED_ORIGINS` | e.g. `https://dictionary.wadgaris.org` |
 | `GARINA_BEHIND_PROXY=1` | trust `X-Forwarded-Proto`/`-For` from your reverse proxy |
 | `GARINA_DB_PATH` | SQLite file (default `backend/db.sqlite3`) |
-| `GARINA_STATIC_ROOT`, `GARINA_CACHE_DIR` | optional paths |
+| `GARINA_STATIC_ROOT`, `GARINA_CACHE_DIR`, `GARINA_PICTURES_DIR`, `GARINA_DOCUMENTS_DIR` | optional paths |
 | `GARINA_REQUIRE_2FA` | leave unset (on); `0` only for local development |
 | `GARINA_EMAIL_*` | optional, for [sign-in codes by email](#sign-in-codes-by-email) |
 | `GARINA_WIKTIONARY_ONLINE` | `0` stops all requests to Wiktionary (default on; always off in tests) |

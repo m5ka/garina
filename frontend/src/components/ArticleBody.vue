@@ -1,5 +1,5 @@
 <script setup>
-// The text of a wiki article (rendered by renderArticle): links within the site open in the app,
+// The text of an encyclopedia article, page or work (rendered by renderArticle): links within the site open in the app,
 // pictures open large.
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -50,7 +50,7 @@ function onClick(e) {
   > * + *,
   blockquote > * + * { margin-top: 0.875rem; }
   h2, h3, h4, h5, h6 {
-    scroll-margin-top: calc(var(--spacing-header) + 1rem);
+    scroll-margin-top: calc(var(--spacing-header) + 1rem + var(--contents-bar, 0rem));
     font-weight: 600;
     line-height: 1.3;
   }
@@ -94,6 +94,13 @@ function onClick(e) {
   table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 0.875rem; }
   th, td { padding: 0.375rem 0.75rem; border-block: 1px solid var(--color-line); text-align: left; vertical-align: top; overflow-wrap: normal; }
   th { color: var(--color-ink-soft); font-weight: 600; }
+  /* merged cells, and headings over several columns or across the table: see lib/table.js */
+  [rowspan] { vertical-align: middle; }
+  [scope='colgroup'] { text-align: center; }
+  tbody [scope='colgroup'] { background: var(--color-surface); text-align: left; }
+  [align='left'] { text-align: left; }
+  [align='center'] { text-align: center; }
+  [align='right'] { text-align: right; }
 
   .wiki-picture {
     float: right;

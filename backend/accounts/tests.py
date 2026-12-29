@@ -1,9 +1,18 @@
+import io
 import json
+import re
+from datetime import timedelta
+from unittest import mock
 
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.core.cache import cache
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import Client, TestCase, override_settings
+from django.utils import timezone
 from django_otp.oath import totp
+from django_otp.plugins.otp_email.models import EmailDevice
 from django_otp.plugins.otp_static.models import StaticDevice, StaticToken
 from django_otp.plugins.otp_totp.models import TOTPDevice
 
@@ -36,7 +45,8 @@ class AuthFlowTests(TestCase):
 
     def sign_in(self):
         r = self.post("/api/auth/login", {"username": "maria", "password": "a-very-long-password-1"})
-        self.assertEqual(r.json(), {"editor": False, "username": None, "step": "otp"})
+        self.assertEqual(r.json(), {"editor": False, "username": None, "step": "otp",
+                                    "method": "app", "code_sent": None})
         r = self.post("/api/auth/verify", {"code": current_code(self.device)})
         self.assertEqual(r.status_code, 200, r.content)
         self.csrf = self.client.cookies["csrftoken"].value
@@ -146,7 +156,8 @@ class NoTwoFactorInDevelopmentTests(TestCase):
     def test_password_only_sign_in(self):
         r = self.client.post("/api/auth/login", json.dumps({"username": "maria", "password": "a-very-long-password-1"}),
                              content_type="application/json", HTTP_X_CSRFTOKEN=self.csrf)
-        self.assertEqual(r.json(), {"editor": True, "username": "maria", "step": None})
+        self.assertEqual(r.json(), {"editor": True, "username": "maria", "step": None,
+                                    "method": None, "code_sent": None})
         self.csrf = self.client.cookies["csrftoken"].value  # rotated on sign-in
         r = self.client.post("/api/entries", json.dumps({"headword": "x", "parts_of_speech": [
                                  {"pos": "noun", "glosses": [{"text": "thing", "first_period": "classical"}]}]}),
@@ -157,3 +168,162 @@ class NoTwoFactorInDevelopmentTests(TestCase):
         r = self.client.post("/api/auth/login", json.dumps({"username": "maria", "password": "nope"}),
                              content_type="application/json", HTTP_X_CSRFTOKEN=self.csrf)
         self.assertEqual(r.status_code, 401)
+
+
+PASSWORD = "a-very-long-password-1"
+
+
+def emailed_code():
+    return re.search(r"\b\d{6}\b", mail.outbox[-1].body).group()
+
+
+def wrong(code):
+    return f"{(int(code) + 1) % 10**6:06d}"
+
+
+# A cache of its own: the other classes' would be shared (and cleared) under `test --parallel`.
+@override_settings(GARINA_REQUIRE_2FA=True,
+                   CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}})
+class EmailCodeTests(TestCase):
+    """Accounts set up with ``--email``: the second step is a code sent to them."""
+
+    def setUp(self):
+        cache.clear()
+        self.user = get_user_model().objects.create_user("maria", password=PASSWORD)
+        self.device = EmailDevice.objects.create(user=self.user, name="email", email="maria@example.com")
+        self.client = Client(enforce_csrf_checks=True)
+        self.client.get("/api/auth/session")
+
+    def post(self, url, data=None):
+        return self.client.post(url, json.dumps(data or {}), content_type="application/json",
+                                HTTP_X_CSRFTOKEN=self.client.cookies["csrftoken"].value)
+
+    def login(self, password=PASSWORD):
+        return self.post("/api/auth/login", {"username": "maria", "password": password})
+
+    def verify(self, code):
+        return self.post("/api/auth/verify", {"code": code})
+
+    def age_last_email(self, seconds):
+        EmailDevice.objects.update(last_generated_timestamp=timezone.now() - timedelta(seconds=seconds))
+
+    def age_password_step(self, seconds):
+        session = self.client.session
+        session["garina_pending_2fa_at"] -= seconds
+        session.save()
+
+    def test_full_sign_in(self):
+        r = self.login()
+        self.assertEqual(r.json(), {"editor": False, "username": None, "step": "otp",
+                                    "method": "email", "code_sent": True})
+        self.assertEqual(self.client.get("/api/auth/session").json()["method"], "email")
+        self.assertEqual(self.post("/api/entries", ENTRY).status_code, 401)
+        self.assertEqual(mail.outbox[0].to, ["maria@example.com"])
+        self.assertNotIn(emailed_code(), mail.outbox[0].subject)
+        self.assertTrue(self.verify(emailed_code()).json()["editor"])
+        self.assertEqual(self.post("/api/entries", ENTRY).status_code, 201)
+
+    def test_wrong_password_sends_nothing(self):
+        self.assertEqual(self.login("wrong").status_code, 401)
+        self.assertEqual(mail.outbox, [])
+
+    def test_code_works_once_and_next_sign_in_gets_a_new_one(self):
+        self.login()
+        code = emailed_code()
+        self.assertEqual(self.verify(code).status_code, 200)
+        self.post("/api/auth/logout")
+        self.login()  # straight away: the used code must not leave them waiting
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertEqual(self.verify(code if code != emailed_code() else wrong(code)).status_code, 401)
+
+    def test_code_expires(self):
+        self.login()
+        EmailDevice.objects.update(valid_until=timezone.now())
+        self.assertEqual(self.verify(emailed_code()).status_code, 401)
+
+    def test_guessing_is_throttled(self):
+        self.login()
+        for _ in range(5):
+            self.assertEqual(self.verify(wrong(emailed_code())).status_code, 401)
+        self.assertEqual(self.verify(emailed_code()).status_code, 429)
+
+    def test_password_again_within_a_minute_keeps_the_code(self):
+        self.login()
+        self.assertTrue(self.login().json()["code_sent"])
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(self.verify(emailed_code()).status_code, 200)
+
+    def test_resend(self):
+        self.login()
+        first = emailed_code()
+        self.assertEqual(self.post("/api/auth/resend").status_code, 429)
+        self.age_last_email(61)
+        self.assertTrue(self.post("/api/auth/resend").json()["code_sent"])
+        self.assertEqual(len(mail.outbox), 2)
+        if first != emailed_code():
+            self.assertEqual(self.verify(first).status_code, 401)
+            EmailDevice.objects.update(throttling_failure_timestamp=None, throttling_failure_count=0)
+        self.assertEqual(self.verify(emailed_code()).status_code, 200)
+
+    def test_resend_needs_a_recent_password_and_csrf(self):
+        self.assertEqual(self.post("/api/auth/resend").status_code, 401)
+        self.login()
+        self.assertEqual(self.client.post("/api/auth/resend").status_code, 403)
+        self.age_last_email(61)
+        self.age_password_step(601)
+        self.assertEqual(self.post("/api/auth/resend").status_code, 401)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_resend_refused_for_authenticator_accounts(self):
+        self.device.delete()
+        TOTPDevice.objects.create(user=self.user, name="app", confirmed=True)
+        self.login()
+        self.assertEqual(self.post("/api/auth/resend").status_code, 400)
+        self.assertEqual(mail.outbox, [])
+
+    def test_backup_code_works_when_email_fails(self):
+        static = StaticDevice.objects.create(user=self.user, name="backup", confirmed=True)
+        StaticToken.objects.create(device=static, token="abcdef1234")
+        with mock.patch("django_otp.plugins.otp_email.models.send_mail", side_effect=OSError("down")), \
+                self.assertLogs("accounts.api", "ERROR"):
+            r = self.login()
+            self.assertEqual((r.status_code, r.json()["code_sent"]), (200, False))
+            self.assertFalse(self.post("/api/auth/resend").json()["code_sent"])  # no waiting after a failure
+        self.assertEqual(self.verify("abcdef1234").status_code, 200)
+
+
+class EnrolEmailTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user("maria", password=PASSWORD)
+        TOTPDevice.objects.create(user=self.user, name="app", confirmed=True)
+
+    def setup_2fa(self, read_code, email="maria@example.com"):
+        out = io.StringIO()
+        with mock.patch("builtins.input", side_effect=read_code):
+            call_command("setup_2fa", "maria", email=email, stdout=out)
+        return out.getvalue()
+
+    def test_replaces_the_authenticator(self):
+        self.setup_2fa(lambda _: emailed_code())
+        self.assertFalse(TOTPDevice.objects.exists())
+        self.assertEqual(EmailDevice.objects.get().email, "maria@example.com")
+        self.assertEqual(StaticToken.objects.count(), 10)
+
+    def test_unconfirmed_address_changes_nothing(self):
+        with self.assertRaises(CommandError):
+            self.setup_2fa(lambda _: wrong(emailed_code()))
+        with self.assertRaises(CommandError):
+            self.setup_2fa(lambda _: "", email="not an address")
+        self.assertTrue(TOTPDevice.objects.exists())
+        self.assertFalse(EmailDevice.objects.exists())
+
+    @override_settings(MAILERS={})
+    def test_needs_a_mail_server(self):
+        with self.assertRaisesMessage(CommandError, "GARINA_EMAIL_HOST"):
+            self.setup_2fa(lambda _: "")
+
+    def test_create_editor(self):
+        with mock.patch("builtins.input", side_effect=lambda _: emailed_code()), \
+                mock.patch("accounts.management.commands.create_editor.getpass", return_value="another-long-password-2"):
+            call_command("create_editor", "jonas", email="jonas@example.com", stdout=io.StringIO())
+        self.assertEqual(EmailDevice.objects.get().user.get_username(), "jonas")

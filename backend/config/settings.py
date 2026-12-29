@@ -79,6 +79,7 @@ INSTALLED_APPS = [
     "django_otp",
     "django_otp.plugins.otp_totp",
     "django_otp.plugins.otp_static",
+    "django_otp.plugins.otp_email",
     "accounts",
     "dictionary",
     "wiki",
@@ -203,6 +204,45 @@ LOGGING = {
 # --- Two-factor -----------------------------------------------------------
 OTP_TOTP_ISSUER = "Oderian dictionary"
 OTP_TOTP_THROTTLE_FACTOR = 1  # exponential back-off after wrong codes
+
+# --- Email: only for sign-in codes, for accounts set up with `--email` -------
+# Any SMTP server with STARTTLS, e.g. Amazon SES (email-smtp.<region>.amazonaws.com).
+GARINA_EMAIL_HOST = os.environ.get("GARINA_EMAIL_HOST", "").strip()
+GARINA_EMAIL_FROM = os.environ.get("GARINA_EMAIL_FROM", "").strip()
+if GARINA_EMAIL_HOST:
+    if not GARINA_EMAIL_FROM:
+        raise ImproperlyConfigured("Set GARINA_EMAIL_FROM (the sender address) along with GARINA_EMAIL_HOST.")
+    MAILERS = {
+        "default": {
+            "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+            "OPTIONS": {
+                "host": GARINA_EMAIL_HOST,
+                "port": int(os.environ.get("GARINA_EMAIL_PORT") or 587),
+                "username": os.environ.get("GARINA_EMAIL_USER", ""),
+                "password": os.environ.get("GARINA_EMAIL_PASSWORD", ""),
+                "use_tls": True,
+                "timeout": 10,  # well under gunicorn's 30 s: sign-in waits for the email to be sent
+            },
+        }
+    }
+elif DEBUG or TESTING:
+    # Development: emails are printed in the server's console.
+    MAILERS = {"default": {"BACKEND": "django.core.mail.backends.console.EmailBackend"}}
+else:
+    MAILERS = {}  # email codes are unavailable: a valid choice, so no warning about it
+    SILENCED_SYSTEM_CHECKS = ["mail.W001"]
+
+OTP_EMAIL_SENDER = GARINA_EMAIL_FROM or "garina@localhost"
+OTP_EMAIL_SUBJECT = "Your sign-in code for the Oderian dictionary"  # no code here: lock screens show subjects
+OTP_EMAIL_BODY_TEMPLATE = """Your sign-in code is {{ token }}
+
+It works once, for five minutes. Enter it only on the dictionary's own site.
+
+If you weren't signing in, someone else knows your password: change it.
+"""
+OTP_EMAIL_TOKEN_VALIDITY = 5 * 60
+OTP_EMAIL_COOLDOWN_DURATION = 60  # seconds between emails to one account
+OTP_EMAIL_THROTTLE_FACTOR = 1
 
 # --- Caching (used for login throttling) ----------------------------------
 CACHES = {

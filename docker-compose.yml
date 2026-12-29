@@ -14,7 +14,7 @@ services:
     restart: unless-stopped
     environment:
       GARINA_DEBUG: "0"
-      # Editors need their authenticator app. Deliberately not overridable here.
+      # Editors need their second factor. Deliberately not overridable here.
       GARINA_REQUIRE_2FA: "1"
       # Default to the domain given to the `web` service in Coolify; set them to list several.
       GARINA_ALLOWED_HOSTS: ${GARINA_ALLOWED_HOSTS:-${SERVICE_FQDN_WEB:-localhost}}
@@ -27,6 +27,12 @@ services:
       GARINA_SECRET_KEY: ${SERVICE_BASE64_64_SECRETKEY:-}
       # 1 serves the Django admin at /admin/: only for a specific task, then turn it off again.
       GARINA_ENABLE_ADMIN: ${GARINA_ENABLE_ADMIN:-0}
+      # Optional: a mail server for editors who get their sign-in codes by email (see README.md).
+      GARINA_EMAIL_HOST: ${GARINA_EMAIL_HOST:-}
+      GARINA_EMAIL_PORT: ${GARINA_EMAIL_PORT:-587}
+      GARINA_EMAIL_USER: ${GARINA_EMAIL_USER:-}
+      GARINA_EMAIL_PASSWORD: ${GARINA_EMAIL_PASSWORD:-}
+      GARINA_EMAIL_FROM: ${GARINA_EMAIL_FROM:-}
       # Optional: an address or URL added to the generic user agent of requests to Wiktionary.
       GARINA_WIKTIONARY_CONTACT: ${GARINA_WIKTIONARY_CONTACT:-}
     volumes:

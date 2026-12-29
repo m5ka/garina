@@ -1,10 +1,12 @@
 """
 Sign-in for editors. There is deliberately no registration endpoint: accounts are
 created on the server with ``manage.py create_editor``, which also sets up the
-authenticator app. Sign-in is two steps: password, then a TOTP or backup code.
+second factor. Sign-in is two steps: password, then a code from the authenticator app, a code
+sent by email (for accounts set up that way) or a backup code.
 """
 
 import logging
+import math
 import time
 
 from django.conf import settings
@@ -12,7 +14,9 @@ from django.contrib import auth
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.middleware.csrf import get_token
+from django.utils import timezone
 from django_otp import devices_for_user, verify_token
+from django_otp.plugins.otp_email.models import EmailDevice
 from ninja import Router, Schema
 from ninja.errors import HttpError
 
@@ -26,12 +30,15 @@ router = Router(tags=["auth"])
 PENDING_USER = "garina_pending_2fa_user"
 PENDING_AT = "garina_pending_2fa_at"
 PENDING_TTL = 5 * 60
+PENDING_TTL_EMAIL = 10 * 60  # emails can be slow, and a second one may be needed
 
 
 class SessionOut(Schema):
     editor: bool
     username: str | None = None
     step: str | None = None  # "otp" while waiting for the second factor
+    method: str | None = None  # with step "otp": "app" or "email"
+    code_sent: bool | None = None  # with method "email", after /login and /resend
 
 
 class LoginIn(Schema):
@@ -48,12 +55,40 @@ class PasswordIn(Schema):
     new_password: str
 
 
+def _email_device(user) -> EmailDevice | None:
+    return EmailDevice.objects.devices_for_user(user, confirmed=True).first()
+
+
+def _pending_user(request):
+    """The user who passed the password step in this session, if that was recent enough."""
+    user_id = request.session.get(PENDING_USER)
+    user = auth.get_user_model().objects.filter(pk=user_id, is_active=True).first() if user_id else None
+    if user is not None:
+        ttl = PENDING_TTL_EMAIL if _email_device(user) else PENDING_TTL
+        if time.time() - request.session.get(PENDING_AT, 0) <= ttl:
+            return user
+    request.session.pop(PENDING_USER, None)
+    raise HttpError(401, "Your sign-in expired. Enter your password again.")
+
+
+def _send_code(request, device: EmailDevice) -> bool:
+    """Email a new code. False if that failed: a backup code still works then."""
+    try:
+        device.generate_challenge()
+    except Exception:  # whatever went wrong with the mail server, sign-in must go on
+        log.exception("Could not send a sign-in code: user=%r", device.user.get_username())
+        device.cooldown_reset()  # allow another try straight away
+        return False
+    log.info("Sign-in code sent: user=%r ip=%s", device.user.get_username(), client_ip(request))
+    return True
+
+
 def _state(request) -> SessionOut:
     user = request.user
     if is_editor(user):
         return SessionOut(editor=True, username=user.get_username())
-    if request.session.get(PENDING_USER):
-        return SessionOut(editor=False, step="otp")
+    if user_id := request.session.get(PENDING_USER):
+        return SessionOut(editor=False, step="otp", method="email" if _email_device(user_id) else "app")
     return SessionOut(editor=False)
 
 
@@ -78,26 +113,37 @@ def login(request, data: LoginIn):
         auth.login(request, user)
         return SessionOut(editor=True, username=user.get_username())
     if not any(True for _ in devices_for_user(user, confirmed=True)):
-        raise HttpError(403, "This account has no authenticator set up. Ask the administrator.")
+        raise HttpError(403, "This account has no second factor set up. Ask the administrator.")
     # Not logged in yet: remember who passed step one, for a few minutes only.
     request.session.cycle_key()
     request.session[PENDING_USER] = user.pk
     request.session[PENDING_AT] = time.time()
-    return SessionOut(editor=False, step="otp")
+    device = _email_device(user)
+    if device is None:
+        return SessionOut(editor=False, step="otp", method="app")
+    # Within a minute of the last email no other is sent: the code in that one still works.
+    sent = _send_code(request, device) if device.generate_is_allowed()[0] else True
+    return SessionOut(editor=False, step="otp", method="email", code_sent=sent)
+
+
+@router.post("/resend", response=SessionOut)
+def resend(request):
+    """Email another code, for someone who has already entered their password."""
+    require_csrf(request)
+    device = _email_device(_pending_user(request))
+    if device is None:
+        raise HttpError(400, "This account doesn't use email codes.")
+    allowed, why = device.generate_is_allowed()
+    if not allowed:
+        wait = max(1, math.ceil((why["next_generation_at"] - timezone.now()).total_seconds()))
+        raise HttpError(429, f"A code was sent less than a minute ago. Try again in {wait} s.")
+    return SessionOut(editor=False, step="otp", method="email", code_sent=_send_code(request, device))
 
 
 @router.post("/verify", response=SessionOut)
 def verify(request, data: CodeIn):
     require_csrf(request)
-    user_id = request.session.get(PENDING_USER)
-    started = request.session.get(PENDING_AT, 0)
-    if not user_id or time.time() - started > PENDING_TTL:
-        request.session.pop(PENDING_USER, None)
-        raise HttpError(401, "Your sign-in expired. Enter your password again.")
-
-    user = auth.get_user_model().objects.filter(pk=user_id, is_active=True).first()
-    if user is None:
-        raise HttpError(401, "Your sign-in expired. Enter your password again.")
+    user = _pending_user(request)
     begin_attempt(request, user.get_username())
 
     code = "".join(data.code.split())
@@ -108,6 +154,8 @@ def verify(request, data: CodeIn):
             break
     if device is None:
         log.warning("Failed sign-in (code): user=%r ip=%s", user.get_username(), client_ip(request))
+        if _email_device(user):
+            raise HttpError(401, "That code didn't work. Use the one in the latest email, or send a new one.")
         raise HttpError(401, "That code didn't work. Check your authenticator app's clock.")
 
     request.session.pop(PENDING_USER, None)

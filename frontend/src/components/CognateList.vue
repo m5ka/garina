@@ -35,13 +35,34 @@ defineProps({
 </template>
 
 <style scoped>
-
 .cognates > li {
+  position: relative;
   padding: 0.1875rem 0;
 }
 .nested {
-  margin: 0.1875rem 0 0 0.375rem;
-  padding-left: 1rem;
+  margin-left: 0.375rem;
+  padding-left: 1.125rem;
+  --branch: color-mix(in oklab, var(--color-ink) 28%, var(--color-page)); /* opaque, as the lines overlap */
+}
+/* branch lines: a rounded elbow from the parent to each child's first line, and a trunk
+   running on past every child that has siblings below it */
+.nested > li::before,
+.nested > li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -1.125rem;
+  border-left: 1px solid var(--branch);
+  pointer-events: none;
+}
+.nested > li::before {
+  width: 0.75rem;
+  height: 1rem; /* the middle of the first line */
+  border-bottom: 1px solid var(--branch);
+  border-bottom-left-radius: 0.375rem;
+}
+.nested > li:not(:last-child)::after {
+  bottom: 0;
 }
 .cognate {
   display: flex;

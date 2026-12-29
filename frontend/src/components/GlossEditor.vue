@@ -6,6 +6,7 @@ import { askConfirm } from '../lib/confirm.js'
 import { store, tagById, toast } from '../lib/store.js'
 import { captionOf, imageFiles, uploadPicture } from '../lib/pictures.js'
 import { classical } from '../lib/oderian.js'
+import { markKeys } from '../lib/sentence.js'
 import ActionMenu from './ActionMenu.vue'
 import AddPicker from './AddPicker.vue'
 import AppIcon from './AppIcon.vue'
@@ -24,6 +25,9 @@ const props = defineProps({
 })
 // a sub-sense asking to become a sense of this list again (handled by the list above)
 const emit = defineEmits(['outdent'])
+
+// in examples, citations and their translations
+const MARKS = '**bold** (Ctrl+B), *italics* (Ctrl+I), e.g. to highlight the word'
 
 // Sub-senses go at most MAX_DEPTH levels deep (1a, 1a.i …).
 const MAX_DEPTH = 3
@@ -235,8 +239,8 @@ function onDrop(g, e) {
           <div v-if="g.examples.length">
             <span class="label">Examples</span>
             <div v-for="(ex, ei) in g.examples" :key="ex._key" class="example">
-              <input v-model="ex.text" @change="ex.text = classical(ex.text)" class="input ex-text" placeholder="Oderian sentence" aria-label="Example sentence" />
-              <input v-model="ex.translation" class="input" placeholder="Translation" aria-label="Translation" />
+              <input v-model="ex.text" @change="ex.text = classical(ex.text)" class="input ex-text" placeholder="Oderian sentence, e.g. raudas **abāl**" aria-label="Example sentence" :title="MARKS" @keydown="markKeys" />
+              <input v-model="ex.translation" class="input" placeholder="Translation, e.g. red **apple**" aria-label="Translation" :title="MARKS" @keydown="markKeys" />
               <button type="button" class="btn btn-icon" title="Remove example" aria-label="Remove example" @click="g.examples.splice(ei, 1)"><AppIcon name="Close" /></button>
               <input v-model="ex.note" class="input ex-note" placeholder="Note (optional)" aria-label="Example note" />
             </div>
@@ -246,8 +250,8 @@ function onDrop(g, e) {
             <span class="label">Citations</span>
             <div v-for="(c, ci) in g.citations" :key="c._key" class="citation">
               <div class="citation-fields">
-                <textarea v-model="c.text" @change="c.text = classical(c.text)" class="input cit-text" rows="2" maxlength="5000" placeholder="Passage in Oderian" :aria-label="`Passage of citation ${ci + 1}`"></textarea>
-                <textarea v-model="c.translation" class="input" rows="2" maxlength="5000" placeholder="Translation" :aria-label="`Translation of citation ${ci + 1}`"></textarea>
+                <textarea v-model="c.text" @change="c.text = classical(c.text)" class="input cit-text" rows="2" maxlength="5000" placeholder="Passage in Oderian" :aria-label="`Passage of citation ${ci + 1}`" :title="MARKS" @keydown="markKeys"></textarea>
+                <textarea v-model="c.translation" class="input" rows="2" maxlength="5000" placeholder="Translation" :aria-label="`Translation of citation ${ci + 1}`" :title="MARKS" @keydown="markKeys"></textarea>
                 <input v-model="c.source" class="input" maxlength="300" placeholder="Source: book, inscription, letter…" :aria-label="`Source of citation ${ci + 1}`" />
                 <input v-model="c.author" class="input" maxlength="200" placeholder="Author" :aria-label="`Author of citation ${ci + 1}`" />
                 <input v-model="c.date" class="input" maxlength="60" placeholder="Date, e.g. c. 150 BC" :aria-label="`Date of citation ${ci + 1}`" />

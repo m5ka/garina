@@ -4,6 +4,7 @@ import { Marked, marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { articleHtml, respellLinks } from './article.js'
 import { scripts } from './scripts.js'
+import { sentenceHtml } from './sentence.js'
 
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   if (node.tagName !== 'A' || !node.hasAttribute('href')) return
@@ -45,6 +46,11 @@ const captions = new Marked({ extensions: scripts })
 const INLINE = { ALLOWED_TAGS: ['strong', 'em', 'sub', 'sup'], ALLOWED_ATTR: [] }
 export function renderInline(text) {
   return text ? DOMPurify.sanitize(captions.parseInline(text), INLINE) : ''
+}
+
+// An example sentence, a citation or its translation: **bold** and *italics* only (see sentence.js).
+export function renderSentence(text) {
+  return DOMPurify.sanitize(sentenceHtml(text), { ALLOWED_TAGS: ['strong', 'em'], ALLOWED_ATTR: [] })
 }
 
 // Wiki articles, pages and works: also pictures of the library, infoboxes, merged cells, and headings to link to. Raw HTML never gets this

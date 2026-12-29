@@ -347,6 +347,10 @@ What the importer does:
   picture is used, and finds unused ones and ones without a licence. Files live in `pictures/`
   beside the database (the data volume in Docker; `GARINA_PICTURES_DIR` to move them) and are
   not in the database backups: back up the volume, or that folder, to keep them.
+- **Example sentences and citations**, and their translations, take **bold** and *italics*, e.g. to
+  highlight the word: “raudas **abāl**” / “red **apple**”. Ctrl+B and Ctrl+I mark the selection, or
+  the word at the cursor. Anything else is shown as typed; `\*` is an asterisk
+  (`frontend/src/lib/sentence.js`).
 - **Inherited words** come from an *ancestor* language: Proto-Indo-European, known as *pie* (set on
   the Languages page). Their etymologies are written like borrowings, “pie *h₁n̥gʷnís”: the
   importer (and a one-off migration for existing entries) turns a bare PIE form (“swéḱruh₂”,

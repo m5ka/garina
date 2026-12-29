@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { store, tagById, period } from '../lib/store.js'
 import { formatDate } from '../lib/format.js'
+import { renderSentence } from '../lib/markdown.js'
 import { oderian } from '../lib/settings.js'
 import { safeUrl } from '../lib/wiktionary.js'
 import PeriodTimeline from './PeriodTimeline.vue'
@@ -56,8 +57,8 @@ const archaic = computed(() => !!props.gloss.last_period)
         <p v-if="gloss.origin" class="origin"><span class="k">origin</span> {{ gloss.origin }}</p>
         <ul v-if="gloss.examples.length" class="examples">
           <li v-for="ex in gloss.examples" :key="ex.id">
-            <p class="ex-text">{{ oderian(ex.text) }}</p>
-            <p v-if="ex.translation" class="ex-tr">‘{{ ex.translation }}’</p>
+            <p class="ex-text" v-html="renderSentence(oderian(ex.text))"></p>
+            <p v-if="ex.translation" class="ex-tr">‘<span v-html="renderSentence(ex.translation)"></span>’</p>
             <p v-if="ex.note" class="ex-note">{{ ex.note }}</p>
           </li>
         </ul>
@@ -69,8 +70,8 @@ const archaic = computed(() => !!props.gloss.last_period)
               <a v-if="safeUrl(c.url)" :href="safeUrl(c.url)" target="_blank" rel="noopener noreferrer" title="Open the source (in a new tab)"><cite>{{ c.source }}</cite></a>
               <cite v-else>{{ c.source }}</cite><template v-if="c.locator">, {{ c.locator }}</template>
             </p>
-            <blockquote class="ex-text">{{ oderian(c.text) }}</blockquote>
-            <p v-if="c.translation" class="ex-tr">‘{{ c.translation }}’</p>
+            <blockquote class="ex-text" v-html="renderSentence(oderian(c.text))"></blockquote>
+            <p v-if="c.translation" class="ex-tr">‘<span v-html="renderSentence(c.translation)"></span>’</p>
             <p v-if="c.note" class="ex-note">{{ c.note }}</p>
           </li>
         </ul>

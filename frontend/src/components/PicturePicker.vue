@@ -1,17 +1,17 @@
 <script setup>
 // Choosing a picture for a meaning: from the library (searched), a new upload, or a file on
 // Wikimedia Commons (imported with its author, licence and source). Emits `pick` with the
-// library picture; stays open, so several can be added.
-import { nextTick, onMounted, ref, watch } from 'vue'
+// library picture, then `close`, to show the picture where it was added.
+import { onMounted, ref, watch } from 'vue'
 import { api } from '../lib/api.js'
 import { toast } from '../lib/store.js'
 import { ACCEPT, importFromCommons, uploadPicture } from '../lib/pictures.js'
 import AppIcon from './AppIcon.vue'
+import AppModal from './AppModal.vue'
 
 const props = defineProps({ taken: { type: Array, default: () => [] }, suggest: { type: String, default: '' } })
 const emit = defineEmits(['pick', 'close'])
 
-const dialog = ref(null)
 const q = ref(props.suggest)
 const results = ref(null)
 const commonsUrl = ref('')
@@ -34,8 +34,6 @@ watch(q, () => {
   debounce = setTimeout(search, 200)
 })
 onMounted(async () => {
-  await nextTick()
-  dialog.value?.showModal()
   search()
   // nothing found for the meaning's words: show the whole library instead
   if (props.suggest) {
@@ -48,19 +46,25 @@ function pick(picture) {
   emit('pick', picture)
   toast(`Added “${picture.title || 'picture'}”`)
 }
+function choose(picture) {
+  pick(picture)
+  emit('close')
+}
 async function upload(e) {
   const files = [...e.target.files]
   e.target.value = ''
+  let added = 0
   for (const file of files) {
     busy.value = 'Uploading…'
     try {
       pick(await uploadPicture(file))
+      added++
     } catch (err) {
       toast('Picture not added', { kind: 'error', subtitle: err.message })
     }
   }
   busy.value = ''
-  search()
+  if (added) emit('close')
 }
 async function importCommons() {
   if (!commonsUrl.value.trim()) return
@@ -70,27 +74,18 @@ async function importCommons() {
     pick(result.picture)
     if (!result.new) toast('Already in the library: that copy was added', { kind: 'info' })
     for (const w of result.warnings) toast('Check this picture', { kind: 'warning', subtitle: w })
-    commonsUrl.value = ''
-    search()
+    emit('close')
   } catch (e) {
     toast('Not imported', { kind: 'error', subtitle: e.message })
   } finally {
     busy.value = ''
   }
 }
-function onKey(e) {
-  e.stopPropagation() // the word list listens on the window
-}
 </script>
 
 <template>
-  <dialog ref="dialog" class="picker" aria-labelledby="picker-title" @close="emit('close')" @keydown="onKey" @click.self="dialog.close()">
+  <AppModal open size="lg" title="Add a picture" @close="emit('close')">
     <div class="box">
-      <header class="top">
-        <h2 id="picker-title" class="title-2">Add a picture</h2>
-        <button type="button" class="btn btn-icon" aria-label="Close" title="Close (Esc)" @click="dialog.close()"><AppIcon name="Close" /></button>
-      </header>
-
       <div class="sources">
         <form class="commons" @submit.prevent="importCommons">
           <label class="label" for="commons-url">From Wikimedia Commons</label>
@@ -115,7 +110,7 @@ function onKey(e) {
         <p v-else-if="results && !results.count" class="hint">{{ q ? 'No pictures match.' : 'The library is empty: import or upload one above.' }}</p>
         <ul v-if="results?.items.length" class="results">
           <li v-for="p in results.items" :key="p.id">
-            <button type="button" class="tile" :disabled="taken.includes(p.id)" :title="taken.includes(p.id) ? 'Already on this meaning' : `Add “${p.title || 'picture'}”`" @click="pick(p)">
+            <button type="button" class="tile" :disabled="taken.includes(p.id)" :title="taken.includes(p.id) ? 'Already on this meaning' : `Add “${p.title || 'picture'}”`" @click="choose(p)">
               <img :src="p.thumb" alt="" loading="lazy" />
               <span class="tile-title">{{ p.title || 'Untitled' }}</span>
               <span class="tile-credit" :class="{ missing: !p.licence }">{{ [p.author, p.licence || 'no licence given'].filter(Boolean).join(' · ') }}</span>
@@ -124,30 +119,14 @@ function onKey(e) {
         </ul>
       </div>
     </div>
-  </dialog>
+  </AppModal>
 </template>
 
 <style scoped>
-.picker {
-  width: min(52rem, 94vw);
-  max-height: 88dvh;
-  background: var(--color-surface);
-  color: var(--color-ink);
-  box-shadow: var(--shadow-float);
-}
-.picker::backdrop {
-  background: var(--color-scrim);
-}
 .box {
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  padding: 1rem 1.5rem 1.5rem;
-}
-.top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
 }
 .sources {
   display: grid;

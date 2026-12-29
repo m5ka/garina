@@ -11,7 +11,7 @@ const props = defineProps({
   open: Boolean,
   title: { type: String, required: true },
   label: { type: String, default: '' }, // small, above the title
-  size: { type: String, default: 'xs' }, // xs | sm
+  size: { type: String, default: 'xs' }, // xs | sm | lg
   sticky: Boolean,
 })
 const emit = defineEmits(['close'])
@@ -84,6 +84,9 @@ const onClosed = () => { if (props.open && !dialog.value?.open) emit('close') }
 }
 .modal-sm {
   width: min(100vw - 2rem, 34rem);
+}
+.modal-lg {
+  width: min(100vw - 2rem, 52rem);
 }
 .modal-box {
   display: grid;

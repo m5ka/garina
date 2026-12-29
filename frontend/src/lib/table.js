@@ -104,7 +104,7 @@ export function tableHtml(token, words) {
   return `<table>${head.length ? `<thead>${rows(head, true)}</thead>` : ''}${body.length ? `<tbody>${rows(body, false)}</tbody>` : ''}</table>\n`
 }
 
-/** What the editor's Table tool writes: a small table to fill in, with merged headings. */
+/** What the form for a new table (TableEditor.vue) offers to begin with: a declension to fill in. */
 export const NEW_TABLE = [
   '|          | Singular | <      | Plural | <      |',
   '| -------- | -------- | ------ | ------ | ------ |',

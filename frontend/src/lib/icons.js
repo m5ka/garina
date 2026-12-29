@@ -2,10 +2,10 @@
 // these end up in the bundle.
 import {
   ALargeSmall, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Bold, BookOpen, Check, ChevronDown,
-  ChevronLeft, ChevronRight, CircleUserRound, Clock, Download, Ellipsis, ExternalLink, FileText, FileUp, Grid3x3, Image, Info, Italic, Languages, Link,
+  ChevronLeft, ChevronRight, CircleUserRound, Clock, Download, Ellipsis, ExternalLink, FileText, FileUp, Grid3x3, Heading, Image, Info, Italic, Languages, Link,
   List, ListFilter, ListIndentDecrease, ListIndentIncrease, ListOrdered, ListTree, Lock, Menu, Merge,
-  Maximize, MessageCircle, Minimize, Pencil, Plus, Quote, RectangleVertical, ScrollText, Search, Settings, Shuffle, SlidersHorizontal, SmilePlus, Split, Subscript,
-  Superscript, Table, Tag, Trash2, TriangleAlert, WandSparkles, WholeWord, X, ZoomIn, ZoomOut,
+  Maximize, MessageCircle, Minimize, Pencil, Plus, Quote, RectangleVertical, Redo2, ScrollText, Search, Settings, Shuffle, SlidersHorizontal, SmilePlus, Split, Subscript,
+  Superscript, Table, TableCellsMerge, TableCellsSplit, Tag, TextAlignCenter, TextAlignEnd, TextAlignStart, Trash2, TriangleAlert, Undo2, WandSparkles, WholeWord, X, ZoomIn, ZoomOut,
 } from '@lucide/vue'
 
 export const icons = {
@@ -14,7 +14,8 @@ export const icons = {
   Image, Information: Info, IndentLess: ListIndentDecrease, IndentMore: ListIndentIncrease, Language: Languages, Launch: ExternalLink,
   FaceAdd: SmilePlus, Grid: Grid3x3, Link, ListBulleted: List, ListNumbered: ListOrdered, Lock, MagicWand: WandSparkles, Menu, Merge,
   OverflowMenu: Ellipsis, Quotes: Quote, Scroll: ScrollText, Search, Settings, SettingsAdjust: SlidersHorizontal, Shuffle, Split,
-  Maximize, Minimize, OnePage: RectangleVertical, Table, Tag, TextBold: Bold, TextFont: ALargeSmall, TextItalic: Italic, TextSubscript: Subscript,
+  Maximize, Minimize, OnePage: RectangleVertical, AlignCenter: TextAlignCenter, AlignLeft: TextAlignStart, AlignRight: TextAlignEnd,
+  CellsMerge: TableCellsMerge, CellsSplit: TableCellsSplit, Heading, Redo: Redo2, Undo: Undo2, Table, Tag, TextBold: Bold, TextFont: ALargeSmall, TextItalic: Italic, TextSubscript: Subscript,
   TextSuperscript: Superscript, Time: Clock, TrashCan: Trash2, Tree: ListTree, UserAvatar: CircleUserRound,
   WarningAlt: TriangleAlert, WholeWord, ZoomIn, ZoomOut,
 }

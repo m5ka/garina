@@ -2,7 +2,7 @@
 // The Markdown editor for encyclopedia articles, pages and works: CodeMirror with a toolbar, and popups at the cursor for
 // links to dictionary entries, articles and web pages, and for pictures of the library. They open
 // from the toolbar, with Ctrl+K, by typing “[[”, or from the note shown at an existing one. An
-// infobox (lib/infobox.js) is edited in a form of its own.
+// infobox (lib/infobox.js) and a table (lib/table.js) are edited in forms of their own.
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { EditorSelection, EditorState } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, drawSelection, keymap, placeholder as placeholderText } from '@codemirror/view'
@@ -16,12 +16,13 @@ import { superscript } from '../lib/format.js'
 import { findInfoboxes } from '../lib/infobox.js'
 import { linkAt, linkMarkdown, linkTarget, pictureId, pictureMarkdown, plainLinkText } from '../lib/mdlink.js'
 import { imageFiles, uploadPicture } from '../lib/pictures.js'
-import { NEW_TABLE } from '../lib/table.js'
+import { findTables } from '../lib/tableGrid.js'
 import AppIcon from './AppIcon.vue'
 import InfoboxEditor from './InfoboxEditor.vue'
 import LinkPopup from './LinkPopup.vue'
 import PicturePopup from './PicturePopup.vue'
 import PicturePicker from './PicturePicker.vue'
+import TableEditor from './TableEditor.vue'
 
 const props = defineProps({
   modelValue: { type: String, default: '' },
@@ -41,6 +42,7 @@ const note = ref(null) // the link or picture at the cursor (as from linkAt, wit
 const at = ref({ left: 0, top: 0 }) // where the popup or note stands, in the wrapper
 const picking = ref(false)
 const boxing = ref(null) // the infobox being edited: { from, to, title, rows } (from === to: a new one)
+const tabling = ref(null) // the table being edited: { from, to, markdown } (markdown '': a new one)
 
 const highlight = HighlightStyle.define([
   { tag: t.heading1, fontSize: '1.375em', fontWeight: '600' },
@@ -193,11 +195,25 @@ function boxOpening() {
   const box = findInfoboxes(state.doc.toString()).find((b) => b.from === line.from)
   return box ? { box: true, from: box.from, to: box.to } : null
 }
+/** The table the cursor is in. */
+function tableHere() {
+  const { state } = view.value
+  const { head } = state.selection.main
+  if (!state.doc.lineAt(head).text.includes('|')) return null
+  const text = state.doc.toString()
+  const table = findTables(text).find((t) => t.from <= head && head <= t.to)
+  return table ? { table: true, ...table, markdown: text.slice(table.from, table.to) } : null
+}
 function updateNote() {
   if (!view.value || popup.value) return
-  const link = view.value.hasFocus ? found() || boxOpening() : null
+  const link = view.value.hasFocus ? found() || boxOpening() || tableHere() : null
   note.value = link
-  if (link) at.value = atPosition(link.from, 320)
+  if (!link) return
+  at.value = atPosition(link.from, 320)
+  if (link.table) { // below the table, so as not to cover it
+    const end = view.value.coordsAtPos(link.to) || view.value.coordsAtPos(view.value.state.selection.main.head)
+    if (end) at.value = { left: 16, top: end.bottom - wrap.value.getBoundingClientRect().top + 6 }
+  }
 }
 function onBlur(e) {
   if (!wrap.value?.contains(e.relatedTarget)) note.value = null
@@ -227,6 +243,7 @@ const noteText = computed(() => {
   const n = note.value
   if (!n) return ''
   if (n.box) return 'Infobox'
+  if (n.table) return 'Table'
   if (n.picture) return props.pictures[pictureId(n.href)]?.title || 'Picture'
   return names[n.href] || n.href
 })
@@ -250,6 +267,7 @@ function openPicture(link) {
 }
 function edit() {
   if (note.value.box) openInfobox()
+  else if (note.value.table) openTable()
   else if (note.value.picture) openPicture(note.value)
   else openLink()
 }
@@ -312,20 +330,36 @@ async function closeInfobox() {
 
 // --- tables
 
-/** A new table below the paragraph at the cursor, with its first empty cell chosen. */
-function insertTable() {
-  const v = view.value
-  const { doc } = v.state
-  let line = doc.lineAt(v.state.selection.main.head)
-  while (line.text.trim() && line.number < doc.lines && doc.line(line.number + 1).text.trim()) line = doc.line(line.number + 1)
-  const above = line.text.trim() ? '\n\n' : line.number > 1 && doc.line(line.number - 1).text.trim() ? '\n' : ''
-  const below = line.number < doc.lines && doc.line(line.number + 1).text.trim() ? '\n' : ''
-  const cell = line.to + above.length + NEW_TABLE.indexOf('**nom.** |') + '**nom.** | '.length
-  v.dispatch({
-    changes: { from: line.to, insert: above + NEW_TABLE + below },
-    selection: { anchor: cell }, scrollIntoView: true, userEvent: 'input',
+/** Edit the table at the cursor, else begin one. */
+function openTable() {
+  const { head } = view.value.state.selection.main
+  const table = tableHere()
+  note.value = null
+  tabling.value = table || { from: head, to: head, markdown: '' }
+}
+/** A changed table takes its own place, a new one that below the paragraph at the cursor. */
+function writeTable(text) {
+  const { doc } = view.value.state
+  let { from, to } = tabling.value
+  let above = ''
+  let below = ''
+  if (!tabling.value.markdown) {
+    let line = doc.lineAt(from)
+    while (line.text.trim() && line.number < doc.lines && doc.line(line.number + 1).text.trim()) line = doc.line(line.number + 1)
+    above = line.text.trim() ? '\n\n' : line.number > 1 && doc.line(line.number - 1).text.trim() ? '\n' : ''
+    below = line.number < doc.lines && doc.line(line.number + 1).text.trim() ? '\n' : ''
+    from = to = line.to
+  } else if (!text) while (to < doc.length && doc.sliceString(to, to + 1) === '\n') to++ // removed
+  view.value.dispatch({
+    changes: { from, to, insert: above + text + below },
+    selection: { anchor: from + above.length + text.length }, scrollIntoView: true, userEvent: 'input',
   })
-  v.focus()
+  closeTable()
+}
+async function closeTable() {
+  tabling.value = null
+  await nextTick()
+  view.value?.focus()
 }
 
 // --- pictures
@@ -385,7 +419,7 @@ const INSERTS = [
   { icon: 'Document', text: 'Article', title: 'Link to another article', run: () => openLink('article') },
   { icon: 'Link', text: 'Web page', title: 'Link to a web page', run: () => openLink('web') },
   { icon: 'Image', text: 'Picture', title: 'Add a picture from the library, or a new one', run: () => { picking.value = true } },
-  { icon: 'Grid', text: 'Table', title: 'Add a table. A cell with only < joins the one on its left, one with only ^ the one above; a cell all in **bold** is a heading', run: insertTable },
+  { icon: 'Grid', text: 'Table', title: 'Add a table, or edit the one at the cursor', run: openTable },
   { icon: 'Table', text: 'Infobox', title: 'Add an infobox, or edit the one there is', run: openInfobox },
 ]
 </script>
@@ -407,7 +441,7 @@ const INSERTS = [
     <div ref="wrap" class="wrap">
       <div ref="host" class="host"></div>
       <div v-if="note && !popup" class="note" :style="{ left: `${at.left}px`, top: `${at.top}px` }">
-        <AppIcon :name="note.box ? 'Table' : note.picture ? 'Image' : { entry: 'Book', article: 'Document', web: 'Link' }[linkTarget(note.href).kind]" />
+        <AppIcon :name="note.box ? 'Table' : note.table ? 'Grid' : note.picture ? 'Image' : { entry: 'Book', article: 'Document', web: 'Link' }[linkTarget(note.href).kind]" />
         <span class="note-text">{{ noteText }}</span>
         <button type="button" @mousedown.prevent @click="edit">Edit</button>
       </div>
@@ -427,6 +461,10 @@ const INSERTS = [
     <InfoboxEditor
       v-if="boxing" :infobox="boxing.rows ? boxing : null" :title="title" :pictures="pictures"
       @save="writeInfobox" @remove="writeInfobox('')" @close="closeInfobox" @picture="(p) => emit('picture', p)"
+    />
+    <TableEditor
+      v-if="tabling" :markdown="tabling.markdown" :pictures="pictures"
+      @save="writeTable" @remove="writeTable('')" @close="closeTable"
     />
   </div>
 </template>

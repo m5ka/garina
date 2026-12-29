@@ -421,7 +421,10 @@ of the encyclopedia. (In the code and in addresses it is called wiki.)
   :::
   ```
 
-- **Tables** can have merged cells and headings anywhere (`frontend/src/lib/table.js`). A cell with
+- **Tables** can have merged cells and headings anywhere (`frontend/src/lib/table.js`). The *Table* tool
+  opens a form to fill in, or, with the cursor in a table, that table (`TableEditor.vue`): Tab, Enter
+  and the arrow keys go from cell to cell; Shift+arrows, Shift+click or dragging choose several, to
+  join, make headings, copy or clear. Cells copied from a spreadsheet can be pasted. In the Markdown, a cell with
   only `<` is part of the cell to its left, one with only `^` part of the cell above, and a cell all
   in **bold** is a heading, of its row or its columns. Rows of headings below the first belong to the
   table's head; a first row left empty is not shown. `\<` and `\^` are the signs themselves.

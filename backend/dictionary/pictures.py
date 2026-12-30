@@ -3,7 +3,7 @@
 Every upload is decoded and written out again by Pillow as WebP, so what is served is always a
 plain image made here: no metadata (a phone photo's location goes), no scripts (SVG is refused),
 nothing but JPEG, PNG, WebP or GIF accepted. Files are named after a random hex string and never
-change, so browsers may keep them for good.
+change (a replaced picture gets a new name), so browsers may keep them for good.
 """
 
 import secrets
@@ -49,12 +49,10 @@ def _write(image, size: int, quality: int, target: Path) -> tuple[int, int]:
     return copy.size
 
 
-def store_upload(upload, *, user=None, **details):
-    """Check, re-encode and keep an uploaded file (anything with .read() and .size); returns
-    the new Picture, with ``details`` (title, author, licence …) set."""
+def _store_files(upload) -> dict:
+    """Check and re-encode an uploaded file (anything with .read() and .size), and write it under
+    a new name; returns the Picture fields that describe the files."""
     from PIL import Image, ImageOps
-
-    from .models import Picture
 
     if upload.size > MAX_BYTES:
         raise PictureError(f"The file is too large (at most {MAX_BYTES // (1024 * 1024)} MB).")
@@ -80,13 +78,33 @@ def store_upload(upload, *, user=None, **details):
     name = secrets.token_hex(16)
     width, height = _write(image, LARGE, 85, path_for(name))
     thumb_width, thumb_height = _write(image, THUMB, 80, path_for(name, thumb=True))
-    return Picture.objects.create(name=name, width=width, height=height, thumb_width=thumb_width,
-                                  thumb_height=thumb_height, uploaded_by=user, **details)
+    return {"name": name, "width": width, "height": height, "thumb_width": thumb_width, "thumb_height": thumb_height}
+
+
+def _delete_files(name: str) -> None:
+    for thumb in (False, True):
+        path_for(name, thumb).unlink(missing_ok=True)
+
+
+def store_upload(upload, *, user=None, **details):
+    """Keep an uploaded file as a new Picture, with ``details`` (title, author, licence …) set."""
+    from .models import Picture
+
+    return Picture.objects.create(**_store_files(upload), uploaded_by=user, **details)
+
+
+def replace_file(picture, upload) -> None:
+    """Put another file in a picture's place, everywhere it is used; its details stay. The new
+    file has a new name, since browsers keep the old one for good."""
+    old, files = picture.name, _store_files(upload)
+    for field, value in files.items():
+        setattr(picture, field, value)
+    picture.save(update_fields=list(files))
+    _delete_files(old)
 
 
 def delete(picture) -> None:
-    for thumb in (False, True):
-        path_for(picture.name, thumb).unlink(missing_ok=True)
+    _delete_files(picture.name)
     picture.delete()
 
 

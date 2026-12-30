@@ -1161,6 +1161,19 @@ def update_picture(request, picture_id: int, data: PictureDetailsIn):
     return _picture_out(picture)
 
 
+@router.post("/pictures/{picture_id}/file", response=PictureOut, auth=editor_auth)
+def replace_picture_file(request, picture_id: int, file: UploadedFile = File(...)):
+    """Replace a picture's file everywhere it is used, keeping its details."""
+    from .models import Picture
+
+    picture = get_object_or_404(Picture, pk=picture_id)
+    try:
+        picture_files.replace_file(picture, file)
+    except picture_files.PictureError as e:
+        raise HttpError(400, str(e)) from e
+    return _picture_out(picture)
+
+
 @router.delete("/pictures/{picture_id}", response={204: None}, auth=editor_auth)
 def delete_picture(request, picture_id: int):
     """Delete a picture (and take it off the meanings using it; articles no longer show it)."""

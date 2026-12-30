@@ -1357,6 +1357,48 @@ class PictureTests(SignedInEditor, TestCase):
         self.assertEqual(self.client.get(f"/api/entries/{b['id']}").json()["parts_of_speech"][0]["glosses"][0]["pictures"], [])
         self.assertEqual(self.client.get(up["url"]).status_code, 404)
 
+    def test_replacing_the_file_updates_every_use(self):
+        import os
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        def replace(picture_id, data):
+            return self.client.post(f"/api/pictures/{picture_id}/file", {"file": SimpleUploadedFile("new.png", data)})
+
+        def card(entry):
+            head = self.client.get(f"/api/share/head/entry/{entry['id']}").content.decode()
+            return head.split("/card?v=")[1].split('"')[0]
+
+        up = self.upload(self.photo((800, 600)), "henbane.jpg").json()
+        self.client.put(f"/api/pictures/{up['id']}", {"title": "Henbane", "author": "Jane Doe", "licence": "CC0 1.0"},
+                        content_type="application/json")
+        a, b = self.make("belās", ""), self.make("belenā", "")
+        self.save_with(a, [{"id": up["id"], "caption": "own caption"}])
+        self.save_with(b, [{"id": up["id"]}])
+        old_card = card(a)
+
+        # a file that is refused changes nothing
+        self.assertEqual(replace(up["id"], b"not a picture").status_code, 400)
+        self.assertEqual(self.client.get(up["url"]).status_code, 200)
+
+        r = replace(up["id"], self.photo((300, 500), "PNG"))
+        self.assertEqual(r.status_code, 200, r.content)
+        new = r.json()
+        self.assertEqual((new["id"], new["title"], new["author"], new["licence"]), (up["id"], "Henbane", "Jane Doe", "CC0 1.0"))
+        self.assertEqual((new["width"], new["height"], new["thumb_width"], new["thumb_height"]), (300, 500, 288, 480))
+        self.assertEqual({u["headword"] for u in new["uses"]}, {"belās", "belenā"})
+        self.assertNotEqual(new["url"], up["url"])  # browsers keep the old address for good
+        for entry, caption in ((a, "own caption"), (b, "")):
+            shown = self.client.get(f"/api/entries/{entry['id']}").json()["parts_of_speech"][0]["glosses"][0]["pictures"]
+            self.assertEqual([(p["url"], p["thumb"], p["caption"]) for p in shown], [(new["url"], new["thumb"], caption)])
+        self.assertNotEqual(card(a), old_card)  # link previews are drawn again
+        self.assertEqual(self.client.get(new["url"]).status_code, 200)
+        self.assertEqual(self.client.get(up["url"]).status_code, 404)
+        self.assertEqual(len(os.listdir(self.folder.name)), 2)
+
+        self.assertEqual(replace(999999, self.photo((40, 30))).status_code, 404)
+        self.client.post("/api/auth/logout", content_type="application/json")
+        self.assertIn(replace(up["id"], self.photo((40, 30))).status_code, (401, 403))
+
     def test_only_real_pictures_are_taken(self):
         svg = b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
         self.assertEqual(self.upload(svg, "x.svg").status_code, 400)

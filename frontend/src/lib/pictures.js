@@ -33,12 +33,15 @@ async function scaled(file) {
   return out && out.size < file.size ? out : file
 }
 
-export async function uploadPicture(file) {
+async function send(url, file) {
   if (!TYPES.has(file.type)) throw new Error(`${file.name || 'That file'}: only JPEG, PNG, WebP and GIF pictures can be added.`)
   const data = new FormData()
   data.append('file', await scaled(file), file.name || 'picture')
-  return upload('/pictures', data)
+  return upload(url, data)
 }
+export const uploadPicture = (file) => send('/pictures', file)
+// another file in a picture's place, wherever it is used
+export const replacePicture = (id, file) => send(`/pictures/${id}/file`, file)
 
 // files from a drop or a paste
 export function imageFiles(dataTransfer) {

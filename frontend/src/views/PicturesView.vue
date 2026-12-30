@@ -1,6 +1,6 @@
 <script setup>
 // The picture library: every picture the dictionary uses, with its credit (author, licence,
-// source); import from Wikimedia Commons or upload, edit the details, see where each is used.
+// source); import from Wikimedia Commons or upload, edit the details, replace the file, see where each is used.
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../lib/api.js'
@@ -9,7 +9,7 @@ import { toast } from '../lib/store.js'
 import { superscript } from '../lib/format.js'
 import { oderian, oderianCaption } from '../lib/settings.js'
 import { renderInline } from '../lib/markdown.js'
-import { ACCEPT, LICENCES, importFromCommons, uploadPicture } from '../lib/pictures.js'
+import { ACCEPT, LICENCES, importFromCommons, replacePicture, uploadPicture } from '../lib/pictures.js'
 import AppIcon from '../components/AppIcon.vue'
 import PictureCredit from '../components/PictureCredit.vue'
 import PictureViewer from '../components/PictureViewer.vue'
@@ -28,6 +28,8 @@ const draft = reactive({ title: '', description: '', translation: '', author: ''
 const commonsUrl = ref('')
 const busy = ref('')
 const fileInput = ref(null)
+const replaceInput = ref(null)
+let replacing = null // the picture a new file is being chosen for
 const viewing = ref(null)
 const list = ref(null)
 
@@ -99,17 +101,20 @@ const textsOf = (p) => [
   ...(p.pages || []).map((t) => ({ title: t.title, to: `/${t.slug}` })),
   ...(p.works || []).map((t) => ({ title: t.title, to: `/works/${t.slug}` })),
 ]
-async function remove(p) {
+// “2 meanings and 1 encyclopedia article”, or '' when nothing shows it
+function usedBy(p) {
   const n = p.uses.length
   const articles = p.articles?.length
   const varieties = p.varieties?.length
   const texts = textsOf(p).length
+  return [n && `${n} ${n === 1 ? 'meaning' : 'meanings'}`, articles && `${articles} encyclopedia ${articles === 1 ? 'article' : 'articles'}`, varieties && `${varieties} ${varieties === 1 ? 'variety' : 'varieties'}`, texts && `${texts} ${texts === 1 ? 'page or work' : 'pages and works'}`].filter(Boolean).join(' and ')
+}
+async function remove(p) {
+  const used = usedBy(p)
   const ok = await askConfirm({
     label: 'Delete picture',
     title: `Delete “${p.title || 'this picture'}”?`,
-    body: n || articles || varieties || texts
-      ? `It is shown with ${[n && `${n} ${n === 1 ? 'meaning' : 'meanings'}`, articles && `${articles} encyclopedia ${articles === 1 ? 'article' : 'articles'}`, varieties && `${varieties} ${varieties === 1 ? 'variety' : 'varieties'}`, texts && `${texts} ${texts === 1 ? 'page or work' : 'pages and works'}`].filter(Boolean).join(' and ')}, which will no longer have it.`
-      : 'Nothing uses it.',
+    body: used ? `It is shown with ${used}, which will no longer have it.` : 'Nothing uses it.',
     confirmText: 'Delete',
     danger: true,
   })
@@ -121,6 +126,36 @@ async function remove(p) {
     toast('Picture deleted')
   } catch (e) {
     toast('Not deleted', { kind: 'error', subtitle: e.message })
+  }
+}
+
+function chooseReplacement(p) {
+  replacing = p
+  replaceInput.value.click()
+}
+async function replaceFile(e) {
+  const file = e.target.files[0]
+  e.target.value = ''
+  const p = replacing
+  if (!file || !p) return
+  const used = usedBy(p)
+  const ok = await askConfirm({
+    label: 'Replace picture',
+    title: `Replace “${p.title || 'this picture'}” with ${file.name}?`,
+    body: `${used ? `It is shown with ${used}, which will show the new file.` : 'Nothing uses it yet.'} Its title, caption and credit stay as they are. The old file is deleted.`,
+    confirmText: 'Replace',
+    danger: true,
+  })
+  if (!ok) return
+  busy.value = `Uploading ${file.name}…`
+  try {
+    const saved = await replacePicture(p.id, file)
+    items.value = items.value.map((x) => (x.id === p.id ? saved : x))
+    toast('Picture replaced')
+  } catch (err) {
+    toast('Not replaced', { kind: 'error', subtitle: err.message })
+  } finally {
+    busy.value = ''
   }
 }
 
@@ -182,6 +217,7 @@ const forViewer = computed(() => items.value.map((p) => ({ ...p, caption: p.desc
         <input ref="fileInput" type="file" :accept="ACCEPT" multiple hidden @change="upload" />
       </div>
     </section>
+    <input ref="replaceInput" type="file" :accept="ACCEPT" hidden @change="replaceFile" />
     <p v-if="busy" class="busy" role="status">{{ busy }}</p>
 
     <section>
@@ -234,6 +270,7 @@ const forViewer = computed(() => items.value.map((p) => ({ ...p, caption: p.desc
             <div class="buttons">
               <button type="submit" class="btn btn-primary btn-sm">Save</button>
               <button type="button" class="btn btn-sm" @click="editing = null">Cancel</button>
+              <button type="button" class="btn btn-sm replace" :disabled="!!busy" @click="chooseReplacement(p)"><AppIcon name="Upload" />&nbsp;Replace file…</button>
             </div>
           </form>
 
@@ -269,6 +306,7 @@ const forViewer = computed(() => items.value.map((p) => ({ ...p, caption: p.desc
 
           <div v-if="editing !== p.id" class="actions">
             <button type="button" class="btn btn-sm btn-icon" :title="`Edit “${p.title || 'picture'}”`" @click="startEdit(p)"><AppIcon name="Edit" /></button>
+            <button type="button" class="btn btn-sm btn-icon" :title="`Replace the file of “${p.title || 'picture'}”`" :disabled="!!busy" @click="chooseReplacement(p)"><AppIcon name="Upload" /></button>
             <button type="button" class="btn btn-sm btn-icon" :title="`Delete “${p.title || 'picture'}”`" @click="remove(p)"><AppIcon name="TrashCan" /></button>
           </div>
         </li>
@@ -433,6 +471,9 @@ section + section {
   display: flex;
   gap: 0.5rem;
   margin-top: 0.5rem;
+}
+.replace {
+  margin-left: auto;
 }
 .none {
   color: var(--color-ink-soft);

@@ -344,7 +344,8 @@ What the importer does:
   one picture can illustrate several meanings. The word page shows an entry's pictures together,
   floated beside the meanings (the first small, with caption and meaning number; the rest as
   tiny thumbnails); a click opens them large with their credit. The library shows where each
-  picture is used, and finds unused ones and ones without a licence. Files live in `pictures/`
+  picture is used, and finds unused ones and ones without a licence. **Replace file** there puts a corrected
+  file in a picture's place everywhere it is used, keeping its title, captions and credit (the old file is deleted). Files live in `pictures/`
   beside the database (the data volume in Docker; `GARINA_PICTURES_DIR` to move them) and are
   not in the database backups: back up the volume, or that folder, to keep them.
 - **Example sentences and citations**, and their translations, take **bold** and *italics*, e.g. to

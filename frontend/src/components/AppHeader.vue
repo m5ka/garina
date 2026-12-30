@@ -1,7 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { api } from '../lib/api.js'
+import { useRoute } from 'vue-router'
 import { store } from '../lib/store.js'
 import { oderian } from '../lib/settings.js'
 import ActionMenu from './ActionMenu.vue'
@@ -9,7 +8,6 @@ import AppIcon from './AppIcon.vue'
 
 const emit = defineEmits(['settings', 'account'])
 const route = useRoute()
-const router = useRouter()
 const nav = ref(null)
 
 const PAGES = [
@@ -30,16 +28,6 @@ const EDITOR_PAGES = [
 // (wiki-article, works-edit … belong to wiki, works; authors to works too)
 const here = (p) => p.at.includes(String(route.name).split('-')[0])
 const adminItems = computed(() => EDITOR_PAGES.map((p) => ({ label: p.text, icon: p.icon, to: p.to, current: here(p) })))
-
-function newEntry() {
-  // (already there: the list beside the editor keeps its filters)
-  const query = route.name === 'new' ? route.query : route.query.kind === 'affix' ? { kind: 'affix' } : {}
-  router.push({ name: 'new', query })
-}
-async function randomWord() {
-  const e = await api.get('/entries/random')
-  router.push({ name: 'entry', params: { id: e.id }, query: route.name === 'entry' || route.name === 'lexicon' ? route.query : {} })
-}
 </script>
 
 <template>
@@ -61,8 +49,6 @@ async function randomWord() {
       <ActionMenu v-if="store.session.editor" :items="adminItems" label="Admin: pages for editors" class="admin-menu" :class="{ here: EDITOR_PAGES.some(here) }">
         <AppIcon name="Lock" :size="14" />Admin<AppIcon name="ChevronDown" :size="14" />
       </ActionMenu>
-      <button v-if="store.session.editor" type="button" class="btn btn-icon" aria-label="New entry" title="New entry" @click="newEntry"><AppIcon name="Add" :size="20" /></button>
-      <button type="button" class="btn btn-icon" aria-label="Random word" title="Random word" @click="randomWord"><AppIcon name="Shuffle" :size="20" /></button>
       <button type="button" class="btn btn-icon" aria-label="Settings" title="Settings" @click="emit('settings')"><AppIcon name="Settings" :size="20" /></button>
       <button
         v-if="store.session.editor"

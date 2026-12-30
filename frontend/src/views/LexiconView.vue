@@ -45,7 +45,7 @@ const heading = ref(null)
 watch(asSheet, async () => {
   const all = (selector) => [...(heading.value?.querySelectorAll(selector) || [])]
   const arrive = glide(() => [
-    ...all('.search, .filter-button').map((el) => ({ el, size: true })),
+    ...all('.search').map((el) => ({ el, size: true })),
     ...all('.status > *, .active-chip, .filtered > .btn-link').map((el) => ({ el })),
     { el: list.value, fade: true },
   ])
@@ -244,6 +244,14 @@ const entryRoute = (id) => ({ name: 'entry', params: { id }, query: route.query 
 function open(i) {
   activeIndex.value = i
   return morph(() => router.push(entryRoute(rows.value[i].id)), rowElement(i))
+}
+async function randomWord() {
+  try {
+    const { id } = await api.get('/entries/random')
+    router.push(entryRoute(id))
+  } catch (e) {
+    toast('No random word', { kind: 'error', subtitle: e.message })
+  }
 }
 function onRowClick(e, i) {
   if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return // a new tab or window
@@ -463,7 +471,7 @@ function openFilters(focus = null) {
 function closeFilters() {
   filtersOpen.value = false
   panelFocus.value = null
-  nextTick(() => filterButton.value?.focus())
+  nextTick(() => filterButton.value?.focus({ preventScroll: true }))
 }
 function toggleFilters() {
   if (filtersOpen.value) closeFilters()
@@ -509,14 +517,18 @@ watch([selectedId, listTitle], () => {
           />
           <button v-if="searchText" type="button" class="btn btn-icon btn-sm" aria-label="Clear search" title="Clear search" @click="clearSearch"><AppIcon name="Close" /></button>
         </div>
-        <button ref="filterButton" type="button" class="btn btn-secondary filter-button" title="Filter" :aria-expanded="filtersOpen" @click="toggleFilters">
-          <AppIcon name="SettingsAdjust" /><span class="filter-label">Filter</span><span v-if="chips.length" class="badge" :aria-label="`${chips.length} active`">{{ chips.length }}</span>
-        </button>
       </div>
 
       <div class="status">
         <span class="count" aria-live="polite">{{ loading && !rows.length ? '…' : howMany(count) }}</span>
         <SortControl :sorts="SORTS" :sort="effectiveSort" :searching="!!filters.q" @update="(sort) => writeQuery({ sort })" />
+        <div class="actions">
+          <button ref="filterButton" type="button" class="btn btn-secondary btn-sm filter-button" title="Filter" :aria-expanded="filtersOpen" @click="toggleFilters">
+            <AppIcon name="SettingsAdjust" /><span class="action-label">Filter</span><span v-if="chips.length" class="badge" :aria-label="`${chips.length} active`">{{ chips.length }}</span>
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" title="Random word" @click="randomWord"><AppIcon name="Shuffle" /><span class="action-label">Random word</span></button>
+          <RouterLink v-if="store.session.editor" :to="{ name: 'new', query: route.query }" class="btn btn-primary btn-sm" title="New entry"><AppIcon name="Add" /><span class="action-label">New entry</span></RouterLink>
+        </div>
       </div>
       <div v-if="chips.length" class="filtered">
         <ul class="chips" aria-label="Active filters">
@@ -661,6 +673,11 @@ watch([selectedId, listTitle], () => {
     align-items: center;
     gap: 0.375rem 1.25rem;
     padding: 0.5rem 0.75rem;
+    container-type: inline-size;
+  }
+  .status {
+    flex: 1 0 auto; /* the buttons end at the right on a line of their own, too */
+    container-type: normal;
   }
   .search-row {
     position: static;
@@ -675,11 +692,6 @@ watch([selectedId, listTitle], () => {
     padding-inline: 0.75rem 0.125rem;
     font-size: 1rem;
     input { padding-inline: 0.5rem; }
-  }
-  .filter-button {
-    height: 2.25rem;
-    min-height: 0;
-    padding-inline: 0.875rem;
   }
   .status,
   .filtered { margin: 0; }
@@ -747,22 +759,47 @@ watch([selectedId, listTitle], () => {
   color: var(--color-ink-faint);
 }
 
-.filter-button {
-  height: 3.25rem;
-  padding-inline: 1.25rem;
-  border-radius: 2rem;
-}
-
 /* --- how much is shown, in what order, and the chips of what it is filtered by --- */
 .status {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.375rem 0.75rem;
+  gap: 0.375rem 1rem;
+  container-type: inline-size;
   min-height: 2rem;
   margin: 0.875rem 0 1.25rem;
   color: var(--color-ink-soft);
-  .count { white-space: nowrap; }
+  .count { margin-right: auto; white-space: nowrap; }
+}
+.actions {
+  display: flex;
+  gap: 0.375rem;
+}
+/* where there is no room for their names, the buttons are icons */
+@container (max-width: 48rem) {
+  .actions .btn {
+    position: relative;
+    aspect-ratio: 1;
+    padding: 0;
+  }
+  .action-label {
+    position: absolute;
+    width: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .actions .badge {
+    position: absolute;
+    top: -0.1875rem;
+    right: -0.375rem;
+  }
+}
+/* on a phone, the sorting goes below them */
+@container (max-width: 28rem) {
+  .sort {
+    order: 1;
+    margin-left: auto;
+  }
 }
 .filtered {
   display: flex;
@@ -920,22 +957,10 @@ watch([selectedId, listTitle], () => {
   .as-sheet {
     .heading { padding: 0.375rem 0.875rem; }
     .search-row { flex-basis: 100%; max-width: none; }
-    .status { flex: 1; }
+    .status { flex: 1 0 100%; }
     .search { height: 2.5rem; }
-    .filter-button { width: 2.5rem; height: 2.5rem; padding: 0; }
   }
   .status { margin-block: 0.75rem 1rem; }
-  /* beside the search there is only room for its icon */
-  .filter-button {
-    position: relative;
-    width: 3.25rem;
-    padding: 0;
-    .badge { position: absolute; top: -0.25rem; right: -0.25rem; }
-  }
-  .filter-label {
-    position: absolute;
-    clip-path: inset(50%);
-  }
   .letter {
     grid-template-columns: 2.25rem minmax(0, 1fr);
     > h2 { font-size: 2.25rem; }

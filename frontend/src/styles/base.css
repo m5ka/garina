@@ -183,6 +183,17 @@ a {
   --period: var(--color-neo);
 }
 
+/* Bold in an example or a caption is the word the entry is about: marked as with a highlighter,
+   since bold hardly shows in Oderian sentences, which are already 500. */
+.highlights strong {
+  /* no padding: it would cover the letters next to a marked part of a word, or fill the space between words */
+  border-radius: 0.125em;
+  background: var(--color-highlight);
+  box-decoration-break: clone;
+  color: var(--color-ink);
+  font-weight: inherit;
+}
+
 /* Label kinds (poetic, vulgar, reflexive …) */
 .gloss-label {
   font-style: italic;

@@ -57,6 +57,10 @@
     color-mix(in oklab, var(--color-accent) 22%, var(--color-page)),
     color-mix(in oklab, var(--color-accent) 28%, var(--color-page))
   );
+  --color-highlight: light-dark(
+    color-mix(in oklab, var(--color-accent) 20%, var(--color-page)),
+    color-mix(in oklab, var(--color-accent) 30%, var(--color-page))
+  ); /* the word an example is about; has to show on a surface */
   --color-hover: color-mix(in oklab, var(--color-accent) 9%, transparent);
   --color-selected: color-mix(in oklab, var(--color-accent) 16%, var(--color-page));
   --color-selected-strong: color-mix(in oklab, var(--color-accent) 24%, var(--color-page));

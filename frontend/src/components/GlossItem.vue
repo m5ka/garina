@@ -55,7 +55,7 @@ const archaic = computed(() => !!props.gloss.last_period)
         </div>
         <p v-if="gloss.note" class="note">{{ gloss.note }}</p>
         <p v-if="gloss.origin" class="origin"><span class="k">origin</span> {{ gloss.origin }}</p>
-        <ul v-if="gloss.examples.length" class="examples">
+        <ul v-if="gloss.examples.length" class="examples highlights">
           <li v-for="ex in gloss.examples" :key="ex.id">
             <p class="ex-text" v-html="renderSentence(oderian(ex.text))"></p>
             <p v-if="ex.translation" class="ex-tr">‘<span v-html="renderSentence(ex.translation)"></span>’</p>
@@ -70,8 +70,8 @@ const archaic = computed(() => !!props.gloss.last_period)
               <a v-if="safeUrl(c.url)" :href="safeUrl(c.url)" target="_blank" rel="noopener noreferrer" title="Open the source (in a new tab)"><cite>{{ c.source }}</cite></a>
               <cite v-else>{{ c.source }}</cite><template v-if="c.locator">, {{ c.locator }}</template>
             </p>
-            <blockquote class="ex-text" v-html="renderSentence(oderian(c.text))"></blockquote>
-            <p v-if="c.translation" class="ex-tr">‘<span v-html="renderSentence(c.translation)"></span>’</p>
+            <blockquote class="ex-text highlights" v-html="renderSentence(oderian(c.text))"></blockquote>
+            <p v-if="c.translation" class="ex-tr highlights">‘<span v-html="renderSentence(c.translation)"></span>’</p>
             <p v-if="c.note" class="ex-note">{{ c.note }}</p>
           </li>
         </ul>

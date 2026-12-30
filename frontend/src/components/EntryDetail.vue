@@ -323,10 +323,10 @@ function senseNumbers(pos) {
               <p v-if="pictures[0].caption || pictures[0].sense" class="figure-caption">
                 <span v-if="pictures[0].sense" class="figure-sense" :title="`Meaning ${pictures[0].sense}`">{{ pictures[0].sense }}</span>
                 <!-- eslint-disable-next-line vue/no-v-html -- sanitised: bold and italics only -->
-                <span v-html="renderInline(pictures[0].caption)"></span>
+                <span class="highlights" v-html="renderInline(pictures[0].caption)"></span>
               </p>
               <!-- eslint-disable-next-line vue/no-v-html -- sanitised: bold and italics only -->
-              <p v-if="pictures[0].translation" class="figure-translation" v-html="renderInline(pictures[0].translation)"></p>
+              <p v-if="pictures[0].translation" class="figure-translation highlights" v-html="renderInline(pictures[0].translation)"></p>
               <div v-if="pictures.length > 1" class="figure-more">
                 <button v-for="(p, i) in pictures.slice(1, 1 + MORE_SHOWN)" :key="p.id" type="button" class="figure-small" :title="withoutMarks(p.caption) || 'Open the picture'" @click="viewing = i + 1">
                   <img :src="p.thumb" alt="" />

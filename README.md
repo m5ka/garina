@@ -313,7 +313,7 @@ What the importer does:
   gloss that reads the same (ignoring case and spacing) are linked, except words spelled the same
   (homonyms) and a word with an affix. It only adds links, so a link removed by hand comes back if
   the glosses still match when it is run again.
-- **Topics for many words at once**: on the Topics page (editors), *Add a topic to many words* takes a
+- **Topics for many words at once**: *Add a topic to many words* (in the “⋯” menu of the Topics & labels page, for editors) takes a
   pasted list of headwords (one per line, up to 5000), shows what it matched (not found, matched
   ignoring accents, homonyms, words with several meanings), then adds the topic to every top-level
   meaning of those words, with a revision for each entry. It only adds; running it twice changes
@@ -441,7 +441,7 @@ of the encyclopedia. (In the code and in addresses it is called wiki.)
   | **acc.** | ^        | three  | four   | five   |
   ```
 
-- **Categories** are the dictionary's topics (Tags & labels page).
+- **Categories** are the dictionary's topics (Topics & labels page).
 - **From entries**: “See also” in the entry editor takes articles as well as links to other sites;
   the article lists those entries under “In the dictionary”.
 - **Link previews** show the article's first paragraph and first picture.

@@ -21,7 +21,7 @@ const PAGES = [
 ]
 // only for editors: in a menu of their own at the right, or where the pages are in a menu, in that
 const EDITOR_PAGES = [
-  { to: '/tags', text: 'Tags & labels', icon: 'Tag', at: ['tags'] },
+  { to: '/tags', text: 'Topics & labels', icon: 'Tag', at: ['tags'] },
   { to: '/languages', text: 'Languages', icon: 'Language', at: ['languages'] },
   { to: '/roots', text: 'Roots', icon: 'Tree', at: ['roots'] },
   { to: '/pictures', text: 'Pictures', icon: 'Image', at: ['pictures'] },

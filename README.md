@@ -355,6 +355,9 @@ What the importer does:
   word does, so previews update. The card fonts (IBM Plex, Noto Sans Old Italic; SIL Open Font
   License) are in `backend/dictionary/fonts`. With the backend unreachable the page falls back
   to the general tags. The Vite dev server always shows the general ones.
+  The same request decides the page's status: 404 for a word, article, work … that does not exist (the
+  app still shows its message). Addresses the app does not have are 404 as well, so a new route in
+  `frontend/src/router.js` has to be added to `frontend/Caddyfile` too. The Vite dev server always answers 200.
 - **Pictures** illustrate meanings (henbane: the plant). They live in a **picture library**
   (Pictures page, editors), each with what is needed to credit it: title, description (the
   default caption), author, licence, licence link and source. **Import from Wikimedia Commons**

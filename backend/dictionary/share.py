@@ -120,6 +120,16 @@ def head_tags(*, base: str, entry=None, data: dict | None = None) -> str:
     return _tags(page_title=page_title, title=title, desc=desc, url=url, colour=colour, image=image, alt=alt)
 
 
+# How the web server knows that there is nothing at an address: it answers 404 when the tags start
+# with this (SHARE_TEMPLATE in frontend/vite.config.js).
+MISSING = '<meta name="robots" content="noindex" />'
+
+
+def missing_tags(*, base: str) -> str:
+    """The site's own tags, for a page about something that does not exist."""
+    return f"{MISSING}\n    {head_tags(base=base)}"
+
+
 @dataclass
 class Preview:
     """What a page that is not about a word shows in its preview (see previews.py)."""

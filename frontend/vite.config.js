@@ -7,9 +7,11 @@ import vue from '@vitejs/plugin-vue'
 // Link previews (Discord, WhatsApp …): next to index.html the build writes page.html, whose
 // <title> and <meta> tags are a Caddy template: the web server fills them in for each page from
 // the backend. What the Caddyfile's matcher for a kind of page found in the address (a word's number,
-// an article's address, a category's name) goes into the request, encoded.
+// an article's address, a category's name) goes into the request, encoded. Tags that start with
+// MISSING (backend/dictionary/share.py) are of something that does not exist: Caddy answers 404.
 const SHARE_KINDS = ['entry', 'section', 'category', 'article', 'work', 'author', 'variety', 'page']
-const SHARE_TEMPLATE = `{{$head := "/api/share/head"}}{{range $kind := list ${SHARE_KINDS.map((k) => `"${k}"`).join(' ')}}}{{with placeholder (printf "http.regexp.%s.1" $kind)}}{{$head = printf "/api/share/head/%s/%s" $kind (urlquery . | replace "+" "%20")}}{{end}}{{end}}{{httpInclude $head}}`
+const MISSING = '<meta name="robots" content="noindex" />'
+const SHARE_TEMPLATE = `{{$head := "/api/share/head"}}{{range $kind := list ${SHARE_KINDS.map((k) => `"${k}"`).join(' ')}}}{{with placeholder (printf "http.regexp.%s.1" $kind)}}{{$head = printf "/api/share/head/%s/%s" $kind (urlquery . | replace "+" "%20")}}{{end}}{{end}}{{$tags := httpInclude $head}}{{if hasPrefix ${JSON.stringify(MISSING)} $tags}}{{httpError 404}}{{end}}{{$tags}}`
 const sharePage = {
   name: 'garina-share-page',
   apply: 'build',

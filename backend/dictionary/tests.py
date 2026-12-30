@@ -1448,6 +1448,8 @@ class ShareTests(SignedInEditor, TestCase):
         from io import BytesIO
         from PIL import Image
 
+        from dictionary.share import MISSING
+
         word = self.make("abāl", "pie *h₂ébōl")
         self.client.post("/api/auth/logout", content_type="application/json")  # visitors' view
         head = self.client.get(f"/api/share/head/entry/{word['id']}")
@@ -1463,6 +1465,15 @@ class ShareTests(SignedInEditor, TestCase):
         gone = self.client.get("/api/share/head/entry/999999")  # the site's tags, never an error
         self.assertEqual(gone.status_code, 200)
         self.assertIn("<title>Oderian dictionary</title>", gone.content.decode())
+        # … but marked, so that the web server answers 404; only what is missing is
+        self.assertTrue(gone.content.decode().startswith(MISSING))
+        self.assertFalse(text.startswith(MISSING))
+        for path, missing in (("", False), ("/section/works", False), ("/section/Works", False), ("/page/About", False),
+                              ("/article/nothing", True), ("/category/nothing", True), ("/work/nothing", True),
+                              ("/author/nothing", True), ("/variety/nothing", True), ("/page/nothing", True)):
+            with self.subTest(path):
+                tags = self.client.get(f"/api/share/head{path}")
+                self.assertEqual((tags.status_code, tags.content.decode().startswith(MISSING)), (200, missing))
 
         card = self.client.get(f"/api/share/entry/{word['id']}/card")
         self.assertEqual((card.status_code, card["Content-Type"]), (200, "image/png"))

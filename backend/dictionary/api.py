@@ -1294,14 +1294,15 @@ def _site_base(request) -> str:
 
 @router.get("/share/head/entry/{entry_id}", include_in_schema=False)
 def share_head_entry(request, entry_id: int):
-    """<title> and <meta> tags for a word's page. Always answers (the site's tags for a word
-    that is gone), since the web server builds the page around it."""
+    """<title> and <meta> tags for a word's page. Always answers (for a word that is
+    gone with the site's tags, marked as missing), since the web server builds the page around it."""
     from django.http import HttpResponse
 
     from . import share
 
     entry = entry_queryset().filter(pk=entry_id).first()
-    tags = share.head_tags(base=_site_base(request), entry=entry, data=serialize_entry(entry) if entry else None)
+    base = _site_base(request)
+    tags = share.head_tags(base=base, entry=entry, data=serialize_entry(entry)) if entry else share.missing_tags(base=base)
     response = HttpResponse(tags, content_type="text/html; charset=utf-8")
     response["Cache-Control"] = "no-cache"
     return response
@@ -1348,13 +1349,13 @@ def share_card_site(request):
 @router.get("/share/head/{kind}/{path:name}", include_in_schema=False)
 def share_head_preview(request, kind: str, name: str):
     """<title> and <meta> tags for a page that is not about a word (see previews.py). Always
-    answers, with the site's tags for what is not there."""
+    answers, with the site's tags, marked as missing, for what is not there."""
     from django.http import HttpResponse
 
     from . import previews, share
 
     preview, base = previews.find(kind, name), _site_base(request)
-    tags = share.preview_tags(preview, base=base) if preview else share.head_tags(base=base)
+    tags = share.preview_tags(preview, base=base) if preview else share.missing_tags(base=base)
     response = HttpResponse(tags, content_type="text/html; charset=utf-8")
     response["Cache-Control"] = "no-cache"
     return response

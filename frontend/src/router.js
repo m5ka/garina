@@ -98,7 +98,8 @@ export const router = createRouter({
     { path: '/about-the-project', redirect: { path: '/about', hash: '#h-the-project' } },
     { path: '/language', redirect: '/grammar' },
     { path: '/a-christmas-carol', redirect: '/works/a-christmas-carol' },
-    { path: '/:pathMatch(.*)*', redirect: '/' },
+    // everything else
+    { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('./views/NotFoundView.vue'), meta: { title: 'Page not found' } },
   ],
 })
 

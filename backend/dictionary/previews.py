@@ -69,6 +69,7 @@ def _category(name: str) -> Preview | None:
 
 
 def _section(name: str) -> Preview | None:
+    name = name.lower()  # the app takes /Works for /works
     if name == "dictionary":
         count = Entry.objects.filter(kind=Entry.Kind.WORD).count()
         return Preview(path="/dictionary", title="Dictionary", facts="Words of Oderian, from Classical to Neo-Oderian.",
@@ -142,7 +143,7 @@ def _variety(slug: str) -> Preview | None:
 
 
 def _page(slug: str) -> Preview | None:
-    page: Page | None = find_page(slug)
+    page: Page | None = find_page(slug.lower())
     if page is None:
         return None
     return Preview(

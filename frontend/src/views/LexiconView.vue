@@ -489,7 +489,7 @@ const listTitle = computed(() => {
   const sheet = affixSheet.value
     ? 'Affixes'
     : filters.origin && !filters.origin.includes(',') ? `${period(filters.origin)?.name} words` : ''
-  return [filters.q && `“${filters.q}”`, sheet]
+  return [filters.q && `“${filters.q}”`, sheet, 'Dictionary']
 })
 watch([selectedId, listTitle], () => {
   if (!selectedId.value && !editing.value) setTitle(...listTitle.value)

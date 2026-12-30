@@ -1455,7 +1455,7 @@ class ShareTests(SignedInEditor, TestCase):
         head = self.client.get(f"/api/share/head/entry/{word['id']}")
         self.assertEqual(head.status_code, 200)
         text = head.content.decode()
-        self.assertIn("<title>abāl · Oderian dictionary</title>", text)
+        self.assertIn("<title>abāl · Oderian</title>", text)
         self.assertIn('<meta property="og:title" content="abāl" />', text)
         self.assertIn('og:description" content="abāl (noun) · Classical word, first attested', text)
         self.assertIn(f"https://testserver/api/share/entry/{word['id']}/card?v=", text)
@@ -1464,7 +1464,7 @@ class ShareTests(SignedInEditor, TestCase):
 
         gone = self.client.get("/api/share/head/entry/999999")  # the site's tags, never an error
         self.assertEqual(gone.status_code, 200)
-        self.assertIn("<title>Oderian dictionary</title>", gone.content.decode())
+        self.assertIn("<title>Oderian</title>", gone.content.decode())
         # … but marked, so that the web server answers 404; only what is missing is
         self.assertTrue(gone.content.decode().startswith(MISSING))
         self.assertFalse(text.startswith(MISSING))
@@ -1660,7 +1660,7 @@ class VarietyTests(SignedInEditor, TestCase):
         v = self.variety(" Glatēsian ", body="# About\n\nSpoken in the **north**.")
         self.assertEqual((v["name"], v["slug"], v["excerpt"]), ("Glatēsian", "glatesian", "Spoken in the north."))
         head = self.client.get("/api/share/head/variety/glatesian").content.decode()
-        self.assertIn("<title>Glatēsian · Oderian dictionary</title>", head)
+        self.assertIn("<title>Glatēsian · Oderian</title>", head)
         self.assertIn('og:description" content="A variety of Oderian\nSpoken in the north."', head)
         self.variety("glatēsian", 400)
         self.variety("Other", 400, slug="glatesian")

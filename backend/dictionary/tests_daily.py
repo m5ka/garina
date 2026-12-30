@@ -127,5 +127,5 @@ class WordOfDayTests(SignedInEditor, TestCase):
 
     def test_preview_of_the_dictionary(self):
         head = self.client.get("/api/share/head/section/dictionary").content.decode()
-        self.assertIn("<title>Dictionary · Oderian dictionary</title>", head)
+        self.assertIn("<title>Dictionary · Oderian</title>", head)
         self.assertIn('/dictionary" />', head)

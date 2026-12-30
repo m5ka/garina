@@ -1339,8 +1339,8 @@ def share_card_site(request):
 
     from . import share
 
-    data, kind = cache.get("share-card:site:4") or share.card(None)
-    cache.set("share-card:site:4", (data, kind), 60 * 60 * 24 * 30)
+    data, kind = cache.get("share-card:site:5") or share.card(None)
+    cache.set("share-card:site:5", (data, kind), 60 * 60 * 24 * 30)
     response = HttpResponse(data, content_type=kind)
     response["Cache-Control"] = "public, max-age=86400"
     return response

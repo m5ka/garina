@@ -56,7 +56,7 @@ class LibraryTests(SignedInEditor, TestCase):
         for slug, title in [("about", "About"), ("grammar", "Grammar")]:
             page = self.get(f"/pages/{slug}")
             self.assertEqual((page["title"], page["body"], page["updated_at"]), (title, "", None))
-        self.assertIn("<title>About · Oderian dictionary</title>", self.client.get("/api/share/head/page/about").content.decode())
+        self.assertIn("<title>About · Oderian</title>", self.client.get("/api/share/head/page/about").content.decode())
         self.assertEqual(self.client.get("/api/pages/nothing").status_code, 404)
         self.assertEqual(self.send("put", "/pages/nothing", {"title": "x"}).status_code, 404)
         self.assertFalse(Page.objects.exists())  # reading makes none
@@ -176,7 +176,7 @@ class LibraryTests(SignedInEditor, TestCase):
         self.write("Carol", kind="translation", author="Charles Dickens", translator="Keunfritus")
         self.send("put", "/authors/keunfritus", {"title": "Keunfritus", "body": "A *poet*."})
         head = self.client.get("/api/share/head/author/keunfritus").content.decode()
-        self.assertIn("<title>Keunfritus · Works · Oderian dictionary</title>", head)
+        self.assertIn("<title>Keunfritus · Works · Oderian</title>", head)
         self.assertIn('og:description" content="1 work: Carol\nA poet."', head)
         self.assertIn('/authors/keunfritus"', head)
         self.assertEqual(self.client.get("/api/share/card/author/keunfritus").status_code, 200)
@@ -273,10 +273,10 @@ class LibraryTests(SignedInEditor, TestCase):
     def test_link_previews(self):
         self.write("A <b>", body="First *words*.\n\nMore.")
         head = self.client.get("/api/share/head/work/a-b").content.decode()
-        self.assertIn("<title>A &lt;b&gt; · Works · Oderian dictionary</title>", head)
+        self.assertIn("<title>A &lt;b&gt; · Works · Oderian</title>", head)
         self.assertIn('content="First words."', head)
         self.assertIn('/works/a-b"', head)
-        self.assertIn("<title>Oderian dictionary</title>", self.client.get("/api/share/head/work/nothing").content.decode())
+        self.assertIn("<title>Oderian</title>", self.client.get("/api/share/head/work/nothing").content.decode())
 
         self.write("Kalendās", kind="translation", medium="Literature", status="in_progress", author="Charles Dickens",
                    original_title="A Christmas Carol", translator="N", summary="A tale.")
@@ -289,7 +289,7 @@ class LibraryTests(SignedInEditor, TestCase):
         self.assertEqual(self.client.get("/api/share/card/work/nothing").status_code, 404)
 
         head = self.client.get("/api/share/head/section/works").content.decode()
-        self.assertIn("<title>Works · Oderian dictionary</title>", head)
+        self.assertIn("<title>Works · Oderian</title>", head)
         self.assertIn("2 works: A &lt;b&gt; and Kalendās.", head)
 
 

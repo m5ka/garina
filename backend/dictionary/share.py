@@ -24,7 +24,7 @@ from django.core.cache import cache
 from . import pictures
 
 NAME = "Wadgarinas Urdabāgs"
-SITE_NAME = f"{NAME} · Oderian dictionary"
+SITE_NAME = f"{NAME} · Oderian"
 SITE_DESCRIPTION = "The Oderian language: its dictionary from Classical to Neo-Oderian, its grammar, works and encyclopedia."
 PERIOD_COLOURS = {"classical": "#8a3ffc", "biblical": "#b28600", "medieval": "#198038", "neo": "#0f62fe"}
 DEFAULT_COLOUR = "#0f62fe"
@@ -99,7 +99,7 @@ def periods_by_slug() -> dict:
 
 def card_version(entry, data: dict) -> str:
     first = next((p for pos in data["parts_of_speech"] for g in pos["glosses"] for p in g.get("pictures", [])), None)
-    return f"{int(entry.updated_at.timestamp())}{'-' + first['url'].rsplit('/', 1)[-1][:8] if first else ''}"
+    return f"{CARD_DESIGN}-{int(entry.updated_at.timestamp())}{'-' + first['url'].rsplit('/', 1)[-1][:8] if first else ''}"
 
 
 def head_tags(*, base: str, entry=None, data: dict | None = None) -> str:
@@ -107,7 +107,7 @@ def head_tags(*, base: str, entry=None, data: dict | None = None) -> str:
     if entry is None:
         title, desc, url, colour = SITE_NAME, SITE_DESCRIPTION, f"{base}/", DEFAULT_COLOUR
         image, alt = f"{base}/api/share/card", SITE_NAME
-        page_title = "Oderian dictionary"
+        page_title = "Oderian"
     else:
         periods = periods_by_slug()
         period = _period(data, periods)
@@ -116,7 +116,7 @@ def head_tags(*, base: str, entry=None, data: dict | None = None) -> str:
         colour = PERIOD_COLOURS.get(period["slug"] if period else "", DEFAULT_COLOUR) if period else DEFAULT_COLOUR
         image = f"{base}/api/share/entry/{entry.id}/card?v={card_version(entry, data)}"
         alt = f"{title}: {desc}"[:400]
-        page_title = f"{title} · Oderian dictionary"
+        page_title = f"{title} · Oderian"
     return _tags(page_title=page_title, title=title, desc=desc, url=url, colour=colour, image=image, alt=alt)
 
 
@@ -171,7 +171,7 @@ def preview_tags(preview: Preview, *, base: str) -> str:
         image, size = f"{base}/api/share/card/{preview.card_path}?v={preview.card_version}", (WIDTH, HEIGHT)
         alt = f"{title}: {' '.join(preview.description.split())}"[:400]
     # as the app titles the page (frontend/src/lib/title.js)
-    page_title = " · ".join(p for p in (preview.page_title or title, "" if preview.page_title else preview.section, "Oderian dictionary") if p)
+    page_title = " · ".join(p for p in (preview.page_title or title, "" if preview.page_title else preview.section, "Oderian") if p)
     return _tags(page_title=page_title, title=title, desc=preview.description, url=f"{base}{preview.path}",
                  colour=DEFAULT_COLOUR, image=image, alt=alt, size=size, kind=preview.kind,
                  site_name=f"{NAME} · {preview.section}" if preview.section else SITE_NAME)
@@ -287,7 +287,7 @@ def card(data: dict | None) -> tuple[bytes, str]:
             draw.rectangle([i * WIDTH // 4, 0, (i + 1) * WIDTH // 4, 14], fill=_hex(colour))
         _script(draw, (left, 150), rasnas("wadgarinas urdabāgs"), 44, muted)
         draw.text((left, 210), "Wadgarinas Urdabāgs", font=_fit("Wadgarinas Urdabāgs", "serif-600", 104, WIDTH - 2 * left, 60), fill=ink)
-        draw.text((left, 350), "Oderian dictionary", font=_font("serif-400i", 48), fill=muted)
+        draw.text((left, 350), "Oderian", font=_font("serif-400i", 48), fill=muted)
         for i, line in enumerate(_wrap(SITE_DESCRIPTION, _font("sans-400", 34), WIDTH - 2 * left, 2)):
             draw.text((left, 440 + i * 46), line, font=_font("sans-400", 34), fill=muted)
         out = BytesIO()
@@ -374,7 +374,7 @@ def cached_card(entry, data: dict) -> tuple[bytes, str]:
     return hit
 
 
-CARD_DESIGN = "1"  # change it when text_card draws differently, so that cards are drawn anew
+CARD_DESIGN = "2"  # change it when card or text_card draws differently, so that cards are drawn anew
 
 
 @lru_cache(maxsize=4096)

@@ -114,7 +114,7 @@ const periods = computed(() => store.meta.periods.map((p) => ({
         </section>
 
         <div class="reading">
-          <section v-if="home.sentence" aria-labelledby="sentence-title">
+          <section v-if="home.sentence" class="sentence" aria-labelledby="sentence-title">
             <h2 id="sentence-title" class="title-2">A sentence for today</h2>
             <blockquote class="word-type">{{ oderian(home.sentence.text.replace(/\*+/g, '')) }}</blockquote>
             <p class="translation">{{ home.sentence.translation.replace(/\*+/g, '') }}</p>
@@ -288,20 +288,39 @@ const periods = computed(() => store.meta.periods.map((p) => ({
   gap: 2.5rem 1.5rem;
 
   section:first-child { grid-column: 1 / -1; }
-  blockquote {
-    font-size: 1.75rem;
-    line-height: 1.25;
-    text-wrap: balance;
-  }
-  .translation {
-    margin-block: 0.375rem 0.5rem;
-    font-size: 1.125rem;
-    font-style: italic;
-  }
   h2 a { color: inherit; text-decoration: none; &:hover { text-decoration: underline; } }
   li + li { margin-top: 0.75rem; }
   li > a { font-size: 1.0625rem; font-weight: 600; text-decoration: none; &:hover { text-decoration: underline; } }
   li :deep(p) { color: var(--color-ink-soft); }
+}
+/* a large quotation mark in the scribe's red, with the sentence beside it */
+.sentence {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 1rem;
+
+  > * { grid-column: 2; }
+  > h2 { grid-column: 1 / -1; }
+  &::before {
+    content: '“' / '';
+    grid-area: 2 / 1 / span 3;
+    height: 0; /* the glyph hangs from the top and does not stretch the rows */
+    color: var(--color-rubric);
+    font-family: var(--font-word);
+    font-size: 8rem;
+    font-weight: 500;
+    line-height: 0.8;
+  }
+  blockquote {
+    font-size: 2.125rem;
+    line-height: 1.2;
+    text-wrap: balance;
+  }
+  .translation {
+    margin-block: 0.5rem 0.625rem;
+    font-size: 1.1875rem;
+    font-style: italic;
+  }
 }
 .excerpt {
   display: -webkit-box;

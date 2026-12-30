@@ -5,6 +5,7 @@ import { api } from '../lib/api.js'
 import { store } from '../lib/store.js'
 import { formatYear } from '../lib/format.js'
 import AppIcon from './AppIcon.vue'
+import GlossText from './GlossText.vue'
 
 const stats = ref(null)
 onMounted(async () => {
@@ -99,7 +100,7 @@ const total = computed(() => months.value.reduce((a, b) => a + b.count, 0))
         <dt>Diamonds</dt><dd>The four periods, from Classical to Neo-Oderian. Filled diamonds show the periods in which the word or meaning is attested. A meaning newer than the word itself is marked with its period.</dd>
         <dt>(poetic)</dt><dd>Labels before a meaning describe its register, connotation, grammar or variety.</dd>
         <dt>Varieties</dt><dd>A variety’s name below a word shows that the word belongs to it, or what its form is there; before a meaning, that only that variety has it. The name leads to a page about it. The word list can be shown in a variety: choose it among the filters.</dd>
-        <dt>[+DAT]</dt><dd>Grammatical notes in brackets, such as the case a word takes.</dd>
+        <dt><GlossText text="[+DAT]" /></dt><dd>Grammatical notes in brackets, such as the case a word takes.</dd>
         <dt>Search</dt><dd>Search for Oderian words or English meanings; accents are optional. Press <kbd>/</kbd> to jump to the search box and use the arrow keys to move through the words, and Enter to open one. In an open entry, <kbd>←</kbd> and <kbd>→</kbd> lead to the words before and after it.</dd>
       </dl>
     </section>

@@ -7,6 +7,7 @@ import { api } from '../lib/api.js'
 import { store, loadMeta, toast } from '../lib/store.js'
 import { oderian } from '../lib/settings.js'
 import AppIcon from '../components/AppIcon.vue'
+import GlossText from '../components/GlossText.vue'
 
 const filter = ref('')
 const editing = ref(null)
@@ -241,7 +242,7 @@ async function bulk(apply) {
           <li v-for="e in preview.entries" :key="e.id">
             <label>
               <input type="checkbox" :checked="e.already || !unticked.has(e.id)" :disabled="e.already" @change="toggle(e.id, $event.target.checked)" />
-              <span class="headword">{{ oderian(e.headword) }}</span> <span class="muted">{{ e.gloss }}</span>
+              <span class="headword">{{ oderian(e.headword) }}</span> <span class="muted"><GlossText :text="e.gloss" /></span>
               <span v-if="e.homonym" class="badge">homonym</span>
               <span v-if="e.already" class="muted">(already)</span>
             </label>

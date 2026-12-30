@@ -26,12 +26,25 @@ export function formatDate(iso, style = 'medium') {
 const SUPERSCRIPTS = '⁰¹²³⁴⁵⁶⁷⁸⁹'
 export const superscript = (n) => (n ? String(n).split('').map((d) => SUPERSCRIPTS[d]).join('') : '')
 
-/** Split a gloss text into plain text and [bracketed grammar notes] for styling. */
+const ABBREVIATION = /(?<![\p{L}\p{N}])(\d?\p{Lu}{2,}(?:\.\p{Lu}+)*)(?![\p{L}\p{N}])/u
+
+/**
+ * Split a gloss text into plain text and the grammar abbreviations in its [brackets], for styling:
+ * words all in capitals, as in [kam +DAT] or [+GEN.PL]. Whatever else brackets hold is plain text.
+ */
 export function glossParts(text) {
-  return (text || '').split(/(\[[^\]]*\])/g).filter(Boolean).map((part) => ({
-    text: part,
-    grammar: part.startsWith('[') && part.endsWith(']'),
-  }))
+  const parts = []
+  const add = (t, grammar) => {
+    if (!t) return
+    const last = parts.at(-1)
+    if (last && !last.grammar && !grammar) last.text += t
+    else parts.push({ text: t, grammar })
+  }
+  for (const piece of (text || '').split(/(\[[^\]]*\])/)) {
+    if (piece.startsWith('[') && piece.endsWith(']')) piece.split(ABBREVIATION).forEach((t, i) => add(t, i % 2 === 1))
+    else add(piece, false)
+  }
+  return parts
 }
 
 /** “eti-” → prefix, “-tis” → suffix (affix entries); hyphens at both ends → infix. */

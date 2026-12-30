@@ -1,13 +1,14 @@
 <script setup>
 import { superscript } from '../lib/format.js'
 import { oderian } from '../lib/settings.js'
+import GlossText from './GlossText.vue'
 defineProps({ link: Object })
 </script>
 
 <template>
   <RouterLink :to="{ name: 'entry', params: { id: link.id } }" class="link-chip">
     <strong>{{ oderian(link.headword) }}{{ superscript(link.homonym) }}</strong>
-    <span class="g">{{ link.gloss }}</span>
+    <span class="g"><GlossText :text="link.gloss" /></span>
   </RouterLink>
 </template>
 

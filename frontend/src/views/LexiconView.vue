@@ -9,6 +9,7 @@ import { affixType, superscript } from '../lib/format.js'
 import { grammarLines, moreForms, shownWord, standardWord } from '../lib/rows.js'
 import { fetchAhead } from '../lib/entry.js'
 import { canMorph, morph as morphInto } from '../lib/morph.js'
+import { glide } from '../lib/glide.js'
 import AppIcon from '../components/AppIcon.vue'
 import PeriodTimeline from '../components/PeriodTimeline.vue'
 import GlossText from '../components/GlossText.vue'
@@ -39,6 +40,18 @@ const sentinel = ref(null)
 // as a spreadsheet, the list scrolls by itself below the search; otherwise the page does
 const asSheet = computed(() => settings.listView === 'spreadsheet')
 const list = ref(null)
+// from one to the other, what is above the words moves together into one line, and apart again
+const heading = ref(null)
+watch(asSheet, async () => {
+  const all = (selector) => [...(heading.value?.querySelectorAll(selector) || [])]
+  const arrive = glide(() => [
+    ...all('.search, .filter-button').map((el) => ({ el, size: true })),
+    ...all('.status > *, .active-chip, .filtered > .btn-link').map((el) => ({ el })),
+    { el: list.value, fade: true },
+  ])
+  await nextTick()
+  arrive()
+})
 let requestSeq = 0
 
 // Filters and sort live in the URL so that views can be shared and survive reloads.
@@ -478,7 +491,7 @@ watch([selectedId, listTitle], () => {
 <template>
   <div class="lexicon" :class="{ filtering: filtersOpen, 'as-sheet': asSheet }">
     <section class="column" aria-label="Word list">
-      <div class="heading">
+      <div ref="heading" class="heading">
       <div class="search-row">
         <div class="search">
           <AppIcon name="Search" :size="20" class="search-icon" />
@@ -633,21 +646,43 @@ watch([selectedId, listTitle], () => {
   max-width: none;
   height: calc(100dvh - var(--spacing-header));
   padding: 0;
+  overflow: clip; /* the words come from further down */
 
   .column {
     display: flex;
     flex-direction: column;
     height: 100%;
   }
+  /* all in one line, as far as it fits */
   .heading {
     flex: none;
-    display: block;
-    width: 100%;
-    max-width: 56rem;
-    margin-inline: auto;
-    padding: 1.25rem 1.25rem 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem 1.25rem;
+    padding: 0.5rem 0.75rem;
   }
-  .search-row { position: static; }
+  .search-row {
+    position: static;
+    flex: 1 1 20rem;
+    min-width: 0;
+    max-width: 34rem;
+    gap: 0.5rem;
+    box-shadow: none;
+  }
+  .search {
+    height: 2.25rem;
+    padding-inline: 0.75rem 0.125rem;
+    font-size: 1rem;
+    input { padding-inline: 0.5rem; }
+  }
+  .filter-button {
+    height: 2.25rem;
+    min-height: 0;
+    padding-inline: 0.875rem;
+  }
+  .status,
+  .filtered { margin: 0; }
   .words {
     flex: 1;
     min-height: 0;
@@ -690,6 +725,7 @@ watch([selectedId, listTitle], () => {
   padding-inline: 1.125rem 0.625rem;
   border: 1.5px solid var(--color-line-strong);
   border-radius: 2rem;
+  font-size: 1.125rem;
 
   &:focus-within {
     border-color: var(--color-accent);
@@ -701,7 +737,7 @@ watch([selectedId, listTitle], () => {
     height: 100%;
     padding-inline: 0.75rem;
     background: none;
-    font-size: 1.125rem;
+    font-size: inherit;
     outline: 0;
     &::-webkit-search-cancel-button { display: none; }
   }
@@ -881,7 +917,13 @@ watch([selectedId, listTitle], () => {
 
 @media (max-width: 640px) {
   .lexicon:not(.as-sheet) { padding: 0.5rem 0.875rem 3rem; }
-  .as-sheet .heading { padding: 0.5rem 0.875rem 0; }
+  .as-sheet {
+    .heading { padding: 0.375rem 0.875rem; }
+    .search-row { flex-basis: 100%; max-width: none; }
+    .status { flex: 1; }
+    .search { height: 2.5rem; }
+    .filter-button { width: 2.5rem; height: 2.5rem; padding: 0; }
+  }
   .status { margin-block: 0.75rem 1rem; }
   /* beside the search there is only room for its icon */
   .filter-button {

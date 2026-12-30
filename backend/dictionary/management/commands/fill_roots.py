@@ -3,7 +3,7 @@
     manage.py fill_roots --dry-run   # report how many would get a root
     manage.py fill_roots
 
-The same as “Find roots on Wiktionary” on the Roots page. About one request per 50 words.
+The same as “Find roots on Wiktionary” in the menu of the Roots page. About one request per 50 words.
 """
 
 from django.core.management.base import BaseCommand

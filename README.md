@@ -363,7 +363,7 @@ What the importer does:
   differing only in stress accents are one root (an acute on a consonant, ḱ ǵ, is not stress);
   roots that share a form (*\*h₃ed-* ‘to bite’, ‘to smell’) are told apart by their meaning: in the
   editor, type the meaning after the form (“h₃ed- to smell”) to add the second one.
-  *Find roots on Wiktionary* (Roots page, or `manage.py fill_roots [--dry-run]`) reads the
+  *Find roots on Wiktionary* (in the “⋯” menu of the Roots page, or `manage.py fill_roots [--dry-run]`) reads the
   reconstruction page of each inherited word without a root, which usually names the root, in
   the background (about one request per 50 words, paced; an interrupted run keeps what it found).
 - **Wiktionary words in etymologies**: a word after a language name (“calque latin *professor*”,

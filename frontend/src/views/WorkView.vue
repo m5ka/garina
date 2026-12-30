@@ -8,10 +8,11 @@ import { setTitle } from '../lib/title.js'
 import { formatDate } from '../lib/format.js'
 import { linkText } from '../lib/settings.js'
 import { renderArticle } from '../lib/markdown.js'
-import { KINDS, byline, fileSize } from '../lib/works.js'
+import { KINDS, fileSize } from '../lib/works.js'
 import AppIcon from '../components/AppIcon.vue'
 import ArticleBody from '../components/ArticleBody.vue'
 import ReadingPage from '../components/ReadingPage.vue'
+import WorkByline from '../components/WorkByline.vue'
 import WorkPreface from '../components/WorkPreface.vue'
 
 const PdfReader = defineAsyncComponent(() => import('../components/PdfReader.vue'))
@@ -66,7 +67,7 @@ const kind = computed(() => KINDS.find((k) => k.value === work.value.kind))
         <RouterLink v-if="store.session.editor" :to="{ name: 'works-edit', params: { slug: work.slug } }" class="btn btn-primary btn-sm">Edit&nbsp;<AppIcon name="Edit" /></RouterLink>
       </div>
       <h1 class="title work-title">{{ work.title }}</h1>
-      <p v-if="byline(work)" class="byline">{{ byline(work) }}</p>
+      <WorkByline :work="work" class="byline" />
       <p class="kind">
         <span class="chip">{{ kind.label }}</span>
         <span v-if="work.status === 'in_progress'" class="chip progress"><AppIcon name="Edit" :size="12" /> In progress</span>

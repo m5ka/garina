@@ -15,7 +15,7 @@ const nav = ref(null)
 const PAGES = [
   { to: '/', text: 'Dictionary', icon: 'Book', at: ['lexicon', 'entry', 'edit', 'new'] },
   { to: '/grammar', text: 'Grammar', icon: 'WholeWord', at: ['grammar'] },
-  { to: '/works', text: 'Works', icon: 'Scroll', at: ['works'] },
+  { to: '/works', text: 'Works', icon: 'Scroll', at: ['works', 'authors'] },
   { to: '/wiki', text: 'Encyclopedia', icon: 'Document', at: ['wiki'] },
   { to: '/about', text: 'About', icon: 'Information', at: ['about', 'variety'] },
 ]
@@ -26,7 +26,7 @@ const EDITOR_PAGES = [
   { to: '/roots', text: 'Roots', icon: 'Tree', at: ['roots'] },
   { to: '/pictures', text: 'Pictures', icon: 'Image', at: ['pictures'] },
 ]
-// (wiki-article, works-edit … belong to wiki, works)
+// (wiki-article, works-edit … belong to wiki, works; authors to works too)
 const here = (p) => p.at.includes(String(route.name).split('-')[0])
 const adminItems = computed(() => EDITOR_PAGES.map((p) => ({ label: p.text, icon: p.icon, to: p.to, current: here(p) })))
 

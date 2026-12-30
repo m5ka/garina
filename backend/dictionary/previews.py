@@ -4,15 +4,16 @@ the like (share.py writes the tags and draws the cards).
 ``find`` looks a page up by its kind and name, which are what the web server matched in its address
 (frontend/Caddyfile, frontend/vite.config.js):
 
-    article    /wiki/<slug>             section    /wiki, /wiki/all, /works
+    article    /wiki/<slug>             section    /wiki, /wiki/all, /works, /authors
     category   /wiki/category/<name>    work       /works/<slug>
-    variety    /variety/<slug>          page       /about, /grammar
+    variety    /variety/<slug>          author     /authors/<slug>
+    page       /about, /grammar
 """
 
 from urllib.parse import quote
 
-from library.models import Page, Work
-from library.services import find_page, pictures_of
+from library.models import Author, Page, Work
+from library.services import find_page, list_works, pictures_of
 from wiki.models import Article
 from wiki.services import find_article
 from wiki.text import excerpt, picture_ids
@@ -73,6 +74,10 @@ def _section(name: str) -> Preview | None:
         lead = "Translations into Oderian, and stories, poems and other writing in it."
         return Preview(path="/works", title="Works",
                        facts=lead, text=f"{_count(count, 'work')}: {_titles(Work.objects.all(), count)}." if count else "")
+    if name == "authors":
+        count = Author.objects.count()
+        return Preview(path="/authors", title="Authors", section=WORKS, facts="Those who wrote or translated the works in Oderian.",
+                       text=f"{_count(count, 'author')}: {_titles(Author.objects.all(), count)}." if count else "")
     if name not in ("wiki", "wiki/all"):
         return None
     count = Article.objects.count()
@@ -88,23 +93,36 @@ def _section(name: str) -> Preview | None:
 def _work_facts(work: Work) -> str:
     """“Literature · A Christmas Carol by Charles Dickens, translated by … · In progress”: as on
     its page (byline in frontend/src/lib/works.js)."""
-    by = f"by {work.author}" if work.author else ""
+    by = f"by {work.author.title}" if work.author else ""
     if work.kind == Work.Kind.TRANSLATION:
         original = " ".join(filter(None, [work.original_title, by]))
-        translator = f"translated by {work.translator}" if work.translator else ""
+        translator = f"translated by {work.translator.title}" if work.translator else ""
         by = ", ".join(filter(None, [original, translator])) or "Translation into Oderian"
     status = work.get_status_display() if work.status == Work.Status.IN_PROGRESS else ""
     return " · ".join(filter(None, [work.medium, by, status]))
 
 
 def _work(slug: str) -> Preview | None:
-    work = Work.objects.filter(slug=slug).first()
+    work = Work.objects.select_related("author", "translator").filter(slug=slug).first()
     if work is None:
         return None
     return Preview(
         path=f"/works/{work.slug}", title=work.title, section=WORKS, label=work.get_kind_display(),
         facts=_work_facts(work), text=work.summary or excerpt(work.preface) or excerpt(work.body[:20_000]),
         fallback="A work in Oderian.", picture=_first_picture(pictures_of(work), work.preface, work.body), kind="article")
+
+
+def _author(slug: str) -> Preview | None:
+    author = Author.objects.filter(slug=slug).first()
+    if author is None:
+        return None
+    works = [w["title"] for w in list_works(author)]
+    more = f" and {len(works) - LISTED:,} more" if len(works) > LISTED else ""
+    return Preview(
+        path=f"/authors/{author.slug}", title=author.title, section=WORKS, label="Author",
+        facts=f"{_count(len(works), 'work')}: {', '.join(works[:LISTED])}{more}" if works else "",
+        text=author.summary or excerpt(author.body[:20_000]), fallback="An author of works in Oderian.",
+        picture=_first_picture(pictures_of(author), author.body), kind="article")
 
 
 def _variety(slug: str) -> Preview | None:
@@ -129,7 +147,7 @@ def _page(slug: str) -> Preview | None:
 
 
 KINDS = {"article": _article, "category": _category, "section": _section,
-         "work": _work, "variety": _variety, "page": _page}
+         "work": _work, "author": _author, "variety": _variety, "page": _page}
 
 
 def find(kind: str, name: str) -> Preview | None:

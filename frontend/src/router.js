@@ -10,6 +10,8 @@ const editorOnly = async (to) => {
     if (to.name === 'about-edit' || to.name === 'grammar-edit') return { name: to.name.replace('-edit', '') }
     if (to.name === 'works-edit') return { name: 'works-item', params: { slug: to.params.slug } }
     if (to.name === 'works-new') return { name: 'works' }
+    if (to.name === 'authors-edit') return { name: 'authors-item', params: { slug: to.params.slug } }
+    if (to.name === 'authors-new') return { name: 'authors' }
     if (to.name === 'variety-edit') return { name: 'variety', params: { slug: to.params.slug } }
     if (to.name === 'variety-new') return { name: 'about' }
     if (to.params.slug) return { name: 'wiki-article', params: { slug: to.params.slug } }
@@ -76,6 +78,11 @@ export const router = createRouter({
     { path: '/works/new', name: 'works-new', component: () => import('./views/WorkEditor.vue'), beforeEnter: editorOnly },
     { path: '/works/:slug', name: 'works-item', component: () => import('./views/WorkView.vue') },
     { path: '/works/:slug/edit', name: 'works-edit', component: () => import('./views/WorkEditor.vue'), beforeEnter: editorOnly },
+    // those who wrote or translated them; “new” again is not an address one can have
+    { path: '/authors', name: 'authors', component: () => import('./views/AuthorsView.vue') },
+    { path: '/authors/new', name: 'authors-new', component: () => import('./views/AuthorEditor.vue'), beforeEnter: editorOnly },
+    { path: '/authors/:slug', name: 'authors-item', component: () => import('./views/AuthorView.vue') },
+    { path: '/authors/:slug/edit', name: 'authors-edit', component: () => import('./views/AuthorEditor.vue'), beforeEnter: editorOnly },
     // addresses of the project's former site
     { path: '/history', redirect: '/about' },
     { path: '/glates', redirect: { path: '/about', hash: '#h-glates' } },

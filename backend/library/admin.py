@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Document, Page, TextRevision, Work
+from .models import Author, Document, Page, TextRevision, Work
 
 # Texts are written in the app; the admin is for looking things up.
 
@@ -21,11 +21,17 @@ class PageAdmin(ReadOnly):
     list_display = ("title", "slug", "updated_at")
 
 
+@admin.register(Author)
+class AuthorAdmin(ReadOnly):
+    list_display = ("title", "slug", "updated_at")
+    search_fields = ("title",)
+
+
 @admin.register(Work)
 class WorkAdmin(ReadOnly):
     list_display = ("title", "kind", "medium", "status", "updated_at")
     list_filter = ("kind", "status", "medium")
-    search_fields = ("title", "original_title", "author")
+    search_fields = ("title", "original_title", "author__title", "translator__title")
 
 
 @admin.register(TextRevision)

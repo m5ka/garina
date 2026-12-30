@@ -48,13 +48,18 @@ class DocumentOut(Schema):
     size: int
 
 
+class AuthorRef(Schema):
+    slug: str
+    title: str  # their name
+
+
 class WorkFields(Schema):
     kind: Kind
     status: Status
     medium: str
-    author: str
+    author: AuthorRef | None
     original_title: str
-    translator: str
+    translator: AuthorRef | None
 
 
 class WorkSummary(TextOut, WorkFields):
@@ -67,6 +72,18 @@ class WorkOut(FullText, WorkFields):
     document: DocumentOut | None
 
 
+class AuthorSummary(TextOut):
+    work_count: int  # that they wrote or translated
+
+
+class AuthorOut(FullText):
+    works: list[WorkSummary]  # that they wrote or translated
+
+
+class AuthorIn(PageIn):
+    slug: str = Field(default="", max_length=200)  # empty: made from the name
+
+
 class WorkIn(Schema):
     kind: Kind
     status: Status = "finished"
@@ -74,6 +91,7 @@ class WorkIn(Schema):
     slug: str = Field(default="", max_length=200)  # empty: made from the title
     summary: str = Field(default="", max_length=500)
     medium: str = Field(default="", max_length=60)
+    # names: someone there is no page about yet gets one
     author: str = Field(default="", max_length=200)
     original_title: str = Field(default="", max_length=200)
     translator: str = Field(default="", max_length=200)

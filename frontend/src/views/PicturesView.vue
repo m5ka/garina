@@ -100,6 +100,7 @@ async function save(p) {
 const textsOf = (p) => [
   ...(p.pages || []).map((t) => ({ title: t.title, to: `/${t.slug}` })),
   ...(p.works || []).map((t) => ({ title: t.title, to: `/works/${t.slug}` })),
+  ...(p.authors || []).map((t) => ({ title: t.title, to: `/authors/${t.slug}` })),
 ]
 // “2 meanings and 1 encyclopedia article”, or '' when nothing shows it
 function usedBy(p) {
@@ -107,7 +108,7 @@ function usedBy(p) {
   const articles = p.articles?.length
   const varieties = p.varieties?.length
   const texts = textsOf(p).length
-  return [n && `${n} ${n === 1 ? 'meaning' : 'meanings'}`, articles && `${articles} encyclopedia ${articles === 1 ? 'article' : 'articles'}`, varieties && `${varieties} ${varieties === 1 ? 'variety' : 'varieties'}`, texts && `${texts} ${texts === 1 ? 'page or work' : 'pages and works'}`].filter(Boolean).join(' and ')
+  return [n && `${n} ${n === 1 ? 'meaning' : 'meanings'}`, articles && `${articles} encyclopedia ${articles === 1 ? 'article' : 'articles'}`, varieties && `${varieties} ${varieties === 1 ? 'variety' : 'varieties'}`, texts && `${texts} ${texts === 1 ? 'page, work or author' : 'pages, works and authors'}`].filter(Boolean).join(' and ')
 }
 async function remove(p) {
   const used = usedBy(p)
@@ -297,7 +298,7 @@ const forViewer = computed(() => items.value.map((p) => ({ ...p, caption: p.desc
                 <template v-for="(v, vi) in p.varieties" :key="v.slug"><RouterLink :to="{ name: 'variety', params: { slug: v.slug } }">{{ v.title }}</RouterLink>{{ vi < p.varieties.length - 1 ? ', ' : '' }}</template>
               </span>
               <span v-if="textsOf(p).length" class="in-articles">
-                Pages and works:
+                Pages, works and authors:
                 <template v-for="(t, ti) in textsOf(p)" :key="t.to"><RouterLink :to="t.to">{{ t.title }}</RouterLink>{{ ti < textsOf(p).length - 1 ? ', ' : '' }}</template>
               </span>
               <span v-if="!p.uses.length && !p.articles?.length && !p.varieties?.length && !textsOf(p).length" class="muted">Not used anywhere.</span>

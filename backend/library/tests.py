@@ -4,14 +4,16 @@ import tempfile
 from pathlib import Path
 
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.db import connection
+from django.db.migrations.executor import MigrationExecutor
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
 from dictionary.models import Entry, Picture
 from dictionary.tests import SignedInEditor
 
 from . import files
-from .models import Document, Page, TextRevision, Work
+from .models import Author, Document, Page, TextRevision, Work
 
 PDF = b"%PDF-1.7\n%test"
 
@@ -83,7 +85,8 @@ class LibraryTests(SignedInEditor, TestCase):
     def test_only_editors_write(self):
         self.write("Poem")
         self.sign_out()
-        for method, url in [("put", "/pages/about"), ("post", "/works"), ("put", "/works/poem"), ("delete", "/works/poem")]:
+        for method, url in [("put", "/pages/about"), ("post", "/works"), ("put", "/works/poem"), ("delete", "/works/poem"),
+                            ("post", "/authors"), ("put", "/authors/x"), ("delete", "/authors/x")]:
             r = self.send(method, url, {"title": "x", "kind": "original"})
             self.assertIn(r.status_code, (401, 403), f"{method} {url}")
         self.assertIn(self.upload().status_code, (401, 403))
@@ -94,7 +97,8 @@ class LibraryTests(SignedInEditor, TestCase):
 
     def test_works(self):
         a = self.write("Zāwāl", medium="poem", body="Line\nline", author=" Nkufrītā ")
-        self.assertEqual((a["slug"], a["medium"], a["status"], a["author"]), ("zawal", "Poem", "finished", "Nkufrītā"))
+        self.assertEqual((a["slug"], a["medium"], a["status"], a["author"]),
+                         ("zawal", "Poem", "finished", {"slug": "nkufrita", "title": "Nkufrītā"}))
         self.assertEqual(self.write("Ālnas", medium=" POEM ", status="in_progress")["medium"], "Poem")
         listed = self.get("/works")
         self.assertEqual([w["title"] for w in listed], ["Ālnas", "Zāwāl"])
@@ -108,6 +112,75 @@ class LibraryTests(SignedInEditor, TestCase):
         self.assertEqual(self.send("delete", "/works/zawal").status_code, 204)
         self.assertEqual(self.client.get("/api/works/zawal").status_code, 404)
         self.assertEqual(TextRevision.objects.get(action="deleted").snapshot["body"], "Line\nline")
+
+    # --- authors
+
+    def test_authors_and_translators_are_the_same_people(self):
+        self.write("Poem", author="Keunfritus")
+        self.write("Carol", kind="translation", author="Charles Dickens", translator=" keunfritus ")
+        self.write("Own", kind="translation", author="Keunfritus", translator="Keunfritus")
+        self.assertEqual([(a["slug"], a["title"], a["work_count"]) for a in self.get("/authors")],
+                         [("charles-dickens", "Charles Dickens", 1), ("keunfritus", "Keunfritus", 3)])
+        page = self.get("/authors/keunfritus")
+        self.assertEqual([w["title"] for w in page["works"]], ["Carol", "Own", "Poem"])
+        self.assertEqual(page["works"][0]["translator"], {"slug": "keunfritus", "title": "Keunfritus"})
+        # a new name shows on all their works
+        r = self.send("put", "/authors/keunfritus", {"title": "Keunfrītus", "slug": "k", "base_updated_at": page["updated_at"]})
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(self.get("/works/poem")["author"], {"slug": "k", "title": "Keunfrītus"})
+        self.assertEqual(self.get("/works/carol")["translator"], {"slug": "k", "title": "Keunfrītus"})
+        # a work no longer theirs leaves them their page
+        self.send("put", "/works/carol", {"title": "Carol", "kind": "translation"})
+        self.assertEqual(self.get("/authors/charles-dickens")["works"], [])
+
+    def test_addresses_of_new_authors(self):
+        for title, name, slug in [("a", "New", "new-2"), ("b", "Ālan", "alan"), ("c", "Alan", "alan-2"), ("d", "𐌀", "author")]:
+            self.assertEqual(self.write(title, author=name)["author"], {"slug": slug, "title": name})
+        # a work that is not saved makes no author
+        self.assertEqual(self.send("post", "/works", {"title": "e", "kind": "original", "author": "Z", "document": 999}).status_code, 400)
+        self.assertFalse(Author.objects.filter(title="Z").exists())
+
+    def test_editing_authors(self):
+        picture = Picture.objects.create(name="a" * 32, width=1, height=1, thumb_width=1, thumb_height=1)
+        word, into = self.make("bāgs", ""), self.make("bāgs", "x")
+        body = f"Wrote [bāgs](/entry/{word['id']}).\n\n![x](picture:{picture.id})"
+        r = self.send("post", "/authors", {"title": "Keunfritus", "body": body})
+        self.assertEqual(r.status_code, 201, r.content)
+        author = r.json()
+        self.assertEqual((author["slug"], author["body"], [p["id"] for p in author["pictures"]]), ("keunfritus", body, [picture.id]))
+        self.assertIn(str(word["id"]), author["linked_words"])
+        self.assertEqual(self.get("/pictures")["items"][0]["authors"], [{"slug": "keunfritus", "title": "Keunfritus"}])
+        self.assertEqual(self.get("/pictures?unused=true")["count"], 0)
+        for data, message in [({"title": " "}, "needs a name"), ({"title": "KEUNFRITUS", "slug": "b"}, "already an author called"),
+                              ({"title": "Other", "slug": "keunfritus"}, "already an author at"), ({"title": "New"}, "used by the site")]:
+            r = self.send("post", "/authors", data)
+            self.assertEqual(r.status_code, 400)
+            self.assertIn(message, r.json()["detail"])
+        from dictionary.homonyms import merge_entry
+
+        merge_entry(word["id"], into["id"], user=None)
+        self.assertIn(f"(/entry/{into['id']})", self.get("/authors/keunfritus")["body"])
+        r = self.send("put", "/authors/keunfritus", {"title": "K", "base_updated_at": author["updated_at"]})
+        self.assertEqual((r.status_code, r.json()["code"]), (409, "conflict"))
+        # not deleted while a work names them
+        self.write("Poem", kind="translation", translator="Keunfritus")
+        r = self.send("delete", "/authors/keunfritus")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("“Poem”", r.json()["detail"])
+        self.send("delete", "/works/poem")
+        self.assertEqual(self.send("delete", "/authors/keunfritus").status_code, 204)
+        self.assertEqual(self.client.get("/api/authors/keunfritus").status_code, 404)
+        self.assertEqual([r.action for r in TextRevision.objects.filter(title="Keunfritus")], ["deleted", "updated", "created"])
+
+    def test_author_previews(self):
+        self.write("Carol", kind="translation", author="Charles Dickens", translator="Keunfritus")
+        self.send("put", "/authors/keunfritus", {"title": "Keunfritus", "body": "A *poet*."})
+        head = self.client.get("/api/share/head/author/keunfritus").content.decode()
+        self.assertIn("<title>Keunfritus · Works · Oderian dictionary</title>", head)
+        self.assertIn('og:description" content="1 work: Carol\nA poet."', head)
+        self.assertIn('/authors/keunfritus"', head)
+        self.assertEqual(self.client.get("/api/share/card/author/keunfritus").status_code, 200)
+        self.assertIn("2 authors: Charles Dickens and Keunfritus.", self.client.get("/api/share/head/section/authors").content.decode())
 
     def test_prefaces(self):
         picture = Picture.objects.create(name="a" * 32, width=1, height=1, thumb_width=1, thumb_height=1)
@@ -218,3 +291,27 @@ class LibraryTests(SignedInEditor, TestCase):
         head = self.client.get("/api/share/head/section/works").content.decode()
         self.assertIn("<title>Works · Oderian dictionary</title>", head)
         self.assertIn("2 works: A &lt;b&gt; and Kalendās.", head)
+
+
+class AuthorMigrationTests(TransactionTestCase):
+    def migrate(self, name):
+        executor = MigrationExecutor(connection)
+        executor.migrate([("library", name)])
+        return MigrationExecutor(connection).loader.project_state([("library", name)]).apps
+
+    def test_names_become_authors_and_back(self):
+        self.addCleanup(self.migrate, "0002_authors")
+        Work = self.migrate("0001_initial").get_model("library", "Work")
+        Work.objects.create(title="a", slug="a", kind="original", author="Keunfritus")
+        Work.objects.create(title="b", slug="b", kind="translation", author="New", translator="keunfritus")
+        Work.objects.create(title="c", slug="c", kind="original")
+        edited = Work.objects.get(slug="a").updated_at
+        apps = self.migrate("0002_authors")
+        Work = apps.get_model("library", "Work")
+        a, b, c = Work.objects.order_by("slug")
+        self.assertEqual((a.author.slug, a.author.title, a.updated_at), ("keunfritus", "Keunfritus", edited))
+        self.assertEqual((b.author.slug, b.translator_id, c.author_id), ("new-2", a.author_id, None))
+        self.assertEqual(apps.get_model("library", "Author").objects.count(), 2)
+        Work = self.migrate("0001_initial").get_model("library", "Work")
+        self.assertEqual(list(Work.objects.order_by("slug").values_list("author", "translator")),
+                         [("Keunfritus", ""), ("New", "Keunfritus"), ("", "")])

@@ -12,12 +12,15 @@ export const STATUSES = [
 // suggestions for the media type, which can be anything
 export const MEDIA = ['Academic article', 'Essay', 'Letter', 'Literature', 'Play', 'Poem', 'Scripture', 'Song', 'Story']
 
-/** “A Christmas Carol by Charles Dickens, translated by …” */
+/**
+ * “A Christmas Carol by Charles Dickens, translated by …” in parts: words, and { slug, title } for
+ * the people (WorkByline.vue links them to their pages).
+ */
 export function byline(w) {
-  const by = (name) => (name ? `by ${name}` : '')
-  if (w.kind !== 'translation') return by(w.author)
-  const of = [w.original_title, by(w.author)].filter(Boolean).join(' ')
-  return [of, w.translator && `translated by ${w.translator}`].filter(Boolean).join(', ')
+  const by = w.author ? ['by ', w.author] : []
+  if (w.kind !== 'translation') return by
+  const of = [w.original_title, w.original_title && by.length ? ' ' : '', ...by].filter(Boolean)
+  return [...of, ...(w.translator ? [of.length ? ', translated by ' : 'translated by ', w.translator] : [])]
 }
 
 const MAX_BYTES = 25 * 1024 * 1024 // as in backend/library/files.py

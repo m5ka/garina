@@ -280,6 +280,7 @@ class PictureOut(Schema):
     varieties: list[PictureArticle] | None = None  # pages of varieties showing it
     pages: list[PictureArticle] | None = None  # the About and Grammar pages, if they show it
     works: list[PictureArticle] | None = None
+    authors: list[PictureArticle] | None = None  # pages about authors showing it
 
 
 class VarietyPage(VarietyOut):

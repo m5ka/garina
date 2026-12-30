@@ -4,8 +4,9 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '../lib/api.js'
 import { store } from '../lib/store.js'
-import { KINDS, byline } from '../lib/works.js'
+import { KINDS } from '../lib/works.js'
 import AppIcon from '../components/AppIcon.vue'
+import WorkList from '../components/WorkList.vue'
 
 const route = useRoute()
 const works = ref(null)
@@ -35,6 +36,7 @@ const groups = computed(() => KINDS.map((k) => ({
       <div>
         <h1 class="title">Works</h1>
         <p class="lead">Translations into Oderian, and stories, poems and other writing in it.</p>
+        <p class="authors"><RouterLink :to="{ name: 'authors' }">Authors and translators</RouterLink></p>
       </div>
       <RouterLink v-if="store.session.editor" :to="{ name: 'works-new' }" class="btn btn-primary">New work&nbsp;<AppIcon name="Add" /></RouterLink>
     </header>
@@ -50,18 +52,7 @@ const groups = computed(() => KINDS.map((k) => ({
       <p v-if="!groups.length" class="quiet">There are no works of this type.</p>
       <section v-for="g in groups" :key="g.value">
         <h2>{{ g.plural }}</h2>
-        <ul>
-          <li v-for="w in g.works" :key="w.slug">
-            <h3><RouterLink :to="{ name: 'works-item', params: { slug: w.slug } }">{{ w.title }}</RouterLink></h3>
-            <p v-if="byline(w)">{{ byline(w) }}</p>
-            <p v-if="w.summary" class="summary">{{ w.summary }}</p>
-            <p class="about">
-              <span v-if="w.medium">{{ w.medium }}</span>
-              <span v-if="w.has_document"><AppIcon name="Document" :size="12" /> PDF</span>
-              <span v-if="w.status === 'in_progress'" class="progress"><AppIcon name="Edit" :size="12" /> In progress</span>
-            </p>
-          </li>
-        </ul>
+        <WorkList :works="g.works" />
       </section>
     </template>
   </div>
@@ -91,6 +82,9 @@ const groups = computed(() => KINDS.map((k) => ({
   font-size: 1.125rem;
   color: var(--color-ink-soft);
 }
+.authors {
+  margin-top: 0.5rem;
+}
 .media {
   display: flex;
   flex-wrap: wrap;
@@ -114,49 +108,6 @@ section {
 h2 {
   font-size: 1.5rem;
   font-weight: 600;
-}
-ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-li {
-  padding: 0.875rem 0;
-  border-bottom: 1px solid var(--color-line);
-}
-li:last-child {
-  border-bottom: 0;
-}
-h3 {
-  font-size: 1.25rem;
-  font-weight: 700;
-  line-height: 1.3;
-}
-h3 a {
-  text-decoration: none;
-}
-h3 a:hover {
-  text-decoration: underline;
-}
-.summary {
-  margin-top: 0.25rem;
-  color: var(--color-ink-soft);
-}
-.about {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.125rem 1rem;
-  margin-top: 0.375rem;
-  font-size: 0.8125rem;
-  color: var(--color-ink-soft);
-}
-.about span {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-}
-.progress {
-  font-style: italic;
 }
 .quiet {
   margin-top: 1rem;

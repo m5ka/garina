@@ -39,8 +39,8 @@ neo) are seeded by a migration.
 Beside the entries stands the **encyclopedia** (`backend/wiki`): `Article` (title, address, Markdown text,
 topics as its categories), linked from entries under “See also”. See [The encyclopedia](#the-encyclopedia).
 
-The site's longer texts are in `backend/library`: `Page` (About, Grammar) and `Work` (translations and
-original works). See [Pages and works](#pages-and-works).
+The site's longer texts are in `backend/library`: `Page` (About, Grammar), `Work` (translations and
+original works) and `Author` (who wrote or translated them). See [Pages and works](#pages-and-works).
 
 ## Varieties
 
@@ -323,7 +323,7 @@ What the importer does:
   origin), the period's colour (Discord's embed bar) and a preview card drawn by the server
   (headword, its Etruscan spelling, grammar, meanings, period, and the word's first picture).
   The other pages have their own too (`backend/dictionary/previews.py`): articles, works (with
-  author, translator, type and status), varieties, About and Grammar show their first words and
+  author, translator, type and status), authors, varieties, About and Grammar show their first words and
   first picture, or a drawn card with their title without one; the encyclopedia, its categories and
   the list of works say what is in them.
   Those apps don't run the page's scripts, so in production Caddy serves `page.html` (written
@@ -465,7 +465,14 @@ section being read. Below its text, About shows the dictionary in figures (`Dict
 (Poem, Literature, Academic article …) can be any name: a new one appears among the filters as soon as a
 work has it, and goes with the last. A work has a text in Markdown, a PDF, or both. Its **preface**, also
 Markdown, is for what is said *about* it (background, notes on the translation): it is shown before the work,
-set apart from it. PDFs:
+set apart from it.
+
+**Authors** (`/authors`) are those who wrote or translated works: a work's author and translator are both links to an
+`Author`, so someone who does both has one page, with a text in Markdown and all their works. In a work's form
+they are entered by name: a new name makes an author when the work is saved. No two authors have the same name
+(capitals aside), a change of name shows on all their works, and an author can only be deleted once no work names them.
+
+PDFs:
 
 - at most 25 MB, kept as uploaded in `documents/` beside the database (`GARINA_DOCUMENTS_DIR` to move
   them). Like the pictures they are **not** in the database backups: back up the volume, or that folder;

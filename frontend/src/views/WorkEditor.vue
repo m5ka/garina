@@ -13,7 +13,8 @@ import MarkdownEditor from '../components/MarkdownEditor.vue'
 
 const route = useRoute()
 const router = useRouter()
-const FIELDS = ['title', 'slug', 'summary', 'medium', 'author', 'original_title', 'translator', 'preface', 'body']
+const CREDITS = ['author', 'translator'] // by name; the server makes a page for someone new
+const FIELDS = ['title', 'slug', 'summary', 'medium', 'original_title', 'preface', 'body']
 
 // (leaving for the work's page changes the route before the editor is gone: the text stays the same)
 const slug = ref(route.name === 'works-edit' ? String(route.params.slug) : '')
@@ -24,10 +25,11 @@ const text = useTextForm({
   create: '/works',
   read: (w) => ({
     ...Object.fromEntries(FIELDS.map((k) => [k, w?.[k] || ''])),
+    ...Object.fromEntries(CREDITS.map((k) => [k, w?.[k]?.title || ''])),
     kind: w?.kind || 'translation', status: w?.status || 'in_progress', document: w?.document || null,
   }),
   write: (f) => ({
-    ...Object.fromEntries(FIELDS.map((k) => [k, f[k].trim()])),
+    ...Object.fromEntries([...FIELDS, ...CREDITS].map((k) => [k, f[k].trim()])),
     kind: f.kind, status: f.status, document: f.document?.id ?? null,
     ...(f.kind === 'translation' ? {} : { original_title: '', translator: '' }),
   }),
@@ -40,10 +42,14 @@ const text = useTextForm({
 const view = computed(() => (slug.value ? { name: 'works-item', params: { slug: slug.value } } : { name: 'works' }))
 
 const used = ref([])
+const people = ref([])
 onMounted(async () => {
+  api.get('/authors').then((found) => { people.value = found.map((a) => a.title) }).catch(() => {})
   used.value = (await api.get('/works').catch(() => [])).map((w) => w.medium).filter(Boolean)
 })
 const media = computed(() => [...new Set([...used.value, ...MEDIA])].sort((a, b) => a.localeCompare(b)))
+
+const newPerson = (name) => `There is no page about ${name} yet: saving adds one.`
 
 // --- the PDF: uploaded at once, but the work only has it once it is saved
 const fileInput = ref(null)
@@ -125,11 +131,11 @@ async function remove() {
         </div>
         <div class="fact">
           <label for="k-author">Author</label>
-          <input id="k-author" v-model="text.form.author" class="input input-sm" maxlength="200" autocomplete="off" spellcheck="false" />
+          <AppCombobox id="k-author" v-model="text.form.author" :options="people" :new-hint="newPerson" size="sm" />
         </div>
         <div v-if="text.form.kind === 'translation'" class="fact">
           <label for="k-translator">Translator</label>
-          <input id="k-translator" v-model="text.form.translator" class="input input-sm" maxlength="200" autocomplete="off" spellcheck="false" />
+          <AppCombobox id="k-translator" v-model="text.form.translator" :options="people" :new-hint="newPerson" size="sm" />
         </div>
         <div class="fact wide">
           <label for="k-summary">Introduction</label>

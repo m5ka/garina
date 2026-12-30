@@ -1,4 +1,4 @@
-// The state of an editor for a long text (a page, a work): loading it, saving it, not losing what
+// The state of an editor for a long text (a page, a work, an author): loading it, saving it, not losing what
 // was typed. DocumentEditor.vue shows it.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
@@ -7,7 +7,7 @@ import { store, toast } from './store.js'
 import { askConfirm, leaveGuard } from './confirm.js'
 
 /**
- * what: “page”, “work”: as messages call it.
+ * what: “page”, “work”, “author”: as messages call it.
  * source: () => the text's address in the API, or null for a new one; create: where a new one is posted to.
  * read: (the text as loaded, or null) => form, with a `body`; write: (form) => what is sent.
  * check: (form) => what is wrong with it, or ''. saved: (text) => goes to its page.

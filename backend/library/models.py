@@ -1,6 +1,6 @@
 """
-The long texts of the site: its two pages (About and Grammar) and the works, which are translations
-into Oderian and original writing in it.
+The long texts of the site: its two pages (About and Grammar), the works, which are translations
+into Oderian and original writing in it, and the pages about those who wrote or translated them.
 
 All are Markdown as in the wiki (pictures of the library, links to entries, tables with merged
 cells). A work can also be, or come with, a PDF.
@@ -11,7 +11,7 @@ from django.db import models
 
 
 class Text(models.Model):
-    """What pages and works have in common."""
+    """What pages, authors and works have in common."""
 
     title = models.CharField(max_length=200)
     summary = models.CharField(max_length=500, blank=True, help_text="A sentence or two, shown below the title.")
@@ -59,6 +59,16 @@ class Document(models.Model):
         return self.filename
 
 
+class Author(Text):
+    """Someone who wrote or translated works, with a page about them. Their name is the title."""
+
+    slug = models.CharField(max_length=120, unique=True, help_text="Its address: /authors/<slug>.")
+    sort_title = models.CharField(max_length=200, editable=False, default="")
+
+    class Meta:
+        ordering = ["sort_title", "id"]
+
+
 class Work(Text):
     class Kind(models.TextChoices):
         TRANSLATION = "translation", "Translation"
@@ -73,9 +83,9 @@ class Work(Text):
     status = models.CharField(max_length=20, choices=Status, default=Status.FINISHED)
     medium = models.CharField(max_length=60, blank=True, help_text="What sort of text it is: Poem, Literature … Any name will do.")
     preface = models.TextField(blank=True, help_text="Markdown: about the work (its background, notes on the translation), not part of it.")
-    author = models.CharField(max_length=200, blank=True)
+    author = models.ForeignKey(Author, null=True, blank=True, on_delete=models.PROTECT, related_name="works")
     original_title = models.CharField(max_length=200, blank=True, help_text="Of a translation.")
-    translator = models.CharField(max_length=200, blank=True)
+    translator = models.ForeignKey(Author, null=True, blank=True, on_delete=models.PROTECT, related_name="translations")
     document = models.OneToOneField(Document, null=True, blank=True, on_delete=models.SET_NULL, related_name="work")
     sort_title = models.CharField(max_length=200, editable=False, default="")
 
@@ -84,10 +94,11 @@ class Work(Text):
 
 
 class TextRevision(models.Model):
-    """A snapshot of a page or work taken every time it is saved or deleted."""
+    """A snapshot of a page, author or work taken every time it is saved or deleted."""
 
     page = models.ForeignKey(Page, null=True, on_delete=models.SET_NULL, related_name="revisions")
     work = models.ForeignKey(Work, null=True, on_delete=models.SET_NULL, related_name="revisions")
+    author = models.ForeignKey(Author, null=True, on_delete=models.SET_NULL, related_name="revisions")
     title = models.CharField(max_length=200)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)

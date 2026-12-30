@@ -167,7 +167,7 @@ class AuthFlowTests(TestCase):
         entry = self.post("/api/entries", {"headword": "x", "parts_of_speech": [
             {"pos": "noun", "glosses": [{"text": "thing", "first_period": "classical"}]}]}).json()
         for url, data in (("wiki/articles", {"title": "Dogs", "body": "Bark."}), ("varieties", {"name": "Dogs", "body": "Bark."}),
-                          ("works", {"kind": "original", "title": "Dogs", "body": "Bark."})):
+                          ("works", {"kind": "original", "title": "Dogs", "body": "Bark.", "author": "Dogs"})):
             self.assertEqual(self.post(f"/api/{url}", data).status_code, 201, url)
         self.assertIn("sekretname", self.client.get("/api/auth/session").content.decode())
 

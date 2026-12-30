@@ -1,4 +1,6 @@
-"""Reading and saving the site's pages and the works."""
+"""Reading and saving the site's pages, the works and their authors."""
+
+from collections import Counter
 
 from django.db import transaction
 from django.db.models import BooleanField, Case, Q, Value, When
@@ -12,10 +14,11 @@ from dictionary.text import normalise
 from wiki.text import picture_ids, slugify
 
 from . import files
-from .models import Document, Page, Text, TextRevision, Work
+from .models import Author, Document, Page, Text, TextRevision, Work
 
-RESERVED_SLUGS = {"new"}  # an address the app uses itself: /works/new
-WORK_FIELDS = ("kind", "status", "medium", "author", "original_title", "translator")
+RESERVED_SLUGS = {"new"}  # an address the app uses itself: /works/new, /authors/new
+WORK_FIELDS = ("kind", "status", "medium", "original_title")
+CREDITS = ("author", "translator")  # both are Authors: the same person may be one here and the other there
 
 
 def _one_line(text: str) -> str:
@@ -28,7 +31,7 @@ def _summary(text: Text) -> dict:
 
 def _parts(text: Text) -> list[str]:
     """The names of its fields in Markdown."""
-    return ["body"] if isinstance(text, Page) else ["preface", "body"]
+    return ["preface", "body"] if isinstance(text, Work) else ["body"]
 
 
 def _markdown(text: Text) -> list[str]:
@@ -56,26 +59,38 @@ def serialize_page(page: Page) -> dict:
 
 
 def _work_fields(work: Work) -> dict:
-    return {f: getattr(work, f) for f in WORK_FIELDS}
+    people = {credit: getattr(work, credit) for credit in CREDITS}
+    return {**{f: getattr(work, f) for f in WORK_FIELDS},
+            **{credit: {"slug": p.slug, "title": p.title} if p else None for credit, p in people.items()}}
 
 
 def serialize_work(work: Work) -> dict:
     return {**_full(work), **_work_fields(work), "document": files.serialize(work.document)}
 
 
-def list_works() -> list[dict]:
-    works = Work.objects.defer("body", "preface").annotate(
+def list_works(author: Author | None = None) -> list[dict]:
+    """All works, or those that someone wrote or translated."""
+    works = Work.objects.filter(Q(author=author) | Q(translator=author)) if author else Work.objects.all()
+    works = works.select_related(*CREDITS).defer("body", "preface", "author__body", "translator__body").annotate(
         has_text=Case(When(body="", then=Value(False)), default=Value(True), output_field=BooleanField()))
     return [{**_summary(w), **_work_fields(w), "has_text": w.has_text, "has_document": w.document_id is not None}
             for w in works]
 
 
+def list_authors() -> list[dict]:
+    counts = Counter(pk for credits in Work.objects.values_list("author_id", "translator_id") for pk in {*credits})
+    return [{**_summary(a), "work_count": counts[a.pk]} for a in Author.objects.defer("body")]
+
+
+def serialize_author(author: Author) -> dict:
+    return {**_full(author), "works": list_works(author)}
+
+
 def _record(text: Text, action: str, *, user) -> None:
-    is_page = isinstance(text, Page)
     snapshot = {**_summary(text), **dict(zip(_parts(text), _markdown(text)))}
-    if not is_page:
+    if isinstance(text, Work):
         snapshot |= {**_work_fields(text), "document": text.document.filename if text.document else None}
-    link = {} if action == "deleted" else {"page" if is_page else "work": text}
+    link = {} if action == "deleted" else {text._meta.model_name: text}
     TextRevision.objects.create(**link, title=text.title, user=user, action=action, snapshot=_json_safe(snapshot))
 
 
@@ -93,7 +108,7 @@ def _check_unchanged(text: Text, base_updated_at, what: str) -> None:
 def _fill(text: Text, data, *, user) -> None:
     text.title = _one_line(data.title)
     if not text.title:
-        raise ValidationFailed("It needs a title.")
+        raise ValidationFailed("The author needs a name." if isinstance(text, Author) else "It needs a title.")
     text.summary = _one_line(data.summary)
     for part in _parts(text):
         setattr(text, part, classical_links(getattr(data, part).replace("\r\n", "\n").strip()))
@@ -116,16 +131,66 @@ def save_page(page: Page, data, *, user) -> Page:
     return page
 
 
-def _claim_slug(data, work: Work) -> str:
+def _claim_slug(data, text: Author | Work) -> str:
     slug = slugify(data.slug) or slugify(data.title)
+    what, name = ("author", "name") if isinstance(text, Author) else ("work", "title")
     if not slug:
-        raise ValidationFailed("Give the work an address: its title has no letters from a to z to make one from.")
+        raise ValidationFailed(f"Give the {what} an address: the {name} has no letters from a to z to make one from.")
     if slug in RESERVED_SLUGS:
         raise ValidationFailed(f"“{slug}” is used by the site itself: choose another address.")
-    taken = Work.objects.filter(slug=slug).exclude(pk=work.pk).first()
+    taken = type(text).objects.filter(slug=slug).exclude(pk=text.pk).first()
     if taken:
-        raise ValidationFailed(f"There is already a work at /works/{slug}: “{taken.title}”. Choose another address.")
+        raise ValidationFailed(f"There is already {'an' if what == 'author' else 'a'} {what} at /{what}s/{slug}: "
+                               f"“{taken.title}”. Choose another address.")
     return slug
+
+
+def _author_named(name: str, *, besides: int | None = None) -> Author | None:
+    return next((a for a in Author.objects.exclude(pk=besides).defer("body") if a.title.casefold() == name.casefold()), None)
+
+
+def _credited(name: str, *, user) -> Author | None:
+    """The author a work names, with a page made for them if there is none yet."""
+    name = _one_line(name)
+    if not name:
+        return None
+    author = _author_named(name)
+    if author is None:
+        base = slugify(name)[:110] or "author"
+        slug, n = base, 2
+        while slug in RESERVED_SLUGS or Author.objects.filter(slug=slug).exists():
+            slug, n = f"{base}-{n}", n + 1
+        author = Author.objects.create(title=name, slug=slug, sort_title=normalise(name)[:200], updated_by=user)
+        _record(author, "created", user=user)
+    return author
+
+
+def save_author(data, *, user, author: Author | None = None) -> Author:
+    with transaction.atomic():
+        created = author is None
+        if not created:
+            _check_unchanged(author, data.base_updated_at, "author")
+        author = author or Author()
+        _fill(author, data, user=user)
+        other = _author_named(author.title, besides=author.pk)
+        if other:  # works name their authors: a name has to lead to one of them
+            raise ValidationFailed(f"There is already an author called “{other.title}”.")
+        author.slug = _claim_slug(data, author)
+        author.sort_title = normalise(author.title)[:200]
+        author.save(force_insert=created, force_update=not created)
+        _set_pictures(author)
+        _record(author, "created" if created else "updated", user=user)
+    return author
+
+
+def delete_author(author: Author, *, user) -> None:
+    with transaction.atomic():
+        works = [w["title"] for w in list_works(author)]
+        if works:
+            raise ValidationFailed(f"{author.title} is named as the author or translator of {', '.join(f'“{t}”' for t in works[:5])}"
+                                   f"{f' and {len(works) - 5} more' if len(works) > 5 else ''}. Change that first.")
+        _record(author, "deleted", user=user)
+        author.delete()
 
 
 def _medium(name: str) -> str:
@@ -159,7 +224,7 @@ def save_work(data, *, user, work: Work | None = None) -> Work:
         work.slug = _claim_slug(data, work)
         work.sort_title = normalise(work.title)[:200]
         work.kind, work.status, work.medium = data.kind, data.status, _medium(data.medium)
-        work.author, work.translator = _one_line(data.author), _one_line(data.translator)
+        work.author, work.translator = _credited(data.author, user=user), _credited(data.translator, user=user)
         work.original_title = _one_line(data.original_title)
         work.document = _document(data.document, work)
         work.save(force_insert=created, force_update=not created)
@@ -180,7 +245,7 @@ def delete_work(work: Work, *, user) -> None:
 
 
 def linking_to_entries(model, address: str = "(/entry/"):
-    """The pages or works with this in their Markdown."""
+    """The pages, authors or works with this in their Markdown."""
     where = Q(body__contains=address)
     if model is Work:
         where |= Q(preface__contains=address)
@@ -189,7 +254,7 @@ def linking_to_entries(model, address: str = "(/entry/"):
 
 def relink_entry(old: int, new: int, *, user) -> None:
     """An entry was merged into another: lead the texts' links to it there."""
-    for model in (Page, Work):
+    for model in (Page, Author, Work):
         for text in linking_to_entries(model, f"/entry/{old}"):
             before = _markdown(text)
             for part in _parts(text):

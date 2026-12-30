@@ -112,7 +112,7 @@ def merge_entry(entry_id: int, into_id: int, *, user) -> Entry:
     """Move everything of an entry into its homonym, and delete it → the homonym.
 
     Nothing is lost: what both have is joined, and links to the entry (from etymologies, synonyms,
-    notes, wiki articles, pages and works) lead to the homonym instead.
+    notes, wiki articles, pages, works and their authors) lead to the homonym instead.
     """
     from library.services import relink_entry as relink_texts  # these import this app
     from wiki.services import relink_entry

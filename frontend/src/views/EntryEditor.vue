@@ -582,6 +582,7 @@ async function remove() {
 function cancel() {
   router.push(isNew.value ? { name: 'lexicon' } : { name: 'entry', params: { id: route.params.id } })
 }
+defineExpose({ cancel }) // for Esc in the dialog
 </script>
 
 <template>

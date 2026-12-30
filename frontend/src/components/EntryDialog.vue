@@ -1,7 +1,7 @@
 <script setup>
 // The dialog an entry is read and edited in, over the word list. It is open for as long as it is
 // there: whoever shows it takes it away on `close`. `still`: no movement on opening, for an address
-// opened directly. `keep`: only the buttons in it close it (there is something to lose).
+// opened directly. `keep`: a click outside does not close it (there is something to lose).
 import { onBeforeUnmount, onMounted, provide, ref } from 'vue'
 
 const props = defineProps({ label: { type: String, required: true }, still: Boolean, keep: Boolean })
@@ -21,8 +21,16 @@ onBeforeUnmount(() => {
   leaving = true
   dialog.value.close() // gives the focus back
 })
-const ask = () => { if (!props.keep) emit('close') }
-// browsers close a dialog on the second Esc whatever the page says
+const ask = () => emit('close')
+const onOutside = () => { if (!props.keep) ask() }
+// Esc is taken here already, before the browser makes a `cancel` of it, which it lets a page refuse
+// only once: whoever shows the dialog may ask first and leave it open. (Not from a dialog over this one.)
+function onEsc(e) {
+  if (e.defaultPrevented || e.target.closest('dialog') !== dialog.value) return
+  e.preventDefault()
+  if (!e.repeat) ask()
+}
+// if the browser closes it all the same (a second `cancel`), it is shown again
 const onClosed = () => { if (!leaving) show() }
 
 defineExpose({ toTop: () => dialog.value?.scrollTo(0, 0) })
@@ -30,7 +38,7 @@ defineExpose({ toTop: () => dialog.value?.scrollTo(0, 0) })
 
 <template>
   <!-- (the editor looks for .panel, which scrolls) -->
-  <dialog ref="dialog" class="panel" :class="{ still }" :aria-label="label" tabindex="-1" @cancel.self.prevent="ask" @close.self="onClosed" @pointerdown.self="ask">
+  <dialog ref="dialog" class="panel" :class="{ still }" :aria-label="label" tabindex="-1" @cancel.self.prevent="ask" @close.self="onClosed" @keydown.esc="onEsc" @pointerdown.self="onOutside">
     <!-- fills the dialog, so that only a click outside it lands on the dialog itself -->
     <div class="inside"><slot /></div>
   </dialog>

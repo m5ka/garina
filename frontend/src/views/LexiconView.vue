@@ -304,6 +304,9 @@ async function closePanel() {
   await morph(() => router.push({ name: 'lexicon', query: route.query }), null, row)
   still.value = false
 }
+// Esc in the form is its Cancel, which may ask first (no movement then: the page would stand still meanwhile)
+const editor = ref(null)
+const closeDialog = () => (editor.value ? editor.value.cancel() : closePanel())
 
 // --- the keyboard. The word it is at is the one that has the focus, whether it was reached with the
 // arrows, with Tab or by closing its entry: there is no other mark of a current word.
@@ -330,7 +333,7 @@ function onKey(e) {
   if (e.defaultPrevented) return // handled where it happened (Esc in the search box)
   if (e.target.closest?.('.filter-panel, .dd-menu, .action-menu, .letter-picker')) return
   const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)
-  if (editing.value) return // keys belong to the form (leaving it is the editor's Cancel)
+  if (editing.value) return // keys belong to the form (leaving it is the editor's Cancel, or Esc)
   if (document.querySelector('dialog:modal')) {
     // in an entry, unless another dialog lies over it
     const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]
@@ -589,8 +592,8 @@ watch([selectedId, listTitle], () => {
       @close="closeFilters"
     />
 
-    <EntryDialog v-if="selectedId || editing" ref="dialog" :label="route.name === 'new' ? 'New entry' : editing ? 'Edit entry' : 'Entry'" :still="still" :keep="editing" @close="closePanel">
-      <EntryEditor v-if="editing" :key="`${route.name}/${route.params.id || ''}`" @loaded="loaded()" />
+    <EntryDialog v-if="selectedId || editing" ref="dialog" :label="route.name === 'new' ? 'New entry' : editing ? 'Edit entry' : 'Entry'" :still="still" :keep="editing" @close="closeDialog">
+      <EntryEditor v-if="editing" ref="editor" :key="`${route.name}/${route.params.id || ''}`" @loaded="loaded()" />
       <EntryDetail
         v-else
         :id="selectedId"

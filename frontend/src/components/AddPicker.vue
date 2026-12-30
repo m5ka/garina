@@ -52,7 +52,7 @@ function onLeave(text) {
       :placeholder="placeholder"
       @pick="(o) => emit('pick', o)"
       @leave="onLeave"
-      @keydown.esc.stop="cancel"
+      @keydown.esc.stop.prevent="cancel"
     />
   </span>
 </template>

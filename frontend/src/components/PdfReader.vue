@@ -317,6 +317,22 @@ onBeforeUnmount(() => {
   margin: auto; /* centred, and still scrolled to its edges when larger */
   padding: 1rem;
 }
+/* Two pages lie open like a book: neither casts its shadow on the other, both darken a little towards the spine. */
+.spread > :not(:only-child)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to var(--outwards), oklch(0 0 0 / 0.07), oklch(0 0 0 / 0.035) 0.375rem, oklch(0 0 0 / 0.01) 0.75rem, transparent 1.125rem);
+  pointer-events: none;
+}
+.spread > :first-child:not(:only-child) {
+  --outwards: left;
+  clip-path: inset(-2rem 0 -2rem -2rem);
+}
+.spread > :last-child:not(:only-child) {
+  --outwards: right;
+  clip-path: inset(-2rem -2rem -2rem -1px); /* its border stays, as the line of the fold */
+}
 .message {
   margin: auto;
   padding: 2rem;

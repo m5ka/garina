@@ -1,15 +1,21 @@
 """Link previews: what Discord, WhatsApp, Slack, iMessage, Mastodon and the like show for a link
-to a word.
+to the site.
 
 Those apps read a page's <meta> tags (Open Graph, Twitter cards) without running its scripts, so
-the web server puts them into the page for /entry/<id> links: ``head_tags`` writes them (title,
-a description with the meanings, period and origin, the period's colour, which Discord uses for
+the web server puts them into the page. For a word ``head_tags`` writes them (title, a description with the meanings, period and origin, the period's colour, which Discord uses for
 its embed, and a preview card). ``card`` draws that card: the headword, its spelling in the
 Etruscan alphabet, grammar, meanings and period, beside the word's first picture if it has one.
+
+The other pages (articles, works, varieties …) are looked up in previews.py. ``preview_tags`` writes
+their tags, with the page's first picture or, without one, the card ``text_card`` draws.
 """
 
+import hashlib
 import html
 import re
+import unicodedata
+from dataclasses import dataclass
+from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 
@@ -17,7 +23,8 @@ from django.core.cache import cache
 
 from . import pictures
 
-SITE_NAME = "Wadgarinas Urdabāgs · Oderian dictionary"
+NAME = "Wadgarinas Urdabāgs"
+SITE_NAME = f"{NAME} · Oderian dictionary"
 SITE_DESCRIPTION = "Dictionary of Oderian, from Classical to Neo-Oderian."
 PERIOD_COLOURS = {"classical": "#8a3ffc", "biblical": "#b28600", "medieval": "#198038", "neo": "#0f62fe"}
 DEFAULT_COLOUR = "#0f62fe"
@@ -113,24 +120,55 @@ def head_tags(*, base: str, entry=None, data: dict | None = None) -> str:
     return _tags(page_title=page_title, title=title, desc=desc, url=url, colour=colour, image=image, alt=alt)
 
 
-def article_head_tags(*, base: str, article, picture=None) -> str:
-    """The tags for an encyclopedia article: its first paragraph, and its first picture (or the site's card)."""
-    return text_head_tags(base=base, path=f"/wiki/{article.slug}", title=article.title, section="Encyclopedia", picture=picture,
-                          description=plain(article.excerpt) or f"An article in the encyclopedia of the {SITE_NAME}")
+@dataclass
+class Preview:
+    """What a page that is not about a word shows in its preview (see previews.py)."""
+
+    path: str
+    title: str
+    section: str = ""  # the part of the site it is in
+    label: str = ""  # what it is, above the title on its card
+    facts: str = ""  # a line about it, before the text
+    text: str = ""  # its first paragraph, or what is in it
+    fallback: str = SITE_DESCRIPTION  # said if there are neither facts nor text
+    picture: object = None  # a dictionary.Picture
+    kind: str = "website"
+    page_title: str = ""  # in the browser's tab, if not “title · section”
+    card_path: str = ""  # “work/a-christmas-carol”
+
+    @property
+    def description(self) -> str:
+        lines = [line for line in (plain(self.facts), _shorten(plain(self.text), 300)) if line]
+        return "\n".join(lines) or self.fallback
+
+    @property
+    def card_version(self) -> str:
+        drawn = "\n".join([CARD_DESIGN, self.section, self.label, self.title, self.description])
+        return hashlib.sha256(drawn.encode()).hexdigest()[:12]
 
 
-def text_head_tags(*, base: str, path: str, title: str, description: str, section: str = "", picture=None) -> str:
-    """The tags for a page of text: an article, a work, the About page …"""
-    image, size, alt = f"{base}/api/share/card", (WIDTH, HEIGHT), SITE_NAME
+def _shorten(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[:limit].rsplit(" ", 1)[0].rstrip(" ,;:·") + "…"
+
+
+def preview_tags(preview: Preview, *, base: str) -> str:
+    """The <title> and <meta> tags for a page that is not about a word."""
+    title, picture = plain(preview.title) or preview.title, preview.picture
     if picture:
         image, size = f"{base}{pictures.url_for(picture.name)}", (picture.width, picture.height)
         alt = plain(picture.description) or picture.title or title
-    page_title = " · ".join(p for p in (title, section, "Oderian dictionary") if p)
-    return _tags(page_title=page_title, title=title, desc=plain(description) or SITE_DESCRIPTION,
-                 url=f"{base}{path}", colour=DEFAULT_COLOUR, image=image, alt=alt, size=size, kind="article")
+    else:
+        image, size = f"{base}/api/share/card/{preview.card_path}?v={preview.card_version}", (WIDTH, HEIGHT)
+        alt = f"{title}: {' '.join(preview.description.split())}"[:400]
+    # as the app titles the page (frontend/src/lib/title.js)
+    page_title = " · ".join(p for p in (preview.page_title or title, "" if preview.page_title else preview.section, "Oderian dictionary") if p)
+    return _tags(page_title=page_title, title=title, desc=preview.description, url=f"{base}{preview.path}",
+                 colour=DEFAULT_COLOUR, image=image, alt=alt, size=size, kind=preview.kind,
+                 site_name=f"{NAME} · {preview.section}" if preview.section else SITE_NAME)
 
 
-def _tags(*, page_title, title, desc, url, colour, image, alt, size=(WIDTH, HEIGHT), kind="website") -> str:
+def _tags(*, page_title, title, desc, url, colour, image, alt, size=(WIDTH, HEIGHT), kind="website",
+          site_name=SITE_NAME) -> str:
     e = html.escape
     tags = [
         f"<title>{e(page_title)}</title>",
@@ -138,7 +176,7 @@ def _tags(*, page_title, title, desc, url, colour, image, alt, size=(WIDTH, HEIG
         f'<meta name="theme-color" content="{colour}" />',
         f'<link rel="canonical" href="{e(url)}" />',
         f'<meta property="og:type" content="{kind}" />',
-        f'<meta property="og:site_name" content="{e(SITE_NAME)}" />',
+        f'<meta property="og:site_name" content="{e(site_name)}" />',
         f'<meta property="og:title" content="{e(title)}" />',
         f'<meta property="og:description" content="{e(desc)}" />',
         f'<meta property="og:url" content="{e(url)}" />',
@@ -150,6 +188,7 @@ def _tags(*, page_title, title, desc, url, colour, image, alt, size=(WIDTH, HEIG
         f'<meta name="twitter:title" content="{e(title)}" />',
         f'<meta name="twitter:description" content="{e(desc)}" />',
         f'<meta name="twitter:image" content="{e(image)}" />',
+        f'<meta name="twitter:image:alt" content="{e(alt)}" />',
     ]
     return "\n    ".join(tags)
 
@@ -163,8 +202,6 @@ LETTERS = dict(zip("abcdefghijklmnopqrstuvwxz", "𐌀𐌁𐌂𐌃𐌄𐌘𐌗�
 
 def rasnas(word: str) -> str:
     """The word in the Etruscan alphabet, as on the site (src/lib/rasnas.js): ā → 𐌀:."""
-    import unicodedata
-
     out = []
     for ch in unicodedata.normalize("NFD", word or "").lower():
         if ch == "̄":
@@ -323,5 +360,70 @@ def cached_card(entry, data: dict) -> tuple[bytes, str]:
     hit = cache.get(key)
     if hit is None:
         hit = card(data)
+        cache.set(key, hit, 60 * 60 * 24 * 30)
+    return hit
+
+
+CARD_DESIGN = "1"  # change it when text_card draws differently, so that cards are drawn anew
+
+
+@lru_cache(maxsize=4096)
+def _drawable(ch: str) -> bool:
+    """Whether the card fonts, which are cut down to the Latin letters, have a character."""
+    font = _font("sans-400", 40)
+    return ch.isspace() or bytes(font.getmask(ch)) != bytes(font.getmask("\uffff"))
+
+
+def _latin(text: str) -> str:
+    """The text without words in other scripts, which would be drawn as boxes; brackets with such a
+    word in them go as a whole: “bagas (богъ)” → “bagas”."""
+    text = unicodedata.normalize("NFC", text)
+    text = re.sub(r"\s*\([^()]{0,300}\)", lambda m: m[0] if all(map(_drawable, m[0])) else "", text)
+    return " ".join(w for w in text.split() if all(map(_drawable, w)))
+
+
+def text_card(preview: Preview) -> bytes:
+    """The card (a PNG) of a page without a picture: what it is, its title, facts and first words."""
+    from PIL import Image, ImageDraw
+
+    image = Image.new("RGB", (WIDTH, HEIGHT), (255, 255, 255))
+    draw = ImageDraw.Draw(image)
+    ink, muted = (22, 22, 22), (82, 82, 82)
+    left, y, width = 72, 76, WIDTH - 2 * 72
+    for i, colour in enumerate(PERIOD_COLOURS.values()):
+        draw.rectangle([i * WIDTH // 4, 0, (i + 1) * WIDTH // 4, 14], fill=_hex(colour))
+
+    if label := _latin(plain(preview.label)):
+        font = _font("sans-600", 28)
+        draw.text((left, y), _wrap(label, font, width, 1)[0], font=font, fill=_hex(DEFAULT_COLOUR))
+        y += 48
+
+    title = _latin(plain(preview.title)) or preview.section or NAME
+    font = _fit(title, "serif-600", 104, width, 68)
+    for line in _wrap(title, font, width, 2):  # a long one: smaller, on two lines
+        draw.text((left, y), line, font=font, fill=ink)
+        y += round(font.size * 1.2)
+    y += 20
+
+    bottom = 530  # above the site's name
+    for text, name, size, step, colour in ((preview.facts, "serif-400i", 34, 44, muted),
+                                           (preview.text or ("" if preview.facts else preview.fallback), "sans-400", 34, 46, ink)):
+        font, room = _font(name, size), min(4, (bottom - y) // step)
+        for line in _wrap(_latin(plain(text)), font, width, room) if room > 0 else []:
+            draw.text((left, y), line, font=font, fill=colour)
+            y += step
+        y += 14
+    draw.text((left, 556), SITE_NAME, font=_font("sans-400", 26), fill=muted)
+
+    out = BytesIO()
+    image.save(out, "PNG", optimize=True)
+    return out.getvalue()
+
+
+def cached_text_card(preview: Preview) -> bytes:
+    key = f"share-text-card:{preview.card_version}"
+    hit = cache.get(key)
+    if hit is None:
+        hit = text_card(preview)
         cache.set(key, hit, 60 * 60 * 24 * 30)
     return hit

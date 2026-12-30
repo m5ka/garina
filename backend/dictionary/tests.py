@@ -1648,6 +1648,9 @@ class VarietyTests(SignedInEditor, TestCase):
     def test_pages(self):
         v = self.variety(" Glatēsian ", body="# About\n\nSpoken in the **north**.")
         self.assertEqual((v["name"], v["slug"], v["excerpt"]), ("Glatēsian", "glatesian", "Spoken in the north."))
+        head = self.client.get("/api/share/head/variety/glatesian").content.decode()
+        self.assertIn("<title>Glatēsian · Oderian dictionary</title>", head)
+        self.assertIn('og:description" content="A variety of Oderian\nSpoken in the north."', head)
         self.variety("glatēsian", 400)
         self.variety("Other", 400, slug="glatesian")
         self.variety("New", 400)

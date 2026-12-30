@@ -1,4 +1,5 @@
 import datetime as dt
+import re
 import tempfile
 from pathlib import Path
 
@@ -203,3 +204,17 @@ class LibraryTests(SignedInEditor, TestCase):
         self.assertIn('content="First words."', head)
         self.assertIn('/works/a-b"', head)
         self.assertIn("<title>Oderian dictionary</title>", self.client.get("/api/share/head/work/nothing").content.decode())
+
+        self.write("Kalendās", kind="translation", medium="Literature", status="in_progress", author="Charles Dickens",
+                   original_title="A Christmas Carol", translator="N", summary="A tale.")
+        head = self.client.get("/api/share/head/work/kalendas").content.decode()
+        self.assertIn('og:description" content="Literature · A Christmas Carol by Charles Dickens, translated by N · In progress\nA tale."', head)
+        self.assertIn('og:site_name" content="Wadgarinas Urdabāgs · Works"', head)
+        card = re.search(r'og:image" content="https://testserver(/api/share/card/work/kalendas\?v=\w+)"', head)[1]
+        r = self.client.get(card)
+        self.assertEqual((r.status_code, r["Content-Type"]), (200, "image/png"))
+        self.assertEqual(self.client.get("/api/share/card/work/nothing").status_code, 404)
+
+        head = self.client.get("/api/share/head/section/works").content.decode()
+        self.assertIn("<title>Works · Oderian dictionary</title>", head)
+        self.assertIn("2 works: A &lt;b&gt; and Kalendās.", head)

@@ -6,12 +6,11 @@ from ninja.errors import HttpError
 from ninja.files import UploadedFile
 
 from accounts.security import editor_auth
-from wiki.text import excerpt, picture_ids
 
 from . import files
 from .models import Page, Work
 from .schemas import DocumentOut, PageIn, PageOut, WorkIn, WorkOut, WorkSummary
-from .services import delete_work, find_page, list_works, pictures_of, save_page, save_work, serialize_page, serialize_work
+from .services import delete_work, find_page, list_works, save_page, save_work, serialize_page, serialize_work
 
 router = Router(tags=["pages and works"])
 
@@ -106,33 +105,3 @@ def document_file(request, filename: str):
     response["Cache-Control"] = "public, max-age=31536000, immutable"  # the name never changes
     response["X-Content-Type-Options"] = "nosniff"
     return response
-
-
-# --- link previews (see dictionary.share): always answer, with the site's tags for what is not there
-
-def _head(request, text, **where) -> HttpResponse:
-    from dictionary import share
-    from dictionary.api import _site_base
-
-    base = _site_base(request)
-    if text is None:
-        tags = share.head_tags(base=base)
-    else:
-        preface = getattr(text, "preface", "")
-        order = picture_ids(f"{preface}\n\n{text.body}")
-        picture = min(pictures_of(text), key=lambda p: order.index(p.id) if p.id in order else len(order), default=None)
-        tags = share.text_head_tags(base=base, title=text.title, picture=picture,
-                                    description=text.summary or excerpt(preface) or excerpt(text.body[:20_000]), **where)
-    response = HttpResponse(tags, content_type="text/html; charset=utf-8")
-    response["Cache-Control"] = "no-cache"
-    return response
-
-
-@router.get("/share/head/page/{slug}", include_in_schema=False)
-def share_head_page(request, slug: str):
-    return _head(request, find_page(slug), path=f"/{slug}")
-
-
-@router.get("/share/head/work/{slug}", include_in_schema=False)
-def share_head_work(request, slug: str):
-    return _head(request, Work.objects.filter(slug=slug).first(), path=f"/works/{slug}", section="Works")

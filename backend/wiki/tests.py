@@ -181,15 +181,35 @@ class ArticleTests(SignedInEditor, TestCase):
         self.assertEqual(self.client.get("/api/pictures", {"q": "henbane"}).json()["count"], 2)
 
         self.sign_out()
-        head = self.client.get("/api/wiki/share/head/henbane-x").content.decode()
+        head = self.client.get("/api/share/head/article/henbane-x").content.decode()
         self.assertIn("<title>Henbane &quot;x&quot; · Encyclopedia · Oderian dictionary</title>", head)
         self.assertIn(f'og:image" content="https://testserver/api/picture-files/{two.name}.webp"', head)
         self.assertIn('og:type" content="article"', head)
         self.assertIn('og:image:width" content="800"', head)
         self.assertNotIn("<b>", head)
-        gone = self.client.get("/api/wiki/share/head/nothing")
+        gone = self.client.get("/api/share/head/article/nothing")
         self.assertEqual(gone.status_code, 200)
         self.assertIn("<title>Oderian dictionary</title>", gone.content.decode())
+
+    def test_link_previews_of_lists(self):
+        head = lambda path: self.client.get(f"/api/share/head/{path}").content.decode()  # noqa: E731
+        self.assertIn("<title>Encyclopedia · Oderian dictionary</title>", head("section/wiki"))  # empty
+        tag = Tag.objects.create(name="food & drink", emoji="🍲")
+        for title in "ABCDEF":
+            self.write(title, tags=[tag.id])
+        self.write("Welēs", "Weles (богъ) x.")
+        self.assertIn("7 articles, newest first: Welēs, F, E, D, C and 2 more.", head("section/wiki"))
+        self.assertIn("7 articles: A, B, C, D, E and 2 more.", head("section/wiki%2Fall"))
+        category = head("category/food%20%26%20drink")
+        self.assertIn("<title>food &amp; drink · Encyclopedia · Oderian dictionary</title>", category)
+        self.assertIn("6 articles in this category: A, B, C, D, E and 1 more.", category)
+        self.assertIn('og:url" content="https://testserver/wiki/category/food%20%26%20drink"', category)
+        for path in ("category/nothing", "section/nothing", "nothing/x"):
+            self.assertIn("<title>Oderian dictionary</title>", head(path))
+            self.assertEqual(self.client.get(f"/api/share/card/{path}").status_code, 404)
+        for path in ("category/food%20%26%20drink", "section/wiki%2Fall", "article/weles"):
+            self.assertIn(f"/api/share/card/{path.replace('%2F', '/')}?v=", head(path))
+            self.assertEqual(self.client.get(f"/api/share/card/{path}").status_code, 200)
 
     def test_reimport_refuses_to_break_articles(self):
         from django.core.management import CommandError, call_command

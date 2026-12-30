@@ -1261,3 +1261,32 @@ def share_card_site(request):
     response = HttpResponse(data, content_type=kind)
     response["Cache-Control"] = "public, max-age=86400"
     return response
+
+
+@router.get("/share/head/{kind}/{path:name}", include_in_schema=False)
+def share_head_preview(request, kind: str, name: str):
+    """<title> and <meta> tags for a page that is not about a word (see previews.py). Always
+    answers, with the site's tags for what is not there."""
+    from django.http import HttpResponse
+
+    from . import previews, share
+
+    preview, base = previews.find(kind, name), _site_base(request)
+    tags = share.preview_tags(preview, base=base) if preview else share.head_tags(base=base)
+    response = HttpResponse(tags, content_type="text/html; charset=utf-8")
+    response["Cache-Control"] = "no-cache"
+    return response
+
+
+@router.get("/share/card/{kind}/{path:name}", include_in_schema=False)
+def share_card_preview(request, kind: str, name: str):
+    from django.http import HttpResponse
+
+    from . import previews, share
+
+    preview = previews.find(kind, name)
+    if preview is None:
+        raise Http404
+    response = HttpResponse(share.cached_text_card(preview), content_type="image/png")
+    response["Cache-Control"] = "public, max-age=86400"  # the link carries a version
+    return response

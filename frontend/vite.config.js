@@ -6,9 +6,10 @@ import vue from '@vitejs/plugin-vue'
 
 // Link previews (Discord, WhatsApp …): next to index.html the build writes page.html, whose
 // <title> and <meta> tags are a Caddy template: the web server fills them in for each page from
-// the backend (a word's own title, description and preview card; a wiki article's, a work's, a page's). Only the
-// word's number or the text's address (a-z, 0-9 and dashes), from Caddy's own match, goes into the request.
-const SHARE_TEMPLATE = `{{$id := placeholder "http.regexp.entry.1"}}{{$slug := placeholder "http.regexp.article.1"}}{{$work := placeholder "http.regexp.work.1"}}{{$page := placeholder "http.regexp.page.1"}}{{if $id}}{{httpInclude (printf "/api/share/head/entry/%s" $id)}}{{else if $slug}}{{httpInclude (printf "/api/wiki/share/head/%s" $slug)}}{{else if $work}}{{httpInclude (printf "/api/share/head/work/%s" $work)}}{{else if $page}}{{httpInclude (printf "/api/share/head/page/%s" $page)}}{{else}}{{httpInclude "/api/share/head"}}{{end}}`
+// the backend. What the Caddyfile's matcher for a kind of page found in the address (a word's number,
+// an article's address, a category's name) goes into the request, encoded.
+const SHARE_KINDS = ['entry', 'section', 'category', 'article', 'work', 'variety', 'page']
+const SHARE_TEMPLATE = `{{$head := "/api/share/head"}}{{range $kind := list ${SHARE_KINDS.map((k) => `"${k}"`).join(' ')}}}{{with placeholder (printf "http.regexp.%s.1" $kind)}}{{$head = printf "/api/share/head/%s/%s" $kind (urlquery . | replace "+" "%20")}}{{end}}{{end}}{{httpInclude $head}}`
 const sharePage = {
   name: 'garina-share-page',
   apply: 'build',

@@ -322,10 +322,14 @@ What the importer does:
   and the like shows the word itself: its title, a description (meanings, grammar, period,
   origin), the period's colour (Discord's embed bar) and a preview card drawn by the server
   (headword, its Etruscan spelling, grammar, meanings, period, and the word's first picture).
+  The other pages have their own too (`backend/dictionary/previews.py`): articles, works (with
+  author, translator, type and status), varieties, About and Grammar show their first words and
+  first picture, or a drawn card with their title without one; the encyclopedia, its categories and
+  the list of works say what is in them.
   Those apps don't run the page's scripts, so in production Caddy serves `page.html` (written
   by the build: `index.html` with its `<title>` and `<meta>` tags as a template) and fills the
-  tags in from `/api/share/head…`; only the word's number, from Caddy's own match on
-  `/entry/<number>` (or an article's address), goes into that request. Cards are cached and their link changes when the
+  tags in from `/api/share/head…`; only what Caddy itself matched in the
+  address (the number in `/entry/<number>`, an article's address …) goes into that request. Cards are cached and their link changes when the
   word does, so previews update. The card fonts (IBM Plex, Noto Sans Old Italic; SIL Open Font
   License) are in `backend/dictionary/fonts`. With the backend unreachable the page falls back
   to the general tags. The Vite dev server always shows the general ones.

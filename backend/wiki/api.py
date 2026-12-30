@@ -1,5 +1,4 @@
 from django.db.models import Case, IntegerField, Value, When
-from django.http import HttpResponse
 from ninja import Router
 from ninja.errors import HttpError
 
@@ -13,7 +12,6 @@ from .services import (
     RECENT, article_counts, article_queryset, delete_article, find_article, recent_activity, save_article,
     serialize_article, summary,
 )
-from .text import picture_ids
 
 router = Router(tags=["wiki"])
 
@@ -91,22 +89,3 @@ def revisions(request, slug: str):
         {"id": r.id, "action": r.action, "user": display_name(r.user), "created_at": r.created_at}
         for r in ArticleRevision.objects.filter(article=_get(slug)).select_related("user").defer("snapshot")[:50]
     ]
-
-
-@router.get("/share/head/{slug}", include_in_schema=False)
-def share_head(request, slug: str):
-    """<title> and <meta> tags for an article's page (see dictionary.share). Always answers: the
-    site's tags for an article that is not there."""
-    from dictionary import share
-    from dictionary.api import _site_base
-
-    article, base = find_article(slug), _site_base(request)
-    if article is None:
-        tags = share.head_tags(base=base)
-    else:
-        order = picture_ids(article.body)
-        picture = min(article.pictures.all(), key=lambda p: order.index(p.id) if p.id in order else len(order), default=None)
-        tags = share.article_head_tags(base=base, article=article, picture=picture)
-    response = HttpResponse(tags, content_type="text/html; charset=utf-8")
-    response["Cache-Control"] = "no-cache"
-    return response

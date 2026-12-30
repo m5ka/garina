@@ -506,3 +506,58 @@ class Message(Schema):
 
 GlossOut.model_rebuild()
 GlossIn.model_rebuild()
+
+
+# --- homepage ----------------------------------------------------------------
+
+class Sentence(Schema):
+    text: str
+    translation: str
+    entry_id: int
+    headword: str
+
+
+class HomeArticle(Schema):
+    slug: str
+    title: str
+    excerpt: str
+
+
+class Credit(Schema):
+    slug: str
+    title: str
+
+
+class HomeWork(Schema):
+    """As in the list of works (library), with what its byline needs."""
+
+    slug: str
+    title: str
+    kind: str
+    original_title: str
+    author: Credit | None
+    translator: Credit | None
+
+
+class HomeOut(Schema):
+    word: EntryOut | None  # of the day
+    sentence: Sentence | None  # of the day
+    recent: list[EntryRow]  # words coined last
+    articles: list[HomeArticle]  # the newest
+    works: list[HomeWork]  # changed last
+
+
+class WordDay(Schema):
+    date: dt.date
+    queued: bool  # by an editor
+    word: EntryLink
+
+
+class WordDaysOut(Schema):
+    today: dt.date
+    upcoming: list[WordDay]  # from today on
+    past: list[WordDay]  # the last ones first
+
+
+class WordDayIn(Schema):
+    entry_id: int = Field(ge=1, le=2_000_000_000)

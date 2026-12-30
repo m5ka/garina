@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Citation, Entry, EtymologyLink, Example, Gloss, Label, PartOfSpeech, Period, Revision, SeeAlso, Tag, Variety, VarietyForms
+from .models import Citation, Entry, EtymologyLink, Example, Gloss, Label, PartOfSpeech, Period, Revision, SeeAlso, Tag, Variety, VarietyForms, WordOfDay
 
 
 class PartOfSpeechInline(admin.TabularInline):
@@ -49,3 +49,9 @@ admin.site.register([Period, Tag, Label, Example, Citation, Variety])
 class RevisionAdmin(admin.ModelAdmin):
     list_display = ("headword", "action", "user", "created_at")
     readonly_fields = ("entry", "headword", "user", "action", "snapshot", "created_at")
+
+
+@admin.register(WordOfDay)
+class WordOfDayAdmin(admin.ModelAdmin):
+    list_display = ("date", "entry", "queued", "queued_by")
+    raw_id_fields = ("entry",)

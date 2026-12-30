@@ -13,7 +13,7 @@ const router = useRouter()
 const nav = ref(null)
 
 const PAGES = [
-  { to: '/', text: 'Dictionary', icon: 'Book', at: ['lexicon', 'entry', 'edit', 'new'] },
+  { to: '/dictionary', text: 'Dictionary', icon: 'Book', at: ['lexicon', 'entry', 'edit', 'new'] },
   { to: '/grammar', text: 'Grammar', icon: 'WholeWord', at: ['grammar'] },
   { to: '/works', text: 'Works', icon: 'Scroll', at: ['works', 'authors'] },
   { to: '/wiki', text: 'Encyclopedia', icon: 'Document', at: ['wiki'] },
@@ -25,6 +25,7 @@ const EDITOR_PAGES = [
   { to: '/languages', text: 'Languages', icon: 'Language', at: ['languages'] },
   { to: '/roots', text: 'Roots', icon: 'Tree', at: ['roots'] },
   { to: '/pictures', text: 'Pictures', icon: 'Image', at: ['pictures'] },
+  { to: '/word-of-the-day', text: 'Word of the day', icon: 'Time', at: ['word'] },
 ]
 // (wiki-article, works-edit … belong to wiki, works; authors to works too)
 const here = (p) => p.at.includes(String(route.name).split('-')[0])
@@ -46,7 +47,7 @@ async function randomWord() {
     <a href="#main" class="skip-link">Skip to content</a>
     <button type="button" class="btn btn-icon menu-button" popovertarget="site-nav" aria-label="Menu"><AppIcon name="Menu" :size="20" /></button>
     <div class="site-line">
-      <RouterLink to="/" class="site-name">{{ oderian('wadgaris') }}</RouterLink>
+      <RouterLink to="/" class="site-name" title="Homepage">{{ oderian('wadgaris') }}</RouterLink>
       <!-- in the header where there is room; else a popover, opened by the menu button -->
       <nav id="site-nav" ref="nav" popover aria-label="Pages" @click="nav.hidePopover()">
         <RouterLink v-for="p in PAGES" :key="p.to" :to="p.to" :class="{ here: here(p) }" :aria-current="here(p) ? 'page' : null"><AppIcon :name="p.icon" />{{ p.text }}</RouterLink>

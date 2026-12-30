@@ -25,7 +25,7 @@ from . import pictures
 
 NAME = "Wadgarinas Urdabāgs"
 SITE_NAME = f"{NAME} · Oderian dictionary"
-SITE_DESCRIPTION = "Dictionary of Oderian, from Classical to Neo-Oderian."
+SITE_DESCRIPTION = "The Oderian language: its dictionary from Classical to Neo-Oderian, its grammar, works and encyclopedia."
 PERIOD_COLOURS = {"classical": "#8a3ffc", "biblical": "#b28600", "medieval": "#198038", "neo": "#0f62fe"}
 DEFAULT_COLOUR = "#0f62fe"
 FONTS = Path(__file__).resolve().parent / "fonts"

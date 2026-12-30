@@ -4,7 +4,7 @@ the like (share.py writes the tags and draws the cards).
 ``find`` looks a page up by its kind and name, which are what the web server matched in its address
 (frontend/Caddyfile, frontend/vite.config.js):
 
-    article    /wiki/<slug>             section    /wiki, /wiki/all, /works, /authors
+    article    /wiki/<slug>             section    /dictionary, /wiki, /wiki/all, /works, /authors
     category   /wiki/category/<name>    work       /works/<slug>
     variety    /variety/<slug>          author     /authors/<slug>
     page       /about, /grammar
@@ -18,7 +18,7 @@ from wiki.models import Article
 from wiki.services import find_article
 from wiki.text import excerpt, picture_ids
 
-from .models import Tag, Variety
+from .models import Entry, Tag, Variety
 from .share import Preview
 from .varieties import serialize_variety
 
@@ -69,6 +69,10 @@ def _category(name: str) -> Preview | None:
 
 
 def _section(name: str) -> Preview | None:
+    if name == "dictionary":
+        count = Entry.objects.filter(kind=Entry.Kind.WORD).count()
+        return Preview(path="/dictionary", title="Dictionary", facts="Words of Oderian, from Classical to Neo-Oderian.",
+                       text=f"{_count(count, 'word')}, with their meanings, etymologies and the periods they were in use.")
     if name == "works":
         count = Work.objects.count()
         lead = "Translations into Oderian, and stories, poems and other writing in it."

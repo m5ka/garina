@@ -42,6 +42,27 @@ topics as its categories), linked from entries under “See also”. See [The en
 The site's longer texts are in `backend/library`: `Page` (About, Grammar), `Work` (translations and
 original works) and `Author` (who wrote or translated them). See [Pages and works](#pages-and-works).
 
+## The homepage
+
+`/` (`frontend/src/views/HomeView.vue`) leads to every part of the site; the word list is at `/dictionary`. Links
+to the word list from when it was at `/` (`/?q=…`, `/?period=…`) still lead to it.
+
+- **Word of the day** (`backend/dictionary/daily.py`): the first visit of a day picks a word and keeps it
+  (`WordOfDay`); no cron job is needed. Days are Oderian: the word changes with the calendar's date, at dusk by the
+  visitor's clock (`frontend/src/lib/night.js`). It is a word of the standard language that needs no review, has no
+  derogatory, vulgar or sexual meaning, and was not the word of a day in the last two years. Editors can queue words
+  for days to come, or replace today's, at `/word-of-the-day` (under Admin).
+- **A sentence for today**: the translated example sentences of words, in turn.
+- **Calendar** (`CalendarWidget.vue`, `frontend/src/lib/calendar.js`): the Oderian date, which counts nights from dusk to
+  dusk (18:00 on the visitor's clock, a simplification). Months begin with the real new moon, and jeqlā is the one with the December solstice (`astronomy-engine` works
+  both out in the browser). What the editors have not confirmed is in constants marked so. Still open, with slots in
+  `calendar.js`: words for the time of day and the season. Also open: how
+  years are counted (none is shown), feasts.
+- **Map** (`RiverMap.vue`): coast and rivers follow the real ones with east at the top, as on the map of the About page, but
+  only straight or at 45 degrees with rounded corners, like the Thames on the map of the London Underground. `node scripts/make-river-map.mjs <folder>` makes `src/lib/riverMapData.js` from two files of Natural Earth
+  (public domain; named in the script). Names and where they stand are in `src/lib/riverMap.js`, each with the number of
+  its entry. Peoples are placed only roughly, and sized by importance (1 to 3), after the editors' map of Europe. The map can be dragged, as far as `BOUNDS`.
+
 ## Varieties
 
 A `Variety` is a dialect of Oderian beside the standard language. It has a name, an address and a

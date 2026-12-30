@@ -9,7 +9,7 @@ import re
 from django.db import transaction
 from django.utils import timezone
 
-from .models import Borrowing, Entry, EntryRoot, EtymologyLink, Gloss, Revision, Variety, VarietyForms
+from .models import Borrowing, Entry, EntryRoot, EtymologyLink, Gloss, Revision, Variety, VarietyForms, WordOfDay
 from .services import MAX_GLOSSES, EntryGone, ValidationFailed, _json_safe, entry_queryset, serialize_entry
 from .synonyms import gloss_key
 
@@ -184,6 +184,8 @@ def merge_entry(entry_id: int, into_id: int, *, user) -> Entry:
             if body != variety.body:
                 variety.body, variety.updated_by = body, user
                 variety.save(update_fields=["body", "updated_by", "updated_at"])
+
+        WordOfDay.objects.filter(entry=entry).update(entry=into)
 
         entry.delete()
         into.refresh_search()

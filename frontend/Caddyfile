@@ -73,7 +73,7 @@
 		# address … (SHARE_TEMPLATE in vite.config.js; backend/dictionary/previews.py).
 		@entry path_regexp entry ^/entry/([0-9]+)/?$
 		# (before articles: /wiki/all is not one)
-		@section path_regexp section ^/(wiki|wiki/all|works|authors)/?$
+		@section path_regexp section ^/(dictionary|wiki|wiki/all|works|authors)/?$
 		@category path_regexp category ^/wiki/category/([^/]+)/?$
 		@article path_regexp article ^/wiki/([a-z0-9-]+)/?$
 		@work path_regexp work ^/works/([a-z0-9-]+)/?$

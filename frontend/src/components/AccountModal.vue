@@ -56,7 +56,7 @@ async function signOut() {
   store.session = await api.post('/auth/logout')
   emit('update:open', false)
   toast('Signed out')
-  if (['edit', 'new', 'tags'].includes(route.name)) router.push('/')
+  if (['edit', 'new', 'tags', 'word-days'].includes(route.name)) router.push('/')
 }
 </script>
 

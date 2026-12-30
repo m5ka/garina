@@ -221,6 +221,25 @@ class VarietyForms(models.Model):
         super().save(*args, update_fields=update_fields, **kwargs)
 
 
+class WordOfDay(models.Model):
+    """The word the homepage shows on a day: picked by itself on that day, or queued by an editor
+    (see daily.py), from dusk on that date until the next. A day whose word is deleted gets another."""
+
+    date = models.DateField(unique=True)
+    entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name="+")
+    queued = models.BooleanField(default=False, help_text="Chosen by an editor.")
+    queued_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-date"]
+        verbose_name_plural = "words of the day"
+
+    def __str__(self):
+        return f"{self.date}: {self.entry}"
+
+
 class PartOfSpeech(models.Model):
     class Pos(models.TextChoices):
         NOUN = "noun", "noun"

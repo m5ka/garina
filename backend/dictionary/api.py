@@ -22,9 +22,11 @@ from accounts.models import display_name
 from accounts.security import editor_auth
 from accounts.security import is_editor as _is_editor
 from library.models import Author, Page, Work
+from library.services import list_works
 from wiki.models import Article
 from wiki.services import article_counts
 
+from . import daily
 from . import pictures as picture_files
 from . import wiktionary
 from .bulk import MAX_WORDS, match_words, parse_word_list, tag_words
@@ -34,9 +36,9 @@ from .borrowings import LanguageIndex, detect, language_key
 from .cognates import wiktionary_name
 from .models import Borrowing, Citation, Cognate, Entry, EntryRoot, EtymologyLink, Example, Gloss, Label, Language, PartOfSpeech, Period, Revision, Root, Tag, Variety, VarietyForms
 from .schemas import (
-    DetectedBorrowing, EntryIdCheck, EntryIn, RootIn, RootOut, EntryLink, EntryOut, EntryPage, LabelIn, LabelOut, LanguageIn,
+    DetectedBorrowing, EntryIdCheck, EntryIn, HomeOut, RootIn, RootOut, EntryLink, EntryOut, EntryPage, LabelIn, LabelOut, LanguageIn,
     CommonsIn, LanguageMergeIn, LanguageOut, MetaOut, PictureDetailsIn, PictureOut, RevisionOut, TagIn, TagOut, VarietyIn, VarietyOut, VarietyPage,
-    WiktionaryPreview,
+    WiktionaryPreview, WordDayIn, WordDaysOut,
 )
 from .services import (
     delete_entry, entry_queryset, homonym_numbers, link_summary, save_entry, serialize_entry,
@@ -576,6 +578,52 @@ def stats(request):
 # ---------------------------------------------------------------------------
 # Editing (signed-in editors with a verified second factor only)
 # ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# The homepage
+# ---------------------------------------------------------------------------
+
+HOME_WORDS, HOME_ARTICLES, HOME_WORKS = 7, 3, 3
+
+
+@router.get("/home", response=HomeOut)
+def home(request, night: dt.date | None = None):
+    today = daily.tonight(night)
+    word = daily.word_of_the_day(today)
+    newest = (Entry.objects.filter(kind=Entry.Kind.WORD, period_order__isnull=False)
+              .order_by(F("date_added").desc(nulls_last=True), "-pk").values_list("pk", flat=True)[:HOME_WORDS])
+    recent = sorted(entry_queryset().filter(pk__in=list(newest)), key=lambda e: (e.date_added or dt.date.min, e.pk), reverse=True)
+    numbers = homonym_numbers({e.headword for e in recent})
+    works = sorted(list_works(), key=lambda w: w["updated_at"], reverse=True)
+
+    return {
+        "word": serialize_entry(word) if word else None,
+        "sentence": daily.sentence_of_the_day(today),
+        "recent": [{**serialize_row(e, numbers, {}), "needs_review": False} for e in recent],
+        "articles": list(Article.objects.order_by("-created_at", "-id").values("slug", "title", "excerpt")[:HOME_ARTICLES]),
+        "works": works[:HOME_WORKS],
+    }
+
+
+@router.get("/word-of-the-day", response=WordDaysOut, auth=editor_auth)
+def word_days(request, night: dt.date | None = None):
+    """The words of the days: today's, those queued, and the last ones."""
+    return daily.serialize_days(daily.tonight(night))
+
+
+@router.put("/word-of-the-day/{day}", response=WordDaysOut, auth=editor_auth)
+def queue_word_day(request, day: dt.date, data: WordDayIn, night: dt.date | None = None):
+    today = daily.tonight(night)
+    daily.queue_word(day, data.entry_id, today=today, user=request.auth)
+    return daily.serialize_days(today)
+
+
+@router.delete("/word-of-the-day/{day}", response=WordDaysOut, auth=editor_auth)
+def unqueue_word_day(request, day: dt.date, night: dt.date | None = None):
+    today = daily.tonight(night)
+    daily.unqueue_word(day, today=today)
+    return daily.serialize_days(today)
+
 
 @router.post("/entries", response={201: EntryOut}, auth=editor_auth)
 def create_entry(request, data: EntryIn):
@@ -1258,8 +1306,8 @@ def share_card_site(request):
 
     from . import share
 
-    data, kind = cache.get("share-card:site:3") or share.card(None)
-    cache.set("share-card:site:3", (data, kind), 60 * 60 * 24 * 30)
+    data, kind = cache.get("share-card:site:4") or share.card(None)
+    cache.set("share-card:site:4", (data, kind), 60 * 60 * 24 * 30)
     response = HttpResponse(data, content_type=kind)
     response["Cache-Control"] = "public, max-age=86400"
     return response

@@ -1,6 +1,8 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import HomeView from './views/HomeView.vue'
 import LexiconView from './views/LexiconView.vue'
 import { store, loadSession } from './lib/store.js'
+import { FILTER_PARAMS } from './lib/columns.js'
 import { setTitle } from './lib/title.js'
 
 const editorOnly = async (to) => {
@@ -31,6 +33,7 @@ function whenTallEnough(position) {
     check()
   })
 }
+const LIST_PARAMS = new Set(['q', 'sort', 'kind', ...FILTER_PARAMS])
 const LIST_ROUTES = ['lexicon', 'entry', 'edit', 'new']
 
 export const router = createRouter({
@@ -47,7 +50,12 @@ export const router = createRouter({
     return { top: 0 }
   },
   routes: [
-    { path: '/', name: 'lexicon', component: LexiconView },
+    {
+      // the word list was here once: links to it with a search or filters still lead to it
+      path: '/', name: 'home', component: HomeView,
+      beforeEnter: (to) => (Object.keys(to.query).some((k) => LIST_PARAMS.has(k)) ? { name: 'lexicon', query: to.query, replace: true } : true),
+    },
+    { path: '/dictionary', name: 'lexicon', component: LexiconView },
     { path: '/entry/:id(\\d+)', name: 'entry', component: LexiconView },
     {
       // the editor opens in the entry's dialog, so the list keeps its place
@@ -57,6 +65,7 @@ export const router = createRouter({
     { path: '/tags', name: 'tags', component: () => import('./views/TagsView.vue'), beforeEnter: editorOnly, meta: { title: 'Topics & labels' } },
     { path: '/pictures', name: 'pictures', component: () => import('./views/PicturesView.vue'), beforeEnter: editorOnly, meta: { title: 'Pictures' } },
     { path: '/roots', name: 'roots', component: () => import('./views/RootsView.vue'), beforeEnter: editorOnly, meta: { title: 'Roots' } },
+    { path: '/word-of-the-day', name: 'word-days', component: () => import('./views/WordDaysView.vue'), beforeEnter: editorOnly, meta: { title: 'Word of the day' } },
     { path: '/languages', name: 'languages', component: () => import('./views/LanguagesView.vue'), beforeEnter: editorOnly, meta: { title: 'Languages' } },
     // not addresses an article can have: see RESERVED_SLUGS in backend/wiki/text.py
     { path: '/wiki', name: 'wiki', component: () => import('./views/WikiHome.vue'), meta: { title: 'Encyclopedia' } },

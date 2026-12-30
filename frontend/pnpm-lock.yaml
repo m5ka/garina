@@ -215,6 +215,9 @@ importers:
       '@lucide/vue':
         specifier: ^1.96.0
         version: 1.96.0(vue@3.5.47)
+      astronomy-engine:
+        specifier: ^2.1.19
+        version: 2.1.19
       dompurify:
         specifier: ^3.5.1
         version: 3.5.1
@@ -722,6 +725,9 @@ packages:
   ast-walker-scope@0.10.0:
     resolution: {integrity: sha512-KzvoxDfXNz2Gm8KYLh47K3qcY3Zza3WKOuh2xoqa7LBu6MDKWAZLovJtU9DuAd/Er+rhQHCRn619lHS5U+qmhw==}
     engines: {node: ^22.18.0 || >=24.11.0}
+
+  astronomy-engine@2.1.19:
+    resolution: {integrity: sha512-8yWKNf7UeNbH458h3sAJ6ZgAjE5jTXp/mNNRFoC20j2SHwZIjAQeEsBB2Q3uCFRaTCCJRv33K2XhkhZQMXoX6w==}
 
   birpc@2.9.0:
     resolution: {integrity: sha512-KrayHS5pBi69Xi9JmvoqrIgYGDkD6mcSe/i6YKi3w5kekCLzrX4+nawcXqrj2tIp50Kw/mT/s3p+GVK0A0sKxw==}
@@ -1546,6 +1552,8 @@ snapshots:
       '@babel/parser': 8.1.8
       '@babel/types': 8.1.8
       ast-kit: 3.0.1
+
+  astronomy-engine@2.1.19: {}
 
   birpc@2.9.0: {}
 

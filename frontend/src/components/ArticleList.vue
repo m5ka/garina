@@ -9,7 +9,7 @@ defineProps({ articles: { type: Array, required: true }, dates: Boolean })
 <template>
   <ul class="article-list">
     <li v-for="a in articles" :key="a.slug">
-      <h3><RouterLink :to="{ name: 'wiki-article', params: { slug: a.slug } }">{{ a.title }}</RouterLink></h3>
+      <h3><RouterLink :to="{ name: 'wiki-article', params: { slug: a.slug } }">{{ a.title }}</RouterLink><span v-if="a.translation" class="translation" lang="en">{{ a.translation }}</span></h3>
       <p v-if="a.excerpt" class="excerpt">{{ a.excerpt }}</p>
       <p v-if="dates || a.tags.length" class="about">
         <time v-if="dates" :datetime="a.created_at">{{ formatDate(a.created_at) }}</time>
@@ -30,6 +30,12 @@ h3 {
   font-size: 1.1875rem;
   font-weight: 700;
   line-height: 1.3;
+}
+.translation {
+  margin-left: 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 400;
+  color: var(--color-ink-soft);
 }
 a {
   text-decoration: none;

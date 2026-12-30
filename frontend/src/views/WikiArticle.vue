@@ -56,10 +56,6 @@ const tags = computed(() => article.value.tags.map(tagById).filter(Boolean).sort
 const edited = computed(() => formatDate(article.value.updated_at, 'long'))
 const DID = { created: 'added', updated: 'edited' }
 
-async function random() {
-  const { slug } = await api.get('/wiki/random', { exclude: article.value.slug })
-  router.push({ name: 'wiki-article', params: { slug } })
-}
 async function loadRevisions() {
   try {
     revisions.value = await api.get(`/wiki/articles/${article.value.slug}/revisions`)
@@ -81,11 +77,12 @@ async function loadRevisions() {
       <div class="bar">
         <p class="crumb"><RouterLink :to="{ name: 'wiki' }">Encyclopedia</RouterLink><template v-if="tags.length"> / <RouterLink :to="{ name: 'wiki-category', params: { name: tags[0].name } }">{{ tags[0].name }}</RouterLink></template></p>
         <div class="button-row">
-          <button type="button" class="btn btn-sm" @click="random">Random article</button>
+          <a v-if="article.wikipedia_url" :href="article.wikipedia_url" target="_blank" rel="noopener" hreflang="en" class="btn btn-sm" title="Read about this on the English Wikipedia (opens in a new tab)">Wikipedia&nbsp;<AppIcon name="Launch" /></a>
           <RouterLink v-if="store.session.editor" :to="{ name: 'wiki-edit', params: { slug: article.slug } }" class="btn btn-primary btn-sm">Edit&nbsp;<AppIcon name="Edit" /></RouterLink>
         </div>
       </div>
       <h1 class="title">{{ article.title }}</h1>
+      <p v-if="article.translation" class="translation" lang="en">{{ article.translation }}</p>
       <ArticleBody v-if="article.body" :article="rendered" />
       <p v-else class="gone">Nothing has been written here yet.</p>
 
@@ -109,6 +106,12 @@ async function loadRevisions() {
 </template>
 
 <style scoped>
+.translation {
+  margin: -0.75rem 0 1.5rem;
+  font-size: 1.1875rem;
+  color: var(--color-ink-soft);
+  overflow-wrap: anywhere;
+}
 .part {
   clear: both;
   margin-top: 2.5rem;

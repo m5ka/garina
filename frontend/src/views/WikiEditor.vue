@@ -14,7 +14,7 @@ import MarkdownEditor from '../components/MarkdownEditor.vue'
 const route = useRoute()
 const router = useRouter()
 const isNew = computed(() => route.name === 'wiki-new')
-const form = ref(null) // { title, slug, body, tags }
+const form = ref(null) // { title, slug, translation, wikipedia, body, tags }
 const loaded = ref(null) // the article as it was opened
 const original = ref('')
 const error = ref('')
@@ -22,7 +22,10 @@ const conflict = ref(false)
 const saving = ref(false)
 const pictures = reactive({}) // library pictures by id; null: not there
 
-const payload = () => ({ title: form.value.title.trim(), slug: form.value.slug.trim(), body: form.value.body.trim(), tags: form.value.tags })
+const payload = () => ({
+  title: form.value.title.trim(), slug: form.value.slug.trim(), translation: form.value.translation.trim(),
+  wikipedia: form.value.wikipedia.trim(), body: form.value.body.trim(), tags: form.value.tags,
+})
 const dirty = computed(() => form.value && JSON.stringify(payload()) !== original.value)
 
 async function load() {
@@ -31,7 +34,7 @@ async function load() {
   form.value = null
   if (isNew.value) {
     loaded.value = null
-    form.value = { title: '', slug: '', body: '', tags: [] }
+    form.value = { title: '', slug: '', translation: '', wikipedia: '', body: '', tags: [] }
     original.value = JSON.stringify(payload())
     form.value.title = String(route.query.title || '')
     setTitle('New article', 'Encyclopedia')
@@ -41,7 +44,7 @@ async function load() {
     const a = await api.get(`/wiki/articles/${encodeURIComponent(route.params.slug)}`)
     loaded.value = a
     for (const p of a.pictures) pictures[p.id] = p
-    form.value = { title: a.title, slug: a.slug, body: a.body, tags: [...a.tags] }
+    form.value = { title: a.title, slug: a.slug, translation: a.translation, wikipedia: a.wikipedia, body: a.body, tags: [...a.tags] }
     original.value = JSON.stringify(payload())
     setTitle(`Edit ${a.title}`, 'Encyclopedia')
   } catch (e) {
@@ -186,6 +189,16 @@ function cancel() {
         <div class="title-field">
           <label class="label" for="w-title">Title</label>
           <input id="w-title" v-model="form.title" class="input title-input" maxlength="200" autocomplete="off" spellcheck="false" />
+        </div>
+        <div>
+          <label class="label" for="w-translation">Translation</label>
+          <input id="w-translation" v-model="form.translation" class="input" maxlength="200" autocomplete="off" aria-describedby="w-translation-help" />
+          <div id="w-translation-help" class="help">The title in English, shown below it.</div>
+        </div>
+        <div>
+          <label class="label" for="w-wikipedia">Wikipedia</label>
+          <input id="w-wikipedia" v-model="form.wikipedia" class="input" maxlength="2000" autocomplete="off" spellcheck="false" aria-describedby="w-wikipedia-help" />
+          <div id="w-wikipedia-help" class="help">Title of the page on the English Wikipedia, or a link to it.</div>
         </div>
         <div>
           <label class="label" for="w-slug">Address</label>

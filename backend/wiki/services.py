@@ -15,6 +15,7 @@ from dictionary.text import normalise
 
 from .models import Article, ArticleRevision, FormerSlug
 from .text import RESERVED_SLUGS, excerpt, picture_ids, plain_text, slugify
+from .wikipedia import wikipedia_title, wikipedia_url
 
 RECENT = 6
 ACTIVITY = 10
@@ -31,8 +32,8 @@ def find_article(slug: str) -> Article | None:
 
 
 def summary(article: Article) -> dict:
-    return {"id": article.id, "slug": article.slug, "title": article.title, "excerpt": article.excerpt,
-            "tags": [t.id for t in article.tags.all()],
+    return {"id": article.id, "slug": article.slug, "title": article.title,
+            "translation": article.translation, "excerpt": article.excerpt, "tags": [t.id for t in article.tags.all()],
             "created_at": article.created_at, "updated_at": article.updated_at}
 
 
@@ -40,7 +41,8 @@ def serialize_article(article: Article) -> dict:
     entries = list(entry_queryset().filter(see_also__article=article).distinct().order_by("search_headword", "id"))
     numbers = homonym_numbers({e.headword for e in entries})
     return {
-        **summary(article), "body": article.body, "linked_words": linked_words(article.body),
+        **summary(article), "wikipedia": article.wikipedia, "wikipedia_url": wikipedia_url(article.wikipedia),
+        "body": article.body, "linked_words": linked_words(article.body),
         "pictures": [picture_files.serialize(p) for p in article.pictures.all()],
         "entries": [link_summary(e, numbers) for e in entries],
     }
@@ -77,7 +79,7 @@ def recent_activity(*, editor: bool) -> list[dict]:
 
 
 def _snapshot(article: Article) -> dict:
-    return _json_safe({**summary(article), "body": article.body,
+    return _json_safe({**summary(article), "wikipedia": article.wikipedia, "body": article.body,
                        "categories": [t.name for t in article.tags.all()]})
 
 
@@ -97,6 +99,10 @@ def save_article(data, *, user, article: Article | None = None) -> Article:
     title = " ".join(data.title.split())
     if not title:
         raise ValidationFailed("The article needs a title.")
+    try:
+        wikipedia = wikipedia_title(data.wikipedia)
+    except ValueError as e:
+        raise ValidationFailed(str(e)) from e
     with transaction.atomic():
         created = article is None
         if not created:
@@ -111,10 +117,12 @@ def save_article(data, *, user, article: Article | None = None) -> Article:
         old_slug = article.slug
         article.slug = _claim_slug(data.slug, title, article)
         article.title = title
+        article.translation = " ".join(data.translation.split())
+        article.wikipedia = wikipedia
         article.body = classical_links(data.body.replace("\r\n", "\n").strip())
         article.excerpt = excerpt(article.body)
         article.sort_title = normalise(title)[:200]
-        article.search_text = normalise(f"{title} {plain_text(article.body)}")
+        article.search_text = normalise(f"{title} {article.translation} {plain_text(article.body)}")
         article.updated_by = user
         article.save(force_insert=created, force_update=not created)
 

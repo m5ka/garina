@@ -7,6 +7,7 @@ from dictionary.tests import SignedInEditor
 
 from .models import Article, ArticleRevision, FormerSlug
 from .text import excerpt, picture_ids, plain_text, slugify
+from .wikipedia import wikipedia_title, wikipedia_url
 
 
 class TextTests(TestCase):
@@ -50,6 +51,25 @@ class TextTests(TestCase):
             start = time.monotonic()
             picture_ids(text), excerpt(text), plain_text(text)
             self.assertLess(time.monotonic() - start, 3, repr(text[:6]))
+
+    def test_wikipedia_pages(self):
+        for given, title, url in [
+            ("", "", ""),
+            (" fluoxetine ", "fluoxetine", "fluoxetine"),
+            ("https://en.wikipedia.org/wiki/Fluoxetine", "Fluoxetine", "Fluoxetine"),
+            ("en.m.wikipedia.org/wiki/Mercury_(planet)?x=1", "Mercury (planet)", "Mercury_(planet)"),
+            ("https://en.wikipedia.org/w/index.php?title=River_Thames&action=edit", "River Thames", "River_Thames"),
+            ("https://en.wikipedia.org/wiki/Caf%C3%A9#In_France", "Café#In France", "Caf%C3%A9#In_France"),
+            ("https://en.wikipedia.org/wiki/Dog#:~:text=The%20dog", "Dog", "Dog"),
+            ("AC/DC", "AC/DC", "AC/DC"),
+            ("Who's Afraid of Virginia Woolf?", "Who's Afraid of Virginia Woolf?", "Who%27s_Afraid_of_Virginia_Woolf%3F"),
+        ]:
+            self.assertEqual(wikipedia_title(given), title)
+            self.assertEqual(wikipedia_url(title), url and f"https://en.wikipedia.org/wiki/{url}")
+        for wrong in ("https://de.wikipedia.org/wiki/Hund", "de.wikipedia.org/wiki/Hund", "https://example.org/wiki/Dog",
+                      "https://en.wikipedia.org/", "https://[x/wiki/Dog", "#History", "a|b", "x" * 301):
+            with self.assertRaises(ValueError, msg=wrong):
+                wikipedia_title(wrong)
 
 
 @override_settings(GARINA_REQUIRE_2FA=False)
@@ -145,6 +165,23 @@ class ArticleTests(SignedInEditor, TestCase):
         self.assertEqual(titles(q="zawal"), ["Zāwāl", "Ālnas"])
         self.assertEqual(titles(q="SUN about"), ["Zāwāl"])
         self.assertEqual(self.client.get("/api/meta").json()["tags"][0]["article_count"], 1)
+
+    def test_translation_and_wikipedia(self):
+        a = self.write("Runes")
+        self.assertEqual((a["translation"], a["wikipedia"], a["wikipedia_url"]), ("", "", ""))
+        self.write("Aspirīn", "Not fluoxetine.")
+        data = {"title": "Flautsatīn", "translation": " Fluoxetine ", "wikipedia": "https://en.wikipedia.org/wiki/Fluoxetine"}
+        a = self.write(**data)
+        self.assertEqual((a["translation"], a["wikipedia"], a["wikipedia_url"]),
+                         ("Fluoxetine", "Fluoxetine", "https://en.wikipedia.org/wiki/Fluoxetine"))
+        # found by its translation, before articles that only mention it
+        found = self.get("/articles", q="fluoxetine")["items"]
+        self.assertEqual([(f["title"], f["translation"]) for f in found], [("Flautsatīn", "Fluoxetine"), ("Aspirīn", "")])
+        snapshot = ArticleRevision.objects.get(article=a["id"]).snapshot
+        self.assertEqual((snapshot["translation"], snapshot["wikipedia"]), ("Fluoxetine", "Fluoxetine"))
+        r = self.send("put", "/articles/flautsatin", {**data, "wikipedia": "https://example.org/x"})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("English Wikipedia", r.json()["detail"])
 
     def test_revisions(self):
         self.write("Runes")

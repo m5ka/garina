@@ -423,6 +423,10 @@ of the encyclopedia. (In the code and in addresses it is called wiki.)
 - **Addresses** are made from the title: lower case, dashes, no length marks or other accents
   (*Wadgarinas Urdabāgs* → `/wiki/wadgarinas-urdabags`). A changed title keeps its address; an
   address can be changed in the editor, and the old one then leads to the new one.
+- **Translation** (optional) is the title in English (*Flautsatīn*: Fluoxetine). It stands under the title and in
+  lists, and search finds the article by it.
+- **Wikipedia** (optional) is the page about the topic on the English Wikipedia, given as its title or a link to it
+  (`backend/wiki/wikipedia.py`). A button at the top of the article leads there, for readers who do not understand Oderian well.
 - **Text** is Markdown, with the table of contents made from its headings. HTML is shown as text,
   except `<sup>`, `<sub>` and `<br>`.
 - **Subscript and superscript**: `H~2~O`, `SO~4~^2-^`, `x^2^`, also in headings, infoboxes and

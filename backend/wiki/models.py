@@ -13,6 +13,9 @@ from django.db import models
 class Article(models.Model):
     title = models.CharField(max_length=200)
     slug = models.CharField(max_length=120, unique=True, help_text="Its address: /wiki/<slug>.")
+    translation = models.CharField(max_length=200, blank=True, help_text="The title in English.")
+    wikipedia = models.CharField(
+        max_length=300, blank=True, help_text="Title of the page about it on the English Wikipedia.")
     body = models.TextField(blank=True, help_text="Markdown.")
     tags = models.ManyToManyField("dictionary.Tag", blank=True, related_name="articles")
 

@@ -11,7 +11,7 @@ class ArticleAdmin(admin.ModelAdmin):
     list_display = ("title", "slug", "created_at", "updated_at")
     list_filter = ("tags",)
     search_fields = ("title", "slug", "search_text")
-    readonly_fields = ("title", "slug", "body", "tags", "updated_by", "created_at", "updated_at")
+    readonly_fields = ("title", "slug", "translation", "wikipedia", "body", "tags", "updated_by", "created_at", "updated_at")
 
     def has_add_permission(self, request):
         return False

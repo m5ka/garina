@@ -45,7 +45,7 @@ def random_article(request, exclude: str = ""):
 
 @router.get("/articles", response=ArticlePage)
 def list_articles(request, q: str = "", category: int | None = None, offset: int = 0, limit: int = 100):
-    """Articles by title; with ``q``, those with all its words, matching titles first."""
+    """Articles by title; with ``q``, those with all its words, matching titles (or their translations) first."""
     qs = article_queryset()
     if category is not None:
         qs = qs.filter(tags=category)
@@ -57,6 +57,7 @@ def list_articles(request, q: str = "", category: int | None = None, offset: int
     if needle:
         qs = qs.annotate(rank=Case(
             When(sort_title__startswith=needle, then=Value(0)), When(sort_title__contains=needle, then=Value(1)),
+            When(translation__icontains=" ".join(q[:120].split()), then=Value(1)),
             default=Value(2), output_field=IntegerField())).order_by("rank", "sort_title", "id")
     return {"count": count, "offset": offset, "items": [summary(a) for a in qs[offset:offset + limit]]}
 

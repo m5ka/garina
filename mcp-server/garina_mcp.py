@@ -318,7 +318,8 @@ async def search_wiki(
     meta = await api.meta()
     page = await api.get("/wiki/articles", {"q": query.strip(), "limit": limit, "offset": offset})
     return as_json({"total": page["count"], "offset": offset, "articles": [
-        compact(slug=a["slug"], title=a["title"], url=page_url(f"/wiki/{a['slug']}"), excerpt=a["excerpt"],
+        compact(slug=a["slug"], title=a["title"], translation=a.get("translation"),
+                url=page_url(f"/wiki/{a['slug']}"), excerpt=a["excerpt"],
                 topics=topics(a["tags"], meta))
         for a in page["items"]
     ]})
@@ -335,7 +336,8 @@ async def get_article(
     article = await api.get(f"/wiki/articles/{slug}", missing="There is no such article. See search_wiki.")
     end = offset + MAX_TEXT
     return as_json(compact(
-        slug=article["slug"], title=article["title"], url=page_url(f"/wiki/{article['slug']}"),
+        slug=article["slug"], title=article["title"], translation=article.get("translation"),
+        url=page_url(f"/wiki/{article['slug']}"), wikipedia=article.get("wikipedia_url"),
         topics=topics(article["tags"], meta), updated=article["updated_at"], text=article["body"][offset:end],
         next_offset=end if len(article["body"]) > end else None, related_words=links(article["entries"]),
     ))

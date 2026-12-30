@@ -15,12 +15,14 @@ import { oderian, respelled } from '../lib/settings.js'
 import { classical } from '../lib/oderian.js'
 import { superscript } from '../lib/format.js'
 import { allGlosses, blankEntry, cognateTree, newCognate, newSeeAlso, newGloss, newPos, newVarietyForms, openInvalid, spanText, toForm, toPayload, validate } from '../lib/editing.js'
+import { busy as recording } from '../lib/recorder.js'
 import { safeUrl, wiktionaryUrl } from '../lib/wiktionary.js'
 import ActionMenu from '../components/ActionMenu.vue'
 import AddPicker from '../components/AddPicker.vue'
 import AppIcon from '../components/AppIcon.vue'
 import AppModal from '../components/AppModal.vue'
 import EditChip from '../components/EditChip.vue'
+import RecordingField from '../components/RecordingField.vue'
 import VarietyPicker from '../components/VarietyPicker.vue'
 import GlossEditor from '../components/GlossEditor.vue'
 import PeriodTimeline from '../components/PeriodTimeline.vue'
@@ -518,7 +520,7 @@ async function save({ overwrite = false } = {}) {
   if (saving.value || !form.value) return
   // Ctrl+S while adding something: take what is typed there
   if (document.activeElement?.closest('.add-picker')) document.activeElement.blur()
-  error.value = validate(form.value) || (isNew.value ? idProblem.value : '')
+  error.value = (recording.value && 'Something is still being recorded: finish it first.') || validate(form.value) || (isNew.value ? idProblem.value : '')
   conflict.value = false
   if (error.value) {
     openInvalid(form.value)
@@ -619,6 +621,7 @@ defineExpose({ cancel }) // for Esc in the dialog
         <div class="grow">
           <label class="label" for="e-headword">{{ form.kind === 'affix' ? 'Affix, with its hyphen' : 'Word' }}</label>
           <input id="e-headword" v-model="form.headword" @change="form.headword = classical(form.headword)" class="input headword-input" title="sraumnas" :placeholder="form.kind === 'affix' ? 'eti-, -tis' : 'sraumnas'" required autocomplete="off" spellcheck="false" />
+          <RecordingField v-model="form.recording" class="headword-recording" :text="form.headword" :name="form.kind === 'affix' ? 'the affix' : 'the word'" />
         </div>
         <div class="kind" role="radiogroup" aria-labelledby="e-kind">
           <span id="e-kind" class="label">Kind</span>
@@ -1012,6 +1015,9 @@ defineExpose({ cancel }) // for Esc in the dialog
   font-family: var(--font-word);
   font-size: 1.5rem;
   height: 3rem;
+}
+.headword-recording {
+  margin-top: 0.375rem;
 }
 .coined {
   flex: 0 0 11rem;

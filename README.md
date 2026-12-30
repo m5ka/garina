@@ -16,6 +16,7 @@ second factor (an authenticator-app or emailed code) can change anything. There 
 Entry            one etymology (homonyms with different origins are separate entries)
 ├─ kind          word, or affix (prefix/suffix: its parts of speech describe the words it forms)
 ├─ other forms   further spellings (-is: -i, -us, -u)
+├─ Recording     the headword spoken (example sentences and citations can have one too)
 ├─ VarietyForms  what the word is in a Variety (dialect) of Oderian, one or more forms
 ├─ notes, etymology (free text) + links to the entries it derives from;
 │                words in other languages in it (latin professor) link to Wiktionary pages
@@ -377,6 +378,18 @@ What the importer does:
   highlight the word: “raudas **abāl**” / “red **apple**”. Ctrl+B and Ctrl+I mark the selection, or
   the word at the cursor. Anything else is shown as typed; `\*` is an asterisk
   (`frontend/src/lib/sentence.js`).
+- **Recordings**: a headword, an example sentence and a citation's passage can each be spoken by an
+  editor, and everyone can then listen to them (and download them: only record a voice whose owner
+  agrees to that). “Record” is under each of them in the editor, at most 30 seconds. The browser cuts the silence at the ends,
+  evens out the loudness and sends plain samples (`frontend/src/lib/audio.js`); the server
+  accepts only a WAV file of exactly that shape, so it never runs an audio decoder on an upload, and
+  keeps a 64 kbit/s mono MP3 of about 8 KB a second (`backend/dictionary/recordings.py`). Pages fetch a
+  recording only when someone listens. A take belongs to the word or sentence once the entry is
+  saved; replaced and removed ones are deleted then, takes never saved after a day (at the next upload). When the text
+  changes after it was recorded, the editor says so. Splitting an entry shares the headword's
+  recording between the two; merging keeps one. Files live in `recordings/` beside the database
+  (`GARINA_RECORDINGS_DIR` to move them) and, like pictures, are not in the database backups.
+  Browsers only allow the microphone over https or on localhost.
 - **Inherited words** come from an *ancestor* language: Proto-Indo-European, known as *pie* (set on
   the Languages page). Their etymologies are written like borrowings, “pie *h₁n̥gʷnís”: the
   importer (and a one-off migration for existing entries) turns a bare PIE form (“swéḱruh₂”,

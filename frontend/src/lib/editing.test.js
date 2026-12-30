@@ -60,13 +60,25 @@ test('the varieties of a word and of a meaning are sent back as their ids', () =
   assert.deepEqual(sent.parts_of_speech[0].glosses[0].subsenses[0].variety_ids, [])
 })
 
+test('recordings, back and forth: sent as their numbers, none as null', () => {
+  const recording = (id) => ({ id, url: `/api/recording-files/${id}.mp3`, duration: 900 })
+  const g = { ...gloss('apple'), examples: [{ id: 1, text: 'raudas abāl', translation: '', note: '', recording: recording(2) }],
+    citations: [{ ...newCitation(), id: 3, text: 'abāl esti', source: 'Stele', recording: recording(4) }] }
+  const form = toForm({ ...entry([g]), recording: recording(1) })
+  assert.equal(form.recording.said, 'abāl')
+  form.parts_of_speech[0].glosses[0].citations[0].recording = null
+  const sent = toPayload(form, { gendered_pos: [], verbal_pos: [], stemmed_pos: [] })
+  const [m] = sent.parts_of_speech[0].glosses
+  assert.deepEqual([sent.recording_id, m.examples[0].recording_id, m.citations[0].recording_id], [1, 2, null])
+})
+
 test('citations, back and forth; an empty one is left out, an incomplete one pointed out', () => {
   const cited = { id: 5, text: 'abāl esti', translation: 'it is an apple', date: 'c. 150 BC', author: '', source: 'Orchard stele', locator: 'line 2', url: '', note: '' }
   const form = toForm(entry([{ ...gloss('apple', [gloss('crab')]), citations: [cited] }]))
   const [g] = allGlosses(form)
   g.citations.push(newCitation())
   const sent = toPayload(form, { gendered_pos: [], verbal_pos: [], stemmed_pos: [] }).parts_of_speech[0].glosses[0]
-  assert.deepEqual([sent.citations, sent.subsenses[0].citations], [[cited], []])
+  assert.deepEqual([sent.citations, sent.subsenses[0].citations], [[{ ...cited, recording_id: null }], []])
   assert.equal(validate(form), '')
   openInvalid(form)
   assert.equal(g._open, false)

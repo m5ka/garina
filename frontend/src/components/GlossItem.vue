@@ -5,6 +5,7 @@ import { formatDate } from '../lib/format.js'
 import { renderSentence } from '../lib/markdown.js'
 import { oderian } from '../lib/settings.js'
 import { safeUrl } from '../lib/wiktionary.js'
+import PlayButton from './PlayButton.vue'
 import PeriodTimeline from './PeriodTimeline.vue'
 import GlossText from './GlossText.vue'
 import VarietyBadge from './VarietyBadge.vue'
@@ -57,7 +58,10 @@ const archaic = computed(() => !!props.gloss.last_period)
         <p v-if="gloss.origin" class="origin"><span class="k">origin</span> {{ gloss.origin }}</p>
         <ul v-if="gloss.examples.length" class="examples highlights">
           <li v-for="ex in gloss.examples" :key="ex.id">
-            <p class="ex-text" v-html="renderSentence(oderian(ex.text))"></p>
+            <div class="spoken">
+              <p class="ex-text" v-html="renderSentence(oderian(ex.text))"></p>
+              <PlayButton v-if="ex.recording" :recording="ex.recording" name="this sentence" />
+            </div>
             <p v-if="ex.translation" class="ex-tr">‘<span v-html="renderSentence(ex.translation)"></span>’</p>
             <p v-if="ex.note" class="ex-note">{{ ex.note }}</p>
           </li>
@@ -70,7 +74,10 @@ const archaic = computed(() => !!props.gloss.last_period)
               <a v-if="safeUrl(c.url)" :href="safeUrl(c.url)" target="_blank" rel="noopener noreferrer" title="Open the source (in a new tab)"><cite>{{ c.source }}</cite></a>
               <cite v-else>{{ c.source }}</cite><template v-if="c.locator">, {{ c.locator }}</template>
             </p>
-            <blockquote class="ex-text highlights" v-html="renderSentence(oderian(c.text))"></blockquote>
+            <div class="spoken">
+              <blockquote class="ex-text highlights" v-html="renderSentence(oderian(c.text))"></blockquote>
+              <PlayButton v-if="c.recording" :recording="c.recording" name="this passage" />
+            </div>
             <p v-if="c.translation" class="ex-tr highlights">‘<span v-html="renderSentence(c.translation)"></span>’</p>
             <p v-if="c.note" class="ex-note">{{ c.note }}</p>
           </li>
@@ -202,6 +209,13 @@ const archaic = computed(() => !!props.gloss.last_period)
 .citations .ex-tr {
   margin: 0;
   white-space: pre-line;
+}
+.spoken {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.25rem;
+  .ex-text { min-width: 0; }
+  .play { margin-block: -0.1875rem; } /* no taller than its line */
 }
 .ex-text {
   font-size: 1.0625rem;

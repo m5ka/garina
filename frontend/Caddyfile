@@ -40,9 +40,17 @@
 	request_body @document {
 		max_size 26MB
 	}
+	# recordings: at most 30 seconds (backend/dictionary/recordings.py)
+	@recording {
+		method POST
+		path /api/recordings
+	}
+	request_body @recording {
+		max_size 2MB
+	}
 	@other not {
 		method POST
-		path /api/pictures /api/work-files
+		path /api/pictures /api/work-files /api/recordings
 	}
 	request_body @other {
 		max_size 1MB
@@ -122,7 +130,8 @@
 		X-Content-Type-Options nosniff
 		Referrer-Policy same-origin
 		X-Frame-Options DENY
-		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		# (the microphone: editors record words and sentences)
+		Permissions-Policy "camera=(), microphone=(self), geolocation=()"
 		Cross-Origin-Opener-Policy same-origin
 		# TLS ends at the proxy in front; browsers only honour this over https.
 		Strict-Transport-Security "max-age=31536000"

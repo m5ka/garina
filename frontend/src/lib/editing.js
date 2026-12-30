@@ -26,8 +26,9 @@ export function newGloss(period = DEFAULT_PERIOD) {
 }
 
 const CITATION_FIELDS = ['text', 'translation', 'date', 'author', 'source', 'locator', 'url', 'note']
+export const newExample = () => ({ _key: key(), id: null, text: '', translation: '', note: '', recording: null })
 /** A passage quoted from a source. */
-export const newCitation = () => ({ _key: key(), id: null, ...Object.fromEntries(CITATION_FIELDS.map((f) => [f, ''])) })
+export const newCitation = () => ({ _key: key(), id: null, recording: null, ...Object.fromEntries(CITATION_FIELDS.map((f) => [f, ''])) })
 const citationFilled = (c) => CITATION_FIELDS.some((f) => c[f].trim())
 /** What is wrong with a citation; one left empty is not saved, so nothing is. */
 function citationProblem(c) {
@@ -51,19 +52,22 @@ export const newSeeAlso = (article = null, url = '') => ({ _key: key(), _open: !
 export function blankEntry(kind = 'word') {
   return {
     id: '', // new entries only: a chosen number (#id); empty = the next free one
-    kind, headword: '', forms: '', variety_forms: [], varieties: [], etymology: '', etymology_links: [], roots: [], synonyms: [], borrowings: [], cognates: [], see_also: [], notes: '',
+    kind, headword: '', recording: null, forms: '', variety_forms: [], varieties: [], etymology: '', etymology_links: [], roots: [], synonyms: [], borrowings: [], cognates: [], see_also: [], notes: '',
     date_added: new Date().toISOString().slice(0, 10),
     needs_review: false, review_note: '', parts_of_speech: [newPos()],
   }
 }
+
+/** A recording with the text it was saved with, to notice when another is written. */
+const heard = (recording, said) => (recording ? { ...recording, said } : null)
 
 function glossToForm(g) {
   return {
     _key: key(), _open: false, _show: { note: !!g.note, origin: !!g.origin, date: !!g.date_added }, id: g.id, emoji: g.emoji, text: g.text,
     labelsText: g.labels.map((l) => l.name).join(', '), note: g.note, origin: g.origin,
     first_period: g.first_period, last_period: g.last_period, tags: [...g.tags], varieties: [...(g.varieties || [])], date_added: g.date_added || '',
-    examples: g.examples.map((e) => ({ ...e, _key: key() })),
-    citations: (g.citations || []).map((c) => ({ ...c, _key: key() })), subsenses: g.subsenses.map(glossToForm),
+    examples: g.examples.map((e) => ({ ...e, _key: key(), recording: heard(e.recording, e.text) })),
+    citations: (g.citations || []).map((c) => ({ ...c, _key: key(), recording: heard(c.recording, c.text) })), subsenses: g.subsenses.map(glossToForm),
     pictures: (g.pictures || []).map((p) => ({ ...p })),
   }
 }
@@ -90,7 +94,7 @@ export function cognateTree(rows) {
 
 export function toForm(entry) {
   const form = {
-    kind: entry.kind, headword: entry.headword, forms: entry.forms.join(', '),
+    kind: entry.kind, headword: entry.headword, recording: heard(entry.recording, entry.headword), forms: entry.forms.join(', '),
     variety_forms: (entry.variety_forms || []).map((v) => newVarietyForms({ id: v.variety_id, name: v.variety }, v.forms.join(', '))),
     varieties: [...(entry.varieties || [])],
     etymology: entry.etymology, etymology_links: entry.etymology_links.map((l) => ({ ...l, derived: l.derived !== false })),
@@ -139,9 +143,9 @@ function glossToPayload(g) {
     labels: g.labelsText.split(',').map((s) => s.trim()).filter(Boolean),
     first_period: g.first_period, last_period: g.last_period || null, tags: g.tags, variety_ids: g.varieties.map((v) => v.id),
     date_added: g.date_added || null,
-    examples: g.examples.filter((e) => e.text.trim()).map(({ id, text, translation, note }) => ({ id: id ?? null, text, translation, note })),
+    examples: g.examples.filter((e) => e.text.trim()).map(({ id, text, translation, note, recording }) => ({ id: id ?? null, text, translation, note, recording_id: recording?.id ?? null })),
     citations: g.citations.filter(citationFilled)
-      .map((c) => ({ id: c.id ?? null, ...Object.fromEntries(CITATION_FIELDS.map((f) => [f, c[f].trim()])) })),
+      .map((c) => ({ id: c.id ?? null, recording_id: c.recording?.id ?? null, ...Object.fromEntries(CITATION_FIELDS.map((f) => [f, c[f].trim()])) })),
     pictures: (g.pictures || []).map(({ id, caption, caption_translation }) => ({ id, caption: (caption || '').trim(), translation: (caption_translation || '').trim() })),
     subsenses: g.subsenses.map(glossToPayload),
   }
@@ -149,7 +153,7 @@ function glossToPayload(g) {
 
 export function toPayload(form, meta) {
   return {
-    kind: form.kind, headword: form.headword.trim(), forms: splitForms(form.forms),
+    kind: form.kind, headword: form.headword.trim(), recording_id: form.recording?.id ?? null, forms: splitForms(form.forms),
     variety_forms: form.variety_forms.map((v) => ({ variety_id: v.variety_id, forms: splitForms(v.forms) })).filter((v) => v.forms.length),
     variety_ids: form.varieties.map((v) => v.id),
     etymology: form.etymology, notes: form.notes,

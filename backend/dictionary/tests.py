@@ -107,7 +107,7 @@ class EditingTests(TestCase):
         p = e["parts_of_speech"][0]
         ids = {"pos": p["id"], "gloss": p["glosses"][0]["id"]}
         first, second = p["glosses"][0]["citations"]
-        self.assertEqual(first, {**cited, "id": first["id"], "text": "arnilaubām esti"})
+        self.assertEqual(first, {**cited, "id": first["id"], "text": "arnilaubām esti", "recording": None})
         self.assertEqual([i["headword"] for i in self.client.get("/api/entries", {"citations": True}).json()["items"]], ["arnilaubam"])
 
         def save(citations):

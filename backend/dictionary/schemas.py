@@ -319,6 +319,12 @@ class PictureIn(Schema):
     translation: str = Field(default="", max_length=500)
 
 
+class RecordingOut(Schema):
+    id: int
+    url: str
+    duration: int  # milliseconds
+
+
 class ExampleSchema(Schema):
     id: Id | None = None
     text: str = Field(max_length=2000)
@@ -338,6 +344,23 @@ class CitationSchema(Schema):
     note: str = Field(default="", max_length=2000)
 
 
+class ExampleOut(ExampleSchema):
+    recording: RecordingOut | None = None
+
+
+class CitationOut(CitationSchema):
+    recording: RecordingOut | None = None
+
+
+# In what is saved, null takes a recording off; one not mentioned at all is left as it is.
+class ExampleIn(ExampleSchema):
+    recording_id: Id | None = None
+
+
+class CitationIn(CitationSchema):
+    recording_id: Id | None = None
+
+
 class LabelRef(Schema):
     name: str
     kind: str
@@ -355,8 +378,8 @@ class GlossOut(Schema):
     tags: list[int]
     varieties: list[VarietyRef] = []  # it has this meaning only in these
     date_added: dt.date | None
-    examples: list[ExampleSchema]
-    citations: list[CitationSchema] = []
+    examples: list[ExampleOut]
+    citations: list[CitationOut] = []
     pictures: list[GlossPictureOut] = []
     subsenses: list["GlossOut"]
 
@@ -405,6 +428,7 @@ class EntryOut(Schema):
     id: int
     kind: str
     headword: str
+    recording: RecordingOut | None = None  # the headword spoken
     forms: list[str]
     variety_forms: list[VarietyFormsOut] = []
     varieties: list[VarietyRef] = []  # the word belongs to these, not to the standard language
@@ -443,8 +467,8 @@ class GlossIn(Schema):
     tags: list[Id] = Field(default=[], max_length=50)
     variety_ids: list[Id] | None = Field(default=None, max_length=50)  # None: leave them as they are
     date_added: dt.date | None = None
-    examples: list[ExampleSchema] = Field(default=[], max_length=50)
-    citations: list[CitationSchema] | None = Field(default=None, max_length=50)  # None: leave them as they are
+    examples: list[ExampleIn] = Field(default=[], max_length=50)
+    citations: list[CitationIn] | None = Field(default=None, max_length=50)  # None: leave them as they are
     pictures: list[PictureIn] | None = Field(default=None, max_length=20)
     subsenses: list["GlossIn"] = Field(default=[], max_length=50)
 
@@ -464,6 +488,7 @@ class EntryIn(Schema):
     id: int | None = Field(default=None, ge=1, le=2_000_000_000)
     kind: Literal["word", "affix"] = "word"
     headword: str = Field(max_length=120)
+    recording_id: Id | None = None  # null: none; not given at all: leave it as it is
     forms: list[Short] = Field(default=[], max_length=50)
     variety_forms: list[VarietyFormsIn] | None = Field(default=None, max_length=100)  # None: leave them as they are
     variety_ids: list[Id] | None = Field(default=None, max_length=50)  # that it belongs to; None: as above

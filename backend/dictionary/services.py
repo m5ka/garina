@@ -10,10 +10,10 @@ from django.utils import timezone
 from wiki.models import Article
 
 from . import pictures as picture_files
-from . import wiktionary
+from . import recordings, wiktionary
 from .borrowings import LanguageIndex, language_key
 from .cognates import cognate_link, safe_url, wiktionary_page
-from .models import Borrowing, Citation, Cognate, Entry, EntryRoot, EtymologyLink, Example, Gloss, GlossPicture, Label, PartOfSpeech, Period, Picture, Revision, Root, SeeAlso, Tag, Variety, VarietyForms
+from .models import Borrowing, Citation, Cognate, Entry, EntryRoot, EtymologyLink, Example, Gloss, GlossPicture, Label, PartOfSpeech, Period, Picture, Recording, Revision, Root, SeeAlso, Tag, Variety, VarietyForms
 from .spelling import caption, classical, classical_etymology, classical_forms, classical_links, known_spellings, linked_words
 from .text import (
     etymology_mentions, expand_form, gloss_key, headword_search_text, headword_sort_key, meaning_sort_key,
@@ -265,10 +265,12 @@ def _variety_refs(thing: Entry | Gloss) -> list[dict]:
 
 def entry_queryset():
     gloss_qs = Gloss.objects.select_related("first_period", "last_period").prefetch_related(
-        "labels", "tags", "examples", "citations", _varieties(),
+        "labels", "tags", _varieties(),
+        Prefetch("examples", queryset=Example.objects.select_related("recording")),
+        Prefetch("citations", queryset=Citation.objects.select_related("recording")),
         Prefetch("picture_links", queryset=GlossPicture.objects.select_related("picture")),
     )
-    return Entry.objects.prefetch_related(
+    return Entry.objects.select_related("recording").prefetch_related(
         _varieties(),
         Prefetch("parts_of_speech", queryset=PartOfSpeech.objects.prefetch_related(
             Prefetch("glosses", queryset=gloss_qs)
@@ -316,12 +318,14 @@ def _gloss_tree(glosses):
                 "varieties": _variety_refs(g),
                 "date_added": g.date_added,
                 "examples": [
-                    {"id": ex.id, "text": ex.text, "translation": ex.translation, "note": ex.note}
+                    {"id": ex.id, "text": ex.text, "translation": ex.translation, "note": ex.note,
+                     "recording": recordings.serialize(ex.recording)}
                     for ex in g.examples.all()
                 ],
                 "citations": [
                     {"id": c.id, "text": c.text, "translation": c.translation, "date": c.date, "author": c.author,
-                     "source": c.source, "locator": c.locator, "url": c.url, "note": c.note}
+                     "source": c.source, "locator": c.locator, "url": c.url, "note": c.note,
+                     "recording": recordings.serialize(c.recording)}
                     for c in g.citations.all()
                 ],
                 "pictures": [picture_files.serialize_use(link) for link in g.picture_links.all()],
@@ -431,6 +435,7 @@ def serialize_entry(entry: Entry, *, editor: bool = False) -> dict:
         "id": entry.id,
         "kind": entry.kind,
         "headword": entry.headword,
+        "recording": recordings.serialize(entry.recording),
         "forms": entry.forms,
         "variety_forms": [
             {"variety_id": v.variety_id, "variety": v.variety.name, "slug": v.variety.slug, "forms": v.forms}
@@ -585,6 +590,17 @@ def save_cognates(entry, rows, languages) -> None:
         )
 
 
+def set_recording(thing: Entry | Example | Citation, data) -> None:
+    """Give a word or sentence the recording in what is saved, or none; one an older client did not
+    mention stays."""
+    if "recording_id" not in data.model_fields_set or data.recording_id == thing.recording_id:
+        return
+    if data.recording_id is not None and not Recording.objects.filter(pk=data.recording_id).exists():
+        what = thing.headword if isinstance(thing, Entry) else thing.text
+        raise ValidationFailed(f"The recording of “{what}” is no longer there. Remove it or record it again.")
+    thing.recording_id = data.recording_id
+
+
 def save_citations(gloss, rows) -> None:
     """Replace a meaning's citations: those with a known id are updated. Empty rows are left out."""
     old = {c.id: c for c in gloss.citations.all()}
@@ -607,6 +623,7 @@ def save_citations(gloss, rows) -> None:
         for name, value in fields.items():
             setattr(citation, name, value)
         citation.order = order
+        set_recording(citation, row)
         citation.save()
         kept.add(citation.pk)
     gloss.citations.exclude(pk__in=kept).delete()
@@ -659,7 +676,9 @@ def save_entry(data, *, user, entry: Entry | None = None, new_id: int | None = N
             raise EditConflict(f"#{new_id} has just been taken by another entry. Pick another number.")
         varieties = set(Variety.objects.values_list("pk", flat=True))
         entry = entry or Entry(pk=new_id, source=Entry.Source.MANUAL)
+        old_recordings = set() if created else recordings.used_by(entry)
         entry.headword = headword
+        set_recording(entry, data)
         entry.kind = data.kind
         entry.forms = [f for f in (classical(_clean(f)) for f in data.forms) if f and f != headword]
         entry.etymology = classical_etymology(
@@ -773,6 +792,7 @@ def save_entry(data, *, user, entry: Entry | None = None, new_id: int | None = N
                 ex.text = classical(exdata.text.strip())
                 ex.translation = exdata.translation or ""
                 ex.note = exdata.note or ""
+                set_recording(ex, exdata)
                 ex.save()
                 kept_examples.add(ex.id)
 
@@ -820,6 +840,7 @@ def save_entry(data, *, user, entry: Entry | None = None, new_id: int | None = N
         Example.objects.filter(pk__in=set(old_examples) - kept_examples).delete()
         Gloss.objects.filter(pk__in=set(old_glosses) - kept_glosses).delete()
         PartOfSpeech.objects.filter(pk__in=set(old_pos) - kept_pos).delete()
+        recordings.delete_unused(old_recordings)
 
         entry.refresh_search()
         fresh = entry_queryset().get(pk=entry.pk)
@@ -836,7 +857,9 @@ def delete_entry(entry: Entry, *, user):
         snapshot = _json_safe(serialize_entry(entry_queryset().get(pk=entry.pk), editor=True))
         Revision.objects.create(entry=None, headword=entry.headword, user=user,
                                 action="deleted", snapshot=snapshot)
+        old_recordings = recordings.used_by(entry)
         entry.delete()
+        recordings.delete_unused(old_recordings)
 
 
 def _json_safe(value):

@@ -1,6 +1,6 @@
 import re
 
-from django.http import FileResponse, Http404, HttpResponse, StreamingHttpResponse
+from django.http import Http404
 from ninja import File, Router
 from ninja.errors import HttpError
 from ninja.files import UploadedFile
@@ -126,20 +126,6 @@ def document_file(request, filename: str):
     work = Work.objects.filter(document__name=match[1]).only("slug").first()
     if not path.is_file():
         raise Http404
-    size = path.stat().st_size
-    part = files.byte_range(request.headers.get("Range", ""), size)
-    if part is None:
-        response = FileResponse(path.open("rb"), content_type="application/pdf",
-                                filename=f"{work.slug if work else 'document'}.pdf")
-    elif not part:
-        response = HttpResponse(status=416)
-        response["Content-Range"] = f"bytes */{size}"
-        return response
-    else:  # the site's reader fetches only what the pages being read need
-        response = StreamingHttpResponse(files.read_part(path, part), status=206, content_type="application/pdf")
-        response["Content-Length"] = len(part)
-        response["Content-Range"] = f"bytes {part.start}-{part.stop - 1}/{size}"
-    response["Accept-Ranges"] = "bytes"
-    response["Cache-Control"] = "public, max-age=31536000, immutable"  # the name never changes
+    response = files.file_response(request, path, "application/pdf", filename=f"{work.slug if work else 'document'}.pdf")
     response["X-Content-Type-Options"] = "nosniff"
     return response

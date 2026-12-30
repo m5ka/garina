@@ -15,8 +15,9 @@ import PictureCredit from './PictureCredit.vue'
 import PicturePicker from './PicturePicker.vue'
 import EmojiPicker from './EmojiPicker.vue'
 import PictureViewer from './PictureViewer.vue'
+import RecordingField from './RecordingField.vue'
 import VarietyPicker from './VarietyPicker.vue'
-import { newCitation, newGloss, spanText } from '../lib/editing.js'
+import { newCitation, newExample, newGloss, spanText } from '../lib/editing.js'
 
 const props = defineProps({
   glosses: Array,
@@ -149,7 +150,7 @@ function addField(g, name) {
   focus(g, `.f-${name}`)
 }
 function addExample(g) {
-  g.examples.push({ _key: Math.random(), text: '', translation: '', note: '' })
+  g.examples.push(newExample())
   nextTick(() => [...document.querySelectorAll(`[data-gloss="${g._key}"] > .open .ex-text`)].at(-1)?.focus())
 }
 function addCitation(g) {
@@ -243,6 +244,7 @@ function onDrop(g, e) {
               <input v-model="ex.translation" class="input" placeholder="Translation, e.g. red **apple**" aria-label="Translation" :title="MARKS" @keydown="markKeys" />
               <button type="button" class="btn btn-icon" title="Remove example" aria-label="Remove example" @click="g.examples.splice(ei, 1)"><AppIcon name="Close" /></button>
               <input v-model="ex.note" class="input ex-note" placeholder="Note (optional)" aria-label="Example note" />
+              <RecordingField v-model="ex.recording" class="ex-recording" :text="ex.text" :name="`example ${ei + 1}`" />
             </div>
           </div>
 
@@ -258,6 +260,7 @@ function onDrop(g, e) {
                 <input v-model="c.locator" class="input" maxlength="200" placeholder="Where in it, e.g. book II, line 14" :aria-label="`Place in the source of citation ${ci + 1}`" />
                 <input v-model="c.url" type="url" class="input" maxlength="500" placeholder="Link, https://…" :aria-label="`Link to the source of citation ${ci + 1}`" />
                 <input v-model="c.note" class="input" maxlength="2000" placeholder="Note" :aria-label="`Note on citation ${ci + 1}`" />
+                <RecordingField v-model="c.recording" class="cit-recording" :text="c.text" :name="`citation ${ci + 1}`" />
               </div>
               <ActionMenu :items="itemActions(g.citations, ci)" :label="`Actions for citation ${ci + 1}`" />
             </div>
@@ -451,6 +454,12 @@ function onDrop(g, e) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.375rem;
 }
+.ex-recording {
+  grid-column: 1 / 3;
+}
+.cit-recording {
+  grid-column: 1 / -1;
+}
 .ex-note {
   grid-column: 1 / 3;
   height: 2rem;
@@ -505,7 +514,8 @@ function onDrop(g, e) {
   .aside { flex-direction: column; align-items: flex-end; gap: 0; }
   .example { grid-template-columns: minmax(0, 1fr) auto; }
   .example > :nth-child(2) { grid-column: 1; grid-row: 2; }
-  .ex-note { grid-column: 1; }
+  .ex-note,
+  .ex-recording { grid-column: 1; }
   .citation-fields { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

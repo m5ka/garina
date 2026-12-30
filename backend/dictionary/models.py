@@ -116,6 +116,9 @@ class Entry(models.Model):
     # Diacritic-free, lower-case copies for searching.
     search_headword = models.CharField(max_length=120, db_index=True, editable=False, default="")
     search_text = models.TextField(editable=False, default="")
+    # The headword spoken. (Homonyms split off from one another can share one.)
+    recording = models.ForeignKey("Recording", null=True, blank=True, on_delete=models.SET_NULL, related_name="entries")
+
     # Kept up to date from the glosses, for fast sorting and filtering of the list.
     period_order = models.PositiveSmallIntegerField(null=True, db_index=True, editable=False)
     sort_meaning = models.CharField(max_length=120, db_index=True, editable=False, default="")
@@ -390,12 +393,29 @@ class GlossPicture(models.Model):
         constraints = [models.UniqueConstraint(fields=["gloss", "picture"], name="unique_gloss_picture")]
 
 
+class Recording(models.Model):
+    """A headword, example sentence or citation spoken by an editor, kept as an MP3 file named after
+    ``name`` (a random hex string). See recordings.py; deleted once nothing uses it."""
+
+    name = models.CharField(max_length=32, unique=True, editable=False)
+    duration = models.PositiveIntegerField(help_text="In milliseconds.")
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+    uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["-uploaded_at", "-id"]
+
+    def __str__(self):
+        return self.name
+
+
 class Example(models.Model):
     gloss = models.ForeignKey(Gloss, on_delete=models.CASCADE, related_name="examples")
     order = models.PositiveSmallIntegerField(default=0)
     text = models.TextField(help_text="The sentence in Oderian.")
     translation = models.TextField(blank=True)
     note = models.TextField(blank=True)
+    recording = models.ForeignKey("Recording", null=True, blank=True, on_delete=models.SET_NULL, related_name="examples")
 
     class Meta:
         ordering = ["gloss", "order", "id"]
@@ -418,6 +438,7 @@ class Citation(models.Model):
     locator = models.CharField(max_length=200, blank=True, help_text="Where in the source, e.g. “book II, line 14”.")
     url = models.URLField(max_length=500, blank=True, help_text="Where the source can be read.")
     note = models.TextField(blank=True)
+    recording = models.ForeignKey("Recording", null=True, blank=True, on_delete=models.SET_NULL, related_name="citations")
 
     class Meta:
         ordering = ["gloss", "order", "id"]

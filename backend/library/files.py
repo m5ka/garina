@@ -12,6 +12,7 @@ import secrets
 from pathlib import Path
 
 from django.conf import settings
+from django.http import FileResponse, HttpResponse, StreamingHttpResponse
 from django.utils import timezone
 
 from .models import Document
@@ -79,6 +80,26 @@ def read_part(path: Path, part: range, chunk: int = 64 * 1024):
         while left and (data := file.read(min(chunk, left))):
             left -= len(data)
             yield data
+
+
+def file_response(request, path: Path, content_type: str, filename: str = ""):
+    """A file that never changes, or the part of it that is asked for: the site's PDF reader fetches
+    only what the pages being read need, and Safari plays audio only from a server that can do this."""
+    size = path.stat().st_size
+    part = byte_range(request.headers.get("Range", ""), size)
+    if part is None:
+        response = FileResponse(path.open("rb"), content_type=content_type, filename=filename)
+    elif not part:
+        response = HttpResponse(status=416)
+        response["Content-Range"] = f"bytes */{size}"
+        return response
+    else:
+        response = StreamingHttpResponse(read_part(path, part), status=206, content_type=content_type)
+        response["Content-Length"] = len(part)
+        response["Content-Range"] = f"bytes {part.start}-{part.stop - 1}/{size}"
+    response["Accept-Ranges"] = "bytes"
+    response["Cache-Control"] = "public, max-age=31536000, immutable"  # the name never changes
+    return response
 
 
 def delete(document: Document) -> None:

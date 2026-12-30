@@ -15,6 +15,7 @@ import ActionMenu from './ActionMenu.vue'
 import AppIcon from './AppIcon.vue'
 import VarietyBadge from './VarietyBadge.vue'
 import ChoiceModal from './ChoiceModal.vue'
+import PlayButton from './PlayButton.vue'
 import PeriodTimeline from './PeriodTimeline.vue'
 import GlossItem from './GlossItem.vue'
 import EtymologyText from './EtymologyText.vue'
@@ -270,6 +271,7 @@ function senseNumbers(pos) {
         <header class="head">
           <div class="name">
             <h1 class="headword" :style="{ '--letters': longestPart }" tabindex="-1">{{ oderian(top.headword) }}<sup v-if="top.homonym">{{ superscript(top.homonym) }}</sup></h1>
+            <PlayButton v-if="!waiting && entry.recording" class="listen" :recording="entry.recording" :name="oderian(entry.headword)" :size="24" />
             <p class="rasnas big-rasnas" :title="`${oderian(top.headword)} in the Etruscan alphabet`">{{ rasnas(top.headword) }}</p>
           </div>
           <p v-if="isAffix || top.varieties?.length || top.forms.length" class="kind-line">
@@ -488,6 +490,10 @@ function senseNumbers(pos) {
   overflow-wrap: anywhere;
   outline: 0;
   sup { font-size: 0.5em; }
+}
+.listen {
+  align-self: center;
+  margin-left: -0.75rem; /* with the headword, not between it and the Etruscan */
 }
 .big-rasnas {
   font-size: 1.375rem;

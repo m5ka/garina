@@ -21,6 +21,7 @@ from pydantic import Field
 from accounts.models import display_name
 from accounts.security import editor_auth
 from accounts.security import is_editor as _is_editor
+from library.files import file_response
 from library.models import Author, Page, Work
 from library.services import list_works
 from wiki.models import Article
@@ -28,6 +29,7 @@ from wiki.services import article_counts
 
 from . import daily
 from . import pictures as picture_files
+from . import recordings
 from . import wiktionary
 from .bulk import MAX_WORDS, match_words, parse_word_list, tag_words
 from .homonyms import merge_entry, split_entry
@@ -37,7 +39,7 @@ from .cognates import wiktionary_name
 from .models import Borrowing, Citation, Cognate, Entry, EntryRoot, EtymologyLink, Example, Gloss, Label, Language, PartOfSpeech, Period, Revision, Root, Tag, Variety, VarietyForms
 from .schemas import (
     DetectedBorrowing, EntryIdCheck, EntryIn, HomeOut, RootIn, RootOut, EntryLink, EntryOut, EntryPage, LabelIn, LabelOut, LanguageIn,
-    CommonsIn, LanguageMergeIn, LanguageOut, MetaOut, PictureDetailsIn, PictureOut, RevisionOut, TagIn, TagOut, VarietyIn, VarietyOut, VarietyPage,
+    CommonsIn, LanguageMergeIn, LanguageOut, MetaOut, PictureDetailsIn, PictureOut, RecordingOut, RevisionOut, TagIn, TagOut, VarietyIn, VarietyOut, VarietyPage,
     WiktionaryPreview, WordDayIn, WordDaysOut,
 )
 from .services import (
@@ -1246,6 +1248,36 @@ def picture_file(request, filename: str):
         raise Http404
     response = FileResponse(path.open("rb"), content_type="image/webp")
     response["Cache-Control"] = "public, max-age=31536000, immutable"  # the name never changes
+    response["Content-Security-Policy"] = "default-src 'none'; sandbox"
+    return response
+
+
+# ---------------------------------------------------------------------------
+# Recordings of headwords, example sentences and citations
+# ---------------------------------------------------------------------------
+
+@router.post("/recordings", response={201: RecordingOut}, auth=editor_auth)
+def upload_recording(request, file: UploadedFile = File(...)):
+    """Upload a recording; saving an entry with its id then makes it the word's or a sentence's."""
+    try:
+        return 201, recordings.serialize(recordings.store_upload(file, user=request.auth))
+    except recordings.RecordingError as e:
+        raise HttpError(400, str(e)) from None
+
+
+_RECORDING_FILE = re.compile(r"([0-9a-f]{32})\.mp3")
+
+
+@router.get("/recording-files/{filename}", include_in_schema=False)
+def recording_file(request, filename: str):
+    match = _RECORDING_FILE.fullmatch(filename)
+    if not match:
+        raise Http404
+    path = recordings.path_for(match[1])
+    if not path.is_file():
+        raise Http404
+    response = file_response(request, path, "audio/mpeg")
+    response["X-Content-Type-Options"] = "nosniff"
     response["Content-Security-Policy"] = "default-src 'none'; sandbox"
     return response
 

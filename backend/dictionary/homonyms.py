@@ -9,6 +9,7 @@ import re
 from django.db import transaction
 from django.utils import timezone
 
+from . import recordings
 from .models import Borrowing, Entry, EntryRoot, EtymologyLink, Gloss, Revision, Variety, VarietyForms, WordOfDay
 from .services import MAX_GLOSSES, EntryGone, ValidationFailed, _json_safe, entry_queryset, serialize_entry
 from .synonyms import gloss_key
@@ -75,7 +76,7 @@ def split_entry(entry_id: int, pos_id: int, *, etymology: str = "copy", user) ->
 
         coined = pos.glosses.exclude(date_added=None).order_by("date_added").values_list("date_added", flat=True).first()
         new = Entry.objects.create(
-            kind=entry.kind, headword=entry.headword, forms=entry.forms,
+            kind=entry.kind, headword=entry.headword, recording=entry.recording, forms=entry.forms,
             etymology=entry.headword if etymology == "derived" else entry.etymology,
             date_added=coined or entry.date_added, source=entry.source, updated_by=user,
         )
@@ -160,6 +161,7 @@ def merge_entry(entry_id: int, into_id: int, *, user) -> Entry:
         into.needs_review = into.needs_review or entry.needs_review
         into.forms = list(dict.fromkeys([*into.forms, *entry.forms]))
         into.date_added = coined
+        into.recording = into.recording or entry.recording  # they are spelled the same: one is enough
         into.updated_by = user
         into.save()
 
@@ -188,6 +190,7 @@ def merge_entry(entry_id: int, into_id: int, *, user) -> Entry:
         WordOfDay.objects.filter(entry=entry).update(entry=into)
 
         entry.delete()
+        recordings.delete_unused({entry.recording_id})
         into.refresh_search()
         return _record(into.pk, "merged", user)
 

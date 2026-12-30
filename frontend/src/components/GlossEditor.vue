@@ -336,11 +336,11 @@ function onDrop(g, e) {
   min-width: 0;
   min-height: 2.75rem;
   padding: 0.5rem 0.75rem;
-  border-radius: var(--radius-control);
   text-align: left;
 }
 .summary,
 .close {
+  border-radius: var(--radius-control);
   display: flex;
   align-items: center;
   gap: 0.5rem;

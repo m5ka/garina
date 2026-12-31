@@ -2,10 +2,11 @@
 // All articles by title, those in one category, or a search (?q=…).
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api } from '../lib/api.js'
+import { ApiError, api } from '../lib/api.js'
 import { store } from '../lib/store.js'
 import { setTitle } from '../lib/title.js'
 import ArticleList from '../components/ArticleList.vue'
+import LoadError from '../components/LoadError.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -13,7 +14,7 @@ const PAGE = 50
 
 const items = ref([])
 const count = ref(null)
-const error = ref('')
+const error = ref(null)
 const q = ref(String(route.query.q || ''))
 
 const name = computed(() => (route.name === 'wiki-category' ? String(route.params.name) : ''))
@@ -23,11 +24,11 @@ const heading = computed(() => (name.value ? `${tag.value?.emoji || ''} ${name.v
 let seq = 0
 async function load(more = false) {
   const mine = ++seq
-  error.value = ''
+  error.value = null
   if (name.value && !tag.value) {
     items.value = []
     count.value = null
-    error.value = 'There is no such category.'
+    error.value = new ApiError(404, 'There is no such category.')
     return
   }
   try {
@@ -38,7 +39,7 @@ async function load(more = false) {
     items.value = more ? items.value.concat(page.items) : page.items
     count.value = page.count
   } catch (e) {
-    if (mine === seq) error.value = e.message
+    if (mine === seq) error.value = e
   }
 }
 watch(() => [route.name, route.params.name, route.query.q], () => {
@@ -66,7 +67,7 @@ watch(q, (text) => {
       <RouterLink :to="{ name: 'lexicon', query: { tag: tag.id } }">Words on this topic in the dictionary →</RouterLink>
     </p>
     <input v-if="!name || tag" v-model="q" class="input" :aria-label="`Search ${name || 'the encyclopedia'}`" :placeholder="name ? 'Search this category…' : 'Search titles and text…'" autocomplete="off" spellcheck="false" />
-    <p v-if="error" class="quiet">{{ error }}</p>
+    <LoadError v-if="error" :error="error" @retry="load()" />
     <template v-else-if="count !== null">
       <p class="quiet" aria-live="polite">{{ count ? `${count.toLocaleString('en-GB')} ${count === 1 ? 'article' : 'articles'}` : route.query.q ? 'No articles match.' : 'No articles yet.' }}</p>
       <ArticleList :articles="items" />

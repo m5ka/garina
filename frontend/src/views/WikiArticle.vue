@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api } from '../lib/api.js'
+import { ApiError, api } from '../lib/api.js'
 import { store, tagById, toast } from '../lib/store.js'
 import { setTitle } from '../lib/title.js'
 import { formatDate } from '../lib/format.js'
@@ -10,12 +10,13 @@ import { renderArticle } from '../lib/markdown.js'
 import ArticleBody from '../components/ArticleBody.vue'
 import AppIcon from '../components/AppIcon.vue'
 import EntryLinkChip from '../components/EntryLinkChip.vue'
+import LoadError from '../components/LoadError.vue'
 import ReadingPage from '../components/ReadingPage.vue'
 
 const route = useRoute()
 const router = useRouter()
 const article = ref(null)
-const error = ref('')
+const error = ref(null)
 const missing = ref(false)
 const revisions = ref(null)
 
@@ -23,7 +24,7 @@ let seq = 0
 async function load() {
   const mine = ++seq
   const slug = String(route.params.slug)
-  error.value = ''
+  error.value = null
   missing.value = false
   revisions.value = null
   try {
@@ -39,7 +40,7 @@ async function load() {
     if (mine !== seq) return
     article.value = null
     missing.value = e.status === 404
-    error.value = missing.value ? 'There is no article here.' : e.message
+    error.value = missing.value ? new ApiError(404, 'There is no article here.') : e
     setTitle(missing.value ? 'Article not found' : 'Error', 'Encyclopedia')
   }
 }
@@ -69,7 +70,7 @@ async function loadRevisions() {
   <ReadingPage :toc="article ? rendered.toc : []">
     <template v-if="error">
       <p class="crumb"><RouterLink :to="{ name: 'wiki' }">Encyclopedia</RouterLink></p>
-      <p class="gone">{{ error }}</p>
+      <LoadError :error="error" @retry="load" />
       <RouterLink v-if="missing && store.session.editor" :to="{ name: 'wiki-new', query: { title: String(route.params.slug).replace(/-/g, ' ') } }" class="btn btn-primary">Write it&nbsp;<AppIcon name="Edit" /></RouterLink>
     </template>
     <div v-else-if="!article" class="skeleton" style="--lines: 8" role="status" aria-label="Loading"></div>

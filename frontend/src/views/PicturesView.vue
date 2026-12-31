@@ -11,6 +11,7 @@ import { oderian, oderianCaption } from '../lib/settings.js'
 import { renderInline } from '../lib/markdown.js'
 import { ACCEPT, LICENCES, importFromCommons, replacePicture, uploadPicture } from '../lib/pictures.js'
 import AppIcon from '../components/AppIcon.vue'
+import LoadError from '../components/LoadError.vue'
 import PictureCredit from '../components/PictureCredit.vue'
 import PictureViewer from '../components/PictureViewer.vue'
 
@@ -23,6 +24,7 @@ const show = ref('all') // all | unused | no_licence
 const items = ref([])
 const count = ref(0)
 const loading = ref(false)
+const failed = ref(null) // { error, more }: what load() could not do
 const editing = ref(null)
 const draft = reactive({ title: '', description: '', translation: '', author: '', licence: '', licence_url: '', source_url: '', attribution_required: true })
 const commonsUrl = ref('')
@@ -37,6 +39,7 @@ let seq = 0
 async function load(more = false) {
   const mine = ++seq
   loading.value = true
+  failed.value = null
   try {
     const page = await api.get('/pictures', {
       q: q.value.trim(), unused: show.value === 'unused', no_licence: show.value === 'no_licence',
@@ -46,7 +49,7 @@ async function load(more = false) {
     items.value = more ? items.value.concat(page.items) : page.items
     count.value = page.count
   } catch (e) {
-    toast('Could not load the pictures', { kind: 'error', subtitle: e.message })
+    if (mine === seq) failed.value = { error: e, more }
   } finally {
     if (mine === seq) loading.value = false
   }
@@ -312,7 +315,8 @@ const forViewer = computed(() => items.value.map((p) => ({ ...p, caption: p.desc
           </div>
         </li>
       </ul>
-      <p v-if="!loading && !items.length" class="none">{{ q || show !== 'all' ? 'No pictures match.' : 'No pictures yet: import one from Wikimedia Commons or upload one above.' }}</p>
+      <LoadError v-if="failed" :error="failed.error" @retry="load(failed.more)" />
+      <p v-else-if="!loading && !items.length" class="none">{{ q || show !== 'all' ? 'No pictures match.' : 'No pictures yet: import one from Wikimedia Commons or upload one above.' }}</p>
       <button v-if="items.length < count && !route.query.edit" type="button" class="btn btn-sm" :disabled="loading" @click="load(true)">Show more</button>
     </section>
 

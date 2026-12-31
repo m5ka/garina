@@ -6,18 +6,21 @@ import { api } from '../lib/api.js'
 import { store } from '../lib/store.js'
 import { KINDS } from '../lib/works.js'
 import AppIcon from '../components/AppIcon.vue'
+import LoadError from '../components/LoadError.vue'
 import WorkList from '../components/WorkList.vue'
 
 const route = useRoute()
 const works = ref(null)
-const error = ref('')
-onMounted(async () => {
+const error = ref(null)
+async function load() {
+  error.value = null
   try {
     works.value = await api.get('/works')
   } catch (e) {
-    error.value = e.message
+    error.value = e
   }
-})
+}
+onMounted(load)
 
 const medium = computed(() => String(route.query.type || ''))
 const media = computed(() => {
@@ -41,7 +44,7 @@ const groups = computed(() => KINDS.map((k) => ({
       <RouterLink v-if="store.session.editor" :to="{ name: 'works-new' }" class="btn btn-primary">New work&nbsp;<AppIcon name="Add" /></RouterLink>
     </header>
 
-    <p v-if="error" class="quiet">{{ error }}</p>
+    <LoadError v-if="error" :error="error" @retry="load" />
     <div v-else-if="!works" class="skeleton" style="--lines: 6" role="status" aria-label="Loading"></div>
     <p v-else-if="!works.length" class="quiet">There are no works yet.</p>
     <template v-else>

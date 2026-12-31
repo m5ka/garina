@@ -5,17 +5,20 @@ import { api } from '../lib/api.js'
 import { store } from '../lib/store.js'
 import { setTitle } from '../lib/title.js'
 import AppIcon from '../components/AppIcon.vue'
+import LoadError from '../components/LoadError.vue'
 
 const authors = ref(null)
-const error = ref('')
-onMounted(async () => {
+const error = ref(null)
+async function load() {
+  error.value = null
   setTitle('Authors', 'Works')
   try {
     authors.value = await api.get('/authors')
   } catch (e) {
-    error.value = e.message
+    error.value = e
   }
-})
+}
+onMounted(load)
 </script>
 
 <template>
@@ -29,7 +32,7 @@ onMounted(async () => {
       <RouterLink v-if="store.session.editor" :to="{ name: 'authors-new' }" class="btn btn-primary">New author&nbsp;<AppIcon name="Add" /></RouterLink>
     </header>
 
-    <p v-if="error" class="quiet">{{ error }}</p>
+    <LoadError v-if="error" :error="error" @retry="load" />
     <div v-else-if="!authors" class="skeleton" style="--lines: 6" role="status" aria-label="Loading"></div>
     <p v-else-if="!authors.length" class="quiet">There are no authors yet.</p>
     <ul v-else>

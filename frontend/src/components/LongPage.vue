@@ -11,6 +11,7 @@ import { linkText } from '../lib/settings.js'
 import { renderArticle } from '../lib/markdown.js'
 import AppIcon from './AppIcon.vue'
 import ArticleBody from './ArticleBody.vue'
+import LoadError from './LoadError.vue'
 import ReadingPage from './ReadingPage.vue'
 
 const props = defineProps({
@@ -19,10 +20,10 @@ const props = defineProps({
 })
 const route = useRoute()
 const page = ref(null)
-const error = ref('')
+const error = ref(null)
 
 async function load() {
-  error.value = ''
+  error.value = null
   page.value = null
   try {
     page.value = await api.get(`/pages/${props.slug}`)
@@ -30,7 +31,7 @@ async function load() {
     await nextTick()
     if (route.hash) document.getElementById(decodeURIComponent(route.hash.slice(1)))?.scrollIntoView()
   } catch (e) {
-    error.value = e.message
+    error.value = e
   }
 }
 watch(() => props.slug, load, { immediate: true })
@@ -53,7 +54,7 @@ const toc = computed(() => {
 
 <template>
   <ReadingPage :toc="toc">
-    <p v-if="error" class="gone">{{ error }}</p>
+    <LoadError v-if="error" :error="error" @retry="load" />
     <div v-else-if="!page" class="skeleton" style="--lines: 12" role="status" aria-label="Loading"></div>
     <template v-else>
       <div class="bar">

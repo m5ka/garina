@@ -6,6 +6,7 @@ import { api } from '../lib/api.js'
 import { renderArticle } from '../lib/markdown.js'
 import AppIcon from './AppIcon.vue'
 import ArticleBody from './ArticleBody.vue'
+import LoadError from './LoadError.vue'
 import MarkdownEditor from './MarkdownEditor.vue'
 import WorkPreface from './WorkPreface.vue'
 
@@ -50,7 +51,7 @@ watch([previewed, previewedPreface], (texts) => {
 
 <template>
   <div class="editor" :class="{ wide: preview }">
-    <div v-if="text.error" class="notice tone-error form-error" role="alert"><strong>{{ text.form ? 'Not saved' : 'Not found' }}</strong>{{ text.error }}</div>
+    <div v-if="text.error" class="notice tone-error form-error" role="alert"><strong>Not saved</strong>{{ text.error }}</div>
     <div v-if="text.conflict" class="button-row form-error">
       <RouterLink :to="view" target="_blank" class="btn btn-sm">See their version</RouterLink>
       <button type="button" class="btn btn-sm" @click="text.loadLatest()">Load the latest version</button>
@@ -89,7 +90,8 @@ watch([previewed, previewedPreface], (texts) => {
         </section>
       </div>
     </template>
-    <div v-else-if="!text.error" class="skeleton" style="--lines: 8" role="status" aria-label="Loading"></div>
+    <LoadError v-else-if="text.failed" :error="text.failed" @retry="text.load()" />
+    <div v-else class="skeleton" style="--lines: 8" role="status" aria-label="Loading"></div>
   </div>
 </template>
 

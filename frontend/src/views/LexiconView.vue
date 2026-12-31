@@ -11,6 +11,7 @@ import { fetchAhead } from '../lib/entry.js'
 import { canMorph, morph as morphInto } from '../lib/morph.js'
 import { glide } from '../lib/glide.js'
 import AppIcon from '../components/AppIcon.vue'
+import LoadError from '../components/LoadError.vue'
 import PeriodTimeline from '../components/PeriodTimeline.vue'
 import GlossText from '../components/GlossText.vue'
 import EntryDetail from '../components/EntryDetail.vue'
@@ -34,7 +35,7 @@ const PAGE = 100
 const rows = ref([])
 const count = ref(0)
 const loading = ref(false)
-const failed = ref('')
+const failed = ref(null) // { error, reset }: what load() could not do
 const searchInput = ref(null)
 const sentinel = ref(null)
 // as a spreadsheet, the list scrolls by itself below the search; otherwise the page does
@@ -93,7 +94,7 @@ async function load(reset) {
   const seq = ++requestSeq
   const wasShown = rows.value.length > 0
   loading.value = true
-  failed.value = ''
+  failed.value = null
   try {
     const page = await api.get('/entries', { ...listParams(), offset: reset ? 0 : rows.value.length, limit: PAGE })
     if (seq !== requestSeq) return
@@ -101,7 +102,9 @@ async function load(reset) {
     count.value = page.count
     if (reset && wasShown) (asSheet.value ? list.value : window)?.scrollTo(0, 0) // (on the first load, the router puts the page where it was)
   } catch (e) {
-    if (seq === requestSeq) failed.value = e.message
+    if (seq !== requestSeq) return
+    failed.value = { error: e, reset }
+    if (reset) rows.value = [] // they were of other filters
   } finally {
     if (seq === requestSeq) loading.value = false
   }
@@ -520,7 +523,7 @@ watch([selectedId, listTitle], () => {
       </div>
 
       <div class="status">
-        <span class="count" aria-live="polite">{{ loading && !rows.length ? '…' : howMany(count) }}</span>
+        <span class="count" aria-live="polite">{{ (loading || failed) && !rows.length ? '…' : howMany(count) }}</span>
         <SortControl :sorts="SORTS" :sort="effectiveSort" :searching="!!filters.q" @update="(sort) => writeQuery({ sort })" />
         <div class="actions">
           <button ref="filterButton" type="button" class="btn btn-secondary btn-sm filter-button" title="Filter" :aria-expanded="filtersOpen" @click="toggleFilters">
@@ -595,7 +598,7 @@ watch([selectedId, listTitle], () => {
           <p v-if="filterCount">No {{ affixSheet ? 'affix' : 'word' }} matches all of these filters. <button type="button" class="btn-link" @click="openFilters()">Change filters</button> or <button type="button" class="btn-link" @click="clearAll">clear them all</button>.</p>
           <p v-else>Try a different spelling: accents are optional, so <em>bags</em> finds <span class="word-type">{{ oderian('bāgs') }}</span>.</p>
         </div>
-        <div v-if="failed" class="empty error">{{ failed }}</div>
+        <LoadError v-if="failed" v-show="!selectedId && !editing" :error="failed.error" @retry="load(failed.reset)" />
         <div v-if="loading && !rows.length" class="skeleton" style="--lines: 14" role="status" aria-label="Loading"></div>
         <div ref="sentinel" class="sentinel">
           <span v-if="loading && rows.length" role="status"><span class="spinner"></span> Loading more…</span>
@@ -945,7 +948,6 @@ watch([selectedId, listTitle], () => {
   color: var(--color-ink-soft);
   p { margin-top: 0.5rem; }
   .word-type { font-size: 1.125em; }
-  &.error { color: var(--color-danger); }
 }
 .sentinel {
   min-height: 2rem;

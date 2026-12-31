@@ -8,9 +8,10 @@ import { DUSK_HOUR, nightAt, nightDate, nightOf } from '../lib/night.js'
 import { toast } from '../lib/store.js'
 import { oderian, respelled } from '../lib/settings.js'
 import { superscript } from '../lib/format.js'
+import LoadError from '../components/LoadError.vue'
 
 const days = ref(null)
-const error = ref('')
+const error = ref(null)
 const day = ref('')
 const chosen = ref(null)
 const busy = ref(false)
@@ -24,14 +25,16 @@ function nextFree() {
   while (taken.has(d)) d = later(d, 1)
   return d
 }
-onMounted(async () => {
+async function load() {
+  error.value = null
   try {
     days.value = await api.get('/word-of-the-day', { night: tonight() })
     day.value = nextFree()
   } catch (e) {
-    error.value = e.message
+    error.value = e
   }
-})
+}
+onMounted(load)
 
 const findWords = async (q) => (await api.get('/lookup', { q, limit: 12, respelled: respelled.value }))
   .map((r) => ({ value: r.id, label: r.headword + superscript(r.homonym), hint: r.gloss, serif: true, entry: r }))
@@ -71,7 +74,7 @@ const remove = (d) => change(() => api.delete(`/word-of-the-day/${d.date}?night=
   <div class="page">
     <h1 class="title-1">Word of the day</h1>
     <p class="lead">Every day gets a word by itself. Queue one here for a day that should have a particular word. The word changes with the Oderian date, at dusk ({{ DUSK_HOUR }}:00 by each visitor’s clock): that of the 5th is shown from dusk on the 5th until dusk on the 6th.</p>
-    <p v-if="error" class="notice tone-error">{{ error }}</p>
+    <LoadError v-if="error" :error="error" @retry="load" />
     <div v-else-if="!days" class="skeleton" role="status" aria-label="Loading"></div>
     <template v-else>
       <form @submit.prevent="queue">

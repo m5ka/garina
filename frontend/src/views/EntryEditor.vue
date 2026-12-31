@@ -24,6 +24,7 @@ import AddPicker from '../components/AddPicker.vue'
 import AppIcon from '../components/AppIcon.vue'
 import AppModal from '../components/AppModal.vue'
 import EditChip from '../components/EditChip.vue'
+import LoadError from '../components/LoadError.vue'
 import RecordingField from '../components/RecordingField.vue'
 import VarietyPicker from '../components/VarietyPicker.vue'
 import GlossEditor from '../components/GlossEditor.vue'
@@ -38,6 +39,7 @@ const isNew = computed(() => route.name === 'new')
 const form = ref(null)
 const original = ref('')
 const error = ref('')
+const failed = ref(null) // why there is nothing to edit
 const saving = ref(false)
 const previewNotes = ref(false)
 const confirmDelete = ref(false)
@@ -78,11 +80,17 @@ watch(() => (isNew.value ? form.value?.id : null), () => {
 
 async function load() {
   error.value = ''
+  failed.value = null
   if (isNew.value) {
     form.value = blankEntry(route.query.kind === 'affix' ? 'affix' : 'word')
   } else {
-    const entry = await getEntry(route.params.id)
-    form.value = toForm(entry)
+    try {
+      form.value = toForm(await getEntry(route.params.id))
+    } catch (e) {
+      failed.value = e
+      emit('loaded')
+      return
+    }
   }
   showNotes.value = !!form.value.notes
   showReview.value = form.value.needs_review || !!form.value.review_note
@@ -870,6 +878,7 @@ defineExpose({ cancel }) // for Esc in the dialog
       </template>
     </AppModal>
   </div>
+  <div v-else-if="failed" class="failed"><LoadError :error="failed" @retry="load" /></div>
   <div v-else class="loading"><span class="spinner spinner-lg" role="status" aria-label="Loading"></span></div>
 </template>
 
@@ -978,6 +987,9 @@ defineExpose({ cancel }) // for Esc in the dialog
   width: 0.75rem;
   height: 0.75rem;
   margin-left: 0.25rem;
+}
+.failed {
+  padding: 2rem 2.5rem;
 }
 .form-error {
   max-width: none;

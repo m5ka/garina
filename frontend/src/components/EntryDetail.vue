@@ -6,13 +6,14 @@ import { renderInline, renderMarkdown } from '../lib/markdown.js'
 import { captionOf } from '../lib/pictures.js'
 import { withoutMarks } from '../lib/scripts.js'
 import { useRoute, useRouter } from 'vue-router'
-import { api } from '../lib/api.js'
+import { ApiError, api } from '../lib/api.js'
 import { getEntry } from '../lib/entry.js'
 import { store, loadMeta, period, toast } from '../lib/store.js'
 import { linkText, oderian, oderianCaption, oderianForms, rasnas } from '../lib/settings.js'
 import { affixType, formatDate, formatYear, formsWhat, superscript } from '../lib/format.js'
 import ActionMenu from './ActionMenu.vue'
 import AppIcon from './AppIcon.vue'
+import LoadError from './LoadError.vue'
 import VarietyBadge from './VarietyBadge.vue'
 import ChoiceModal from './ChoiceModal.vue'
 import PlayButton from './PlayButton.vue'
@@ -32,11 +33,11 @@ const router = useRouter()
 
 const entry = ref(null)
 const loadedId = ref(null) // (the number of a merged entry leads to another)
-const error = ref('')
+const error = ref(null)
 const revisions = ref(null)
 
 async function load() {
-  error.value = ''
+  error.value = null
   revisions.value = null
   try {
     const { id } = props
@@ -48,7 +49,7 @@ async function load() {
   } catch (e) {
     entry.value = null
     loadedId.value = null
-    error.value = e.status === 404 ? 'This entry does not exist (any more).' : e.message
+    error.value = e.status === 404 ? new ApiError(404, 'This entry does not exist (any more).') : e
     setTitle(e.status === 404 ? 'Entry not found' : 'Error')
   }
 }
@@ -261,7 +262,7 @@ function senseNumbers(pos) {
       The parts of speech of this entry (#{{ entry.id }}) are added to the homonym you choose (#{{ chosen }}), and their etymologies, notes and links are combined. This entry is then removed, and links to it lead to the homonym.
     </ChoiceModal>
 
-    <div v-if="error" class="pad error">{{ error }}</div>
+    <div v-if="error" class="pad"><LoadError :error="error" @retry="load" /></div>
     <div v-else-if="!top" class="pad"><div class="skeleton" style="--lines: 8" role="status" aria-label="Loading"></div></div>
 
     <article v-else class="pad entry-body">
@@ -502,9 +503,6 @@ function senseNumbers(pos) {
 }
 .pad {
   padding: 0.5rem 2.5rem 1.75rem;
-}
-.error {
-  color: var(--color-danger);
 }
 .review {
   max-width: none;

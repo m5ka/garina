@@ -9,15 +9,16 @@ import { linkText } from '../lib/settings.js'
 import { renderArticle } from '../lib/markdown.js'
 import ArticleBody from '../components/ArticleBody.vue'
 import AppIcon from '../components/AppIcon.vue'
+import LoadError from '../components/LoadError.vue'
 
 const route = useRoute()
 const variety = ref(null)
-const error = ref('')
+const error = ref(null)
 
 let seq = 0
 async function load() {
   const mine = ++seq
-  error.value = ''
+  error.value = null
   variety.value = null
   try {
     const found = await api.get(`/varieties/${encodeURIComponent(route.params.slug)}`)
@@ -26,7 +27,7 @@ async function load() {
     setTitle(found.name)
   } catch (e) {
     if (mine !== seq) return
-    error.value = e.message
+    error.value = e
     setTitle(e.status === 404 ? 'Variety not found' : 'Error')
   }
 }
@@ -43,7 +44,7 @@ const rendered = computed(() => renderArticle(variety.value.body, {
   <div class="page">
     <template v-if="error">
       <p class="crumb"><RouterLink :to="{ name: 'about' }">About</RouterLink></p>
-      <p class="gone">{{ error }}</p>
+      <LoadError :error="error" @retry="load" />
     </template>
     <div v-else-if="!variety" class="skeleton" style="--lines: 8" role="status" aria-label="Loading"></div>
     <article v-else>

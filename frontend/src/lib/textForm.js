@@ -17,6 +17,7 @@ export function useTextForm({ what, source, create = '', read, write, check = ()
   const loaded = ref(null) // the text as it was opened
   const original = ref('')
   const error = ref('')
+  const failed = ref(null) // why there is nothing to edit
   const conflict = ref(false)
   const saving = ref(false)
   const pictures = reactive({}) // library pictures by id; null: not there
@@ -27,6 +28,7 @@ export function useTextForm({ what, source, create = '', read, write, check = ()
 
   async function load() {
     error.value = ''
+    failed.value = null
     conflict.value = false
     form.value = null
     const url = source()
@@ -37,7 +39,7 @@ export function useTextForm({ what, source, create = '', read, write, check = ()
       original.value = written()
       loadedAs(loaded.value)
     } catch (e) {
-      error.value = e.message
+      failed.value = e
     }
   }
   watch(source, load, { immediate: true })
@@ -114,5 +116,5 @@ export function useTextForm({ what, source, create = '', read, write, check = ()
     window.removeEventListener('beforeunload', beforeUnload)
     window.removeEventListener('keydown', onKey)
   })
-  return reactive({ form, loaded, error, conflict, saving, dirty, isNew, pictures, save, loadLatest, remove })
+  return reactive({ form, loaded, failed, error, conflict, saving, dirty, isNew, pictures, load, save, loadLatest, remove })
 }

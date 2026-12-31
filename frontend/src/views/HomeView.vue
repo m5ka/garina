@@ -13,6 +13,7 @@ import { grammarLines } from '../lib/rows.js'
 import AppIcon from '../components/AppIcon.vue'
 import EtymologyText from '../components/EtymologyText.vue'
 import GlossText from '../components/GlossText.vue'
+import LoadError from '../components/LoadError.vue'
 import RiverMap from '../components/RiverMap.vue'
 import WorkByline from '../components/WorkByline.vue'
 
@@ -25,15 +26,15 @@ const home = ref(null)
 // the word of the day changes with the Oderian date, at dusk where the visitor is
 const now = useNow()
 const night = computed(() => nightDate(nightAt(now.value)))
-const error = ref('')
+const error = ref(null)
 async function load() {
-  error.value = ''
+  error.value = null
   try {
     const asked = night.value
     const answer = await api.get('/home', { night: asked })
     if (asked === night.value) home.value = answer
   } catch (e) {
-    error.value = e.message
+    error.value = e
   }
 }
 onMounted(load)
@@ -92,7 +93,7 @@ const periods = computed(() => store.meta.periods.map((p) => ({
           <p v-if="word.etymology" class="origin"><EtymologyText :text="word.etymology" :links="word.etymology_links" :external="word.etymology_wiktionary" /></p>
           <p class="grammar"><i>{{ grammarLines(word).join(', ') }}</i><span v-if="period(word.first_period)">{{ period(word.first_period).name }}, since {{ formatYear(period(word.first_period).start_year) }}</span></p>
         </template>
-        <p v-else-if="error" class="grammar">{{ error }} <button type="button" class="btn-link" @click="load">Try again</button></p>
+        <LoadError v-else-if="error" class="failed" :error="error" @retry="load" />
         <p v-else-if="home" class="grammar">The dictionary has no word to show yet.</p>
         <span v-else class="spinner" role="status" aria-label="Loading"></span>
       </section>
@@ -207,6 +208,14 @@ const periods = computed(() => store.meta.periods.map((p) => ({
   max-width: 76rem;
   margin: 0.5rem auto 0;
   padding-inline: 1.25rem;
+}
+.word-of-day .failed { /* on the blue */
+  --color-page: light-dark(#1f3f9f, #2b3a7c);
+  --color-ink: #fff;
+  --color-ink-soft: #ffffffd9;
+  --color-rubric: #fff;
+  --color-accent: #fff;
+  --color-on-accent: var(--color-page);
 }
 .word-of-day {
   grid-column: span 8;

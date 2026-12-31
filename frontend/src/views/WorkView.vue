@@ -11,6 +11,7 @@ import { renderArticle } from '../lib/markdown.js'
 import { KINDS, fileSize } from '../lib/works.js'
 import AppIcon from '../components/AppIcon.vue'
 import ArticleBody from '../components/ArticleBody.vue'
+import LoadError from '../components/LoadError.vue'
 import ReadingPage from '../components/ReadingPage.vue'
 import WorkByline from '../components/WorkByline.vue'
 import WorkPreface from '../components/WorkPreface.vue'
@@ -18,12 +19,12 @@ import WorkPreface from '../components/WorkPreface.vue'
 const PdfReader = defineAsyncComponent(() => import('../components/PdfReader.vue'))
 const route = useRoute()
 const work = ref(null)
-const error = ref('')
+const error = ref(null)
 
 let seq = 0
 async function load() {
   const mine = ++seq
-  error.value = ''
+  error.value = null
   work.value = null
   try {
     const found = await api.get(`/works/${encodeURIComponent(route.params.slug)}`)
@@ -34,7 +35,7 @@ async function load() {
     if (route.hash) document.getElementById(decodeURIComponent(route.hash.slice(1)))?.scrollIntoView()
   } catch (e) {
     if (mine !== seq) return
-    error.value = e.message
+    error.value = e
     setTitle(e.status === 404 ? 'Work not found' : 'Error', 'Works')
   }
 }
@@ -58,7 +59,7 @@ const kind = computed(() => KINDS.find((k) => k.value === work.value.kind))
   <ReadingPage :toc="toc">
     <template v-if="error">
       <p class="crumb"><RouterLink :to="{ name: 'works' }">Works</RouterLink></p>
-      <p class="gone">{{ error }}</p>
+      <LoadError :error="error" @retry="load" />
     </template>
     <div v-else-if="!work" class="skeleton" style="--lines: 8" role="status" aria-label="Loading"></div>
     <template v-else>

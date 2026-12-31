@@ -10,17 +10,18 @@ import { linkText } from '../lib/settings.js'
 import { renderArticle } from '../lib/markdown.js'
 import AppIcon from '../components/AppIcon.vue'
 import ArticleBody from '../components/ArticleBody.vue'
+import LoadError from '../components/LoadError.vue'
 import ReadingPage from '../components/ReadingPage.vue'
 import WorkList from '../components/WorkList.vue'
 
 const route = useRoute()
 const author = ref(null)
-const error = ref('')
+const error = ref(null)
 
 let seq = 0
 async function load() {
   const mine = ++seq
-  error.value = ''
+  error.value = null
   author.value = null
   try {
     const found = await api.get(`/authors/${encodeURIComponent(route.params.slug)}`)
@@ -31,7 +32,7 @@ async function load() {
     if (route.hash) document.getElementById(decodeURIComponent(route.hash.slice(1)))?.scrollIntoView()
   } catch (e) {
     if (mine !== seq) return
-    error.value = e.message
+    error.value = e
     setTitle(e.status === 404 ? 'Author not found' : 'Error', 'Works')
   }
 }
@@ -61,7 +62,7 @@ const toc = computed(() => [
   <ReadingPage :toc="rendered?.toc.length ? toc : []">
     <template v-if="error">
       <p class="crumb"><RouterLink :to="{ name: 'works' }">Works</RouterLink> / <RouterLink :to="{ name: 'authors' }">Authors</RouterLink></p>
-      <p class="gone">{{ error }}</p>
+      <LoadError :error="error" @retry="load" />
     </template>
     <div v-else-if="!author" class="skeleton" style="--lines: 8" role="status" aria-label="Loading"></div>
     <template v-else>

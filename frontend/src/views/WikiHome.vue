@@ -8,18 +8,19 @@ import { store, tagById, toast } from '../lib/store.js'
 import { formatDate } from '../lib/format.js'
 import ArticleList from '../components/ArticleList.vue'
 import AppIcon from '../components/AppIcon.vue'
+import LoadError from '../components/LoadError.vue'
 
 const router = useRouter()
 const home = ref(null)
-const error = ref('')
+const error = ref(null)
 const q = ref('')
 
 async function load() {
-  error.value = ''
+  error.value = null
   try {
     home.value = await api.get('/wiki/home')
   } catch (e) {
-    error.value = e.message
+    error.value = e
   }
 }
 onMounted(load)
@@ -62,7 +63,7 @@ function search() {
       <button type="submit" class="btn btn-secondary btn-icon" aria-label="Search" title="Search"><AppIcon name="Search" /></button>
     </form>
 
-    <p v-if="error" class="error">{{ error }}</p>
+    <LoadError v-if="error" :error="error" @retry="load" />
     <div v-else-if="!home" class="skeleton" style="--lines: 6" role="status" aria-label="Loading"></div>
     <p v-else-if="!home.count" class="quiet">There are no articles yet.</p>
     <div v-else class="columns">
@@ -189,10 +190,6 @@ h2 {
 .quiet {
   margin-top: 1rem;
   color: var(--color-ink-soft);
-}
-.error {
-  margin-top: 1rem;
-  color: var(--color-danger);
 }
 @media (max-width: 56rem) {
   .columns {

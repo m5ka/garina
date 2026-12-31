@@ -9,6 +9,7 @@ import { slugify } from '../lib/slug.js'
 import { renderArticle } from '../lib/markdown.js'
 import ArticleBody from '../components/ArticleBody.vue'
 import AppIcon from '../components/AppIcon.vue'
+import LoadError from '../components/LoadError.vue'
 import MarkdownEditor from '../components/MarkdownEditor.vue'
 
 const route = useRoute()
@@ -18,6 +19,7 @@ const form = ref(null) // { title, slug, translation, wikipedia, body, tags }
 const loaded = ref(null) // the article as it was opened
 const original = ref('')
 const error = ref('')
+const failed = ref(null) // why there is nothing to edit
 const conflict = ref(false)
 const saving = ref(false)
 const pictures = reactive({}) // library pictures by id; null: not there
@@ -30,6 +32,7 @@ const dirty = computed(() => form.value && JSON.stringify(payload()) !== origina
 
 async function load() {
   error.value = ''
+  failed.value = null
   conflict.value = false
   form.value = null
   if (isNew.value) {
@@ -48,7 +51,7 @@ async function load() {
     original.value = JSON.stringify(payload())
     setTitle(`Edit ${a.title}`, 'Encyclopedia')
   } catch (e) {
-    error.value = e.message
+    failed.value = e
   }
 }
 watch(() => `${String(route.name)}/${route.params.slug || ''}`, (key) => { if (/^wiki-(new|edit)\//.test(key)) load() }, { immediate: true })
@@ -165,7 +168,7 @@ function cancel() {
 
 <template>
   <div class="editor" :class="{ wide: preview }">
-    <div v-if="error" class="notice tone-error form-error" role="alert"><strong>{{ form ? 'Not saved' : 'Not found' }}</strong>{{ error }}</div>
+    <div v-if="error" class="notice tone-error form-error" role="alert"><strong>Not saved</strong>{{ error }}</div>
         <div v-if="conflict" class="button-row">
           <a :href="router.resolve({ name: 'wiki-article', params: { slug: loaded.slug } }).href" target="_blank" rel="noopener" class="btn btn-sm">See their version</a>
           <button type="button" class="btn btn-sm" @click="loadLatest">Load the latest version</button>
@@ -232,7 +235,8 @@ function cancel() {
         </section>
       </div>
     </template>
-    <div v-else-if="!error" class="skeleton" style="--lines: 8" role="status" aria-label="Loading"></div>
+    <LoadError v-else-if="failed" :error="failed" @retry="load" />
+    <div v-else class="skeleton" style="--lines: 8" role="status" aria-label="Loading"></div>
   </div>
 </template>
 

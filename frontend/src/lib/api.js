@@ -8,6 +8,9 @@ export class ApiError extends Error {
   }
 }
 
+/** Whether the site is in trouble (no connection, an error of the server), rather than the request at fault. */
+export const isTrouble = (e) => !(e instanceof ApiError) || e.status >= 500
+
 function csrfToken() {
   return document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/)?.[1] ?? ''
 }

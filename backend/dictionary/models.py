@@ -95,9 +95,12 @@ class Entry(models.Model):
         "self", symmetrical=False, blank=True, related_name="derivatives", through="EtymologyLink"
     )
     # Words with the same meaning, one pair at a time. Symmetrical: linking A to B links B to A (and
-    # unlinking too), but says nothing about B's other synonyms: for that, see SynonymGroup.
+    # unlinking too), but says nothing about B's other synonyms: for that, see WordGroup.
     # `manage.py link_synonyms` links entries that share a gloss.
     synonyms = models.ManyToManyField("self", symmetrical=True, blank=True)
+    # Words shown under “See also”: linked just like synonyms, in pairs or by a WordGroup. (Articles
+    # and other sites shown there: SeeAlso.)
+    see_also_entries = models.ManyToManyField("self", symmetrical=True, blank=True)
     notes = models.TextField(blank=True, help_text="Free text shown on the entry page (Markdown).")
     # The word belongs to these varieties, not to the standard language. (What a standard word is in
     # a variety: VarietyForms; a meaning it only has there: Gloss.varieties.)
@@ -153,22 +156,28 @@ class Entry(models.Model):
             )
 
 
-class SynonymGroup(models.Model):
-    """Words that all share one meaning, so each is a synonym of all the others.
+class WordGroup(models.Model):
+    """Words that belong together, so each is linked to all the others: as synonyms (they share one
+    meaning), or under “See also” (the epithets of a god, say). Either can be turned into the other.
 
     An entry can be in several, one for each of its meanings; they are never joined by themselves.
-    A pair in a group needs no link in Entry.synonyms, and a group of fewer than two is deleted
-    (see synonyms.py).
+    A pair in a group needs no link in Entry.synonyms (or Entry.see_also_entries), and a group of
+    fewer than two is deleted (see synonyms.py).
     """
 
-    meaning = models.CharField(max_length=200, blank=True, help_text="The meaning they share, e.g. “window”.")
-    entries = models.ManyToManyField(Entry, related_name="synonym_groups")
+    class Relation(models.TextChoices):
+        SYNONYM = "synonym", "synonyms"
+        SEE_ALSO = "see_also", "see also"
+
+    relation = models.CharField(max_length=10, choices=Relation.choices, default=Relation.SYNONYM, db_index=True)
+    meaning = models.CharField(max_length=200, blank=True, help_text="What they share, e.g. “window”.")
+    entries = models.ManyToManyField(Entry, related_name="word_groups")
 
     class Meta:
         ordering = ["meaning", "id"]
 
     def __str__(self):
-        return self.meaning or f"synonym group {self.pk}"
+        return self.meaning or f"{self.get_relation_display()} group {self.pk}"
 
 
 class EtymologyLink(models.Model):
@@ -580,7 +589,7 @@ class Cognate(models.Model):
 class SeeAlso(models.Model):
     """A link about an entry, shown under “See also”: to an article of the wiki, or to a page on
     another site (a Wikipedia article on the concept, say). Without a label, the article's title or
-    the site's address is shown."""
+    the site's address is shown. (Other words shown there: Entry.see_also_entries and WordGroup.)"""
 
     entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name="see_also")
     label = models.CharField(max_length=200, blank=True)

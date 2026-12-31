@@ -25,7 +25,8 @@ const props = defineProps({
   title: { type: String, default: '' },
   limit: { type: Number, default: 60 },
 })
-const emit = defineEmits(['update:modelValue', 'pick', 'leave']) // leave: a picker lost the focus, with this text in it
+// leave: a picker lost the focus, with this text in it, to this element (if any)
+const emit = defineEmits(['update:modelValue', 'pick', 'leave'])
 
 const uid = useId()
 const inputId = computed(() => props.id || `cb-${uid}`)
@@ -148,11 +149,11 @@ function onKeydown(e) {
     hide()
   }
 }
-function onBlur() {
+function onBlur(e) {
   // a click in the list keeps the focus (pointerdown is prevented there)
   hide()
   // (still the active element: the whole window lost the focus)
-  if (props.clearOnPick && document.activeElement !== input.value) emit('leave', current.value)
+  if (props.clearOnPick && document.activeElement !== input.value) emit('leave', current.value, e.relatedTarget)
   if (props.separator) {
     const tidy = parts.value.map((p) => p.trim()).filter(Boolean).join(`${props.separator} `)
     if (tidy !== text.value) {
@@ -161,7 +162,8 @@ function onBlur() {
     }
   }
 }
-defineExpose({ focus: () => input.value?.focus() })
+// searchAgain: when `search` now looks elsewhere for the same text
+defineExpose({ focus: () => input.value?.focus(), searchAgain: () => props.search && runSearch() })
 </script>
 
 <template>

@@ -99,4 +99,14 @@ test('synonyms: pairs and groups are kept apart, and only added words are sent',
   const payload = toPayload(form, { gendered_pos: [], verbal_pos: [], stemmed_pos: [] })
   assert.deepEqual(payload.synonym_ids, [1])
   assert.deepEqual(payload.synonym_groups, [{ id: 5, meaning: 'x', add_ids: [] }])
+  assert.deepEqual([payload.see_also_entry_ids, payload.see_also_groups], [[], []])
+})
+
+test('words under “See also” are sent like synonyms, apart from the links', () => {
+  const link = (id, direct) => ({ id, headword: `w${id}`, homonym: null, gloss: '', direct })
+  const form = toForm({ ...entry([gloss('x')]), see_also: [{ label: '', url: 'https://a.org', article: null }],
+    see_also_entries: [link(1, true), link(2, false)], see_also_groups: [{ id: 5, meaning: 'names', entries: [link(2)] }] })
+  const payload = toPayload(form, { gendered_pos: [], verbal_pos: [], stemmed_pos: [] })
+  assert.deepEqual([payload.see_also_entry_ids, payload.see_also_groups, payload.see_also.length], [[1], [{ id: 5, meaning: 'names', add_ids: [] }], 1])
+  assert.deepEqual([payload.synonym_ids, payload.synonym_groups], [[], []])
 })

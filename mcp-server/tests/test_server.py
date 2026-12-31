@@ -24,6 +24,7 @@ ENTRY = {
     "synonyms": [], "homonyms": [], "derivatives": [{**LINK, "id": 100 + n, "derived": None} for n in range(60)],
     "borrowings": [], "cognates": [], "roots": [], "notes": "",
     "see_also": [{"label": "", "url": "", "article": {"id": 1, "slug": "dogs", "title": "Dogs"}}],
+    "see_also_entries": [{**LINK, "direct": True}],
     "parts_of_speech": [{
         "pos": "noun", "gender": "masculine", "transitivity": "", "stem": "", "inflection_notes": "", "glosses": [{
             **GLOSS, "note": "", "origin": "", "labels": [{"name": "poetic", "kind": "register"}], "tags": [7],
@@ -94,6 +95,7 @@ class ToolTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(entry["parts_of_speech"][0]["meanings"][0]["citations"],
                          [{"text": "qān lātrat", "date": "c. 150 BC", "source": "Dog stele", "locator": "line 2"}])
         self.assertEqual(entry["see_also"], [{"title": "Dogs", "slug": "dogs"}])
+        self.assertEqual([e["id"] for e in entry["see_also_words"]], [13])
         self.assertNotIn("SECRET", text)
         self.assertNotIn("review", text)
 

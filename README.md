@@ -22,7 +22,8 @@ Entry            one etymology (homonyms with different origins are separate ent
 │                words in other languages in it (latin professor) link to Wiktionary pages
 ├─ Borrowing     borrowed from / calque of a Language (agk, latin, romani …; renamable, mergeable)
 ├─ synonyms      other entries with the same meaning, linked one by one (both ways)
-├─ SynonymGroup  words that all share one meaning: each is a synonym of all the others
+├─ see also      other entries, linked the same way as synonyms; and SeeAlso: articles and other sites
+├─ WordGroup     words that belong together, as synonyms or under “See also”: each is linked to all the others
 ├─ Cognate       a related word in another Language (Proto-Celtic *abūl ↳ Welsh afal), linked to Wiktionary
 ├─ date_added    the date the word was coined (from the sheets' “deinas” column)
 └─ PartOfSpeech  aktis, plus gender (nouns…) or transitivity (verbs), stem (qrtus), irregular forms (nsaditis)
@@ -341,6 +342,7 @@ What the importer does:
   In the editor, *+ Synonym* finds words and groups (listed first) by spelling or by meaning, and
   *Make a group…* turns words linked one by one into a group. *Leave group* takes out only the word
   being edited. *Find synonyms* joins the groups and links the words with the same meaning.
+  *Move to see also* turns a group into one under “See also” (below), for every word in it.
 
   For the whole dictionary there is `manage.py link_synonyms` (`--dry-run` to see the result first):
   entries with a gloss that reads the same (ignoring case and spacing) are linked, except words
@@ -348,6 +350,12 @@ What the importer does:
   only adds, so a link removed by hand comes back if the glosses still match when it is run again.
   `--convert` links nothing new: it only makes groups of words that are all linked to each other
   already.
+- **See also** has other words, linked exactly like synonyms (both ways, one by one or in groups), and
+  links to encyclopedia articles and other sites. In the editor, the dropdown of *+ See also* says
+  what to add: an *Entry* (or a group), a *Link* (an address, or the title of an article), or a page on
+  the English *Wikipedia* or *Wiktionary* by its title, which is saved as an ordinary link. *Move to
+  synonyms* turns a group into a synonym group. *Find synonyms* and `link_synonyms` leave out words
+  linked here: an editor decided they are no synonyms (the epithets of a god, say).
 - **Topics for many words at once**: *Add a topic to many words* (in the “⋯” menu of the Topics & labels page, for editors) takes a
   pasted list of headwords (one per line, up to 5000), shows what it matched (not found, matched
   ignoring accents, homonyms, words with several meanings), then adds the topic to every top-level
@@ -501,7 +509,7 @@ of the encyclopedia. (In the code and in addresses it is called wiki.)
   ```
 
 - **Categories** are the dictionary's topics (Topics & labels page).
-- **From entries**: “See also” in the entry editor takes articles as well as links to other sites;
+- **From entries**: “See also” in the entry editor takes articles (under *Link*) as well as words and links to other sites;
   the article lists those entries under “In the dictionary”.
 - **Link previews** show the article's first paragraph and first picture.
 - Every save and deletion is kept in `ArticleRevision`. Visitors see recent activity without names

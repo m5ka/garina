@@ -190,7 +190,7 @@ const hasSide = computed(() => waiting.value || hasEtymology.value || !!(entry.v
 // Below its meanings: the words and pages it belongs with.
 const hasRelated = computed(() => {
   const e = entry.value
-  return !!(e.synonyms?.length || e.homonyms.length || e.see_also?.length || e.derivatives.length)
+  return !!(e.synonyms?.length || e.homonyms.length || e.see_also?.length || e.see_also_entries?.length || e.derivatives.length)
 })
 // the longest stretch of the headword that cannot be broken: its size follows from it
 const longestPart = computed(() => Math.max(...top.value.headword.split(/\s+/).map((w) => w.length)))
@@ -234,7 +234,7 @@ function senseNumbers(pos) {
       @close="choosing = ''"
       @choose="split"
     >
-      The part of speech you choose moves, with its meanings, to a new entry <strong>{{ oderian(entry.headword) }}</strong>. Notes, see-also links and derived terms stay here.
+      The part of speech you choose moves, with its meanings, to a new entry <strong>{{ oderian(entry.headword) }}</strong>. Notes, links to other pages and derived terms stay here.
       <template #more>
         <fieldset>
           <legend class="label">Etymology of the new entry</legend>
@@ -371,9 +371,10 @@ function senseNumbers(pos) {
               <h3 class="block-title">Homonyms <span class="count">{{ entry.homonyms.length }}</span></h3>
               <div class="chips"><EntryLinkChip v-for="d in entry.homonyms" :key="d.id" :link="d" /></div>
             </section>
-            <section v-if="entry.see_also?.length" class="part">
+            <section v-if="entry.see_also?.length || entry.see_also_entries?.length" class="part">
               <h3 class="block-title">See also</h3>
-              <ul class="see-also">
+              <div v-if="entry.see_also_entries?.length" class="chips"><EntryLinkChip v-for="d in entry.see_also_entries" :key="d.id" :link="d" /></div>
+              <ul v-if="entry.see_also?.length" class="see-also">
                 <li v-for="(l, i) in entry.see_also" :key="i">
                   <template v-if="l.article">
                     <RouterLink :to="{ name: 'wiki-article', params: { slug: l.article.slug } }">{{ l.label || l.article.title }}</RouterLink>
@@ -426,6 +427,9 @@ function senseNumbers(pos) {
   display: flex;
   flex-direction: column;
   gap: 0.375rem;
+}
+.chips + .see-also {
+  margin-top: 0.625rem;
 }
 .see-also a {
   color: var(--color-link);

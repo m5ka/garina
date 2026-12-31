@@ -204,6 +204,7 @@ def full_entry(entry: dict, meta: dict) -> dict:
             else compact(title=s["label"], url=s["url"])
             for s in entry["see_also"]
         ],
+        see_also_words=links(entry["see_also_entries"]),
         notes=entry["notes"],
     )
 
@@ -288,7 +289,7 @@ async def search_words(
 @mcp.tool(title="Read an entry", annotations=READ_ONLY, structured_output=False)
 async def get_entry(entry_id: Annotated[EntryId, Field(description="The id of an entry, from search_words")]) -> str:
     """Everything the dictionary says about one word or affix: all meanings with their periods, examples and citations, grammar,
-    irregular forms, etymology, cognates, derived words, synonyms and notes."""
+    irregular forms, etymology, cognates, derived words, synonyms, words and pages to see also, and notes."""
     meta = await api.meta()
     entry = await api.get(f"/entries/{entry_id}", missing=f"There is no entry with the id {entry_id}.")
     return as_json(full_entry(entry, meta))

@@ -1,5 +1,5 @@
 import { splitForms } from './format.js'
-import { groupToForm } from './synonyms.js'
+import { groupToForm } from './wordGroups.js'
 // Converting between the API's entry shape and the editor's form state.
 
 let seq = 0
@@ -48,12 +48,12 @@ export function newPos(pos = 'noun') {
 export const newVarietyForms = ({ id, name }, forms = '') => ({ variety_id: id, variety: name, forms })
 
 // a link to another page, or to an article of the encyclopedia ({ id, slug, title })
-export const newSeeAlso = (article = null, url = '') => ({ _key: key(), _open: !article, label: '', url, article })
+export const newSeeAlso = (article = null, url = '', label = '') => ({ _key: key(), _open: !article, label, url, article })
 
 export function blankEntry(kind = 'word') {
   return {
     id: '', // new entries only: a chosen number (#id); empty = the next free one
-    kind, headword: '', recording: null, forms: '', variety_forms: [], varieties: [], etymology: '', etymology_links: [], roots: [], synonyms: [], synonym_groups: [], borrowings: [], cognates: [], see_also: [], notes: '',
+    kind, headword: '', recording: null, forms: '', variety_forms: [], varieties: [], etymology: '', etymology_links: [], roots: [], synonyms: [], synonym_groups: [], borrowings: [], cognates: [], see_also: [], see_also_entries: [], see_also_groups: [], notes: '',
     date_added: new Date().toISOString().slice(0, 10),
     needs_review: false, review_note: '', parts_of_speech: [newPos()],
   }
@@ -104,6 +104,8 @@ export function toForm(entry) {
     borrowings: entry.borrowings.map((b) => ({ _key: key(), language: b.language, kind: b.kind })),
     cognates: cognatesToForm(entry.cognates || []),
     see_also: (entry.see_also || []).map((l) => ({ _key: key(), _open: false, label: l.label, url: l.url, article: l.article || null })),
+    see_also_entries: (entry.see_also_entries || []).filter((l) => l.direct !== false),
+    see_also_groups: (entry.see_also_groups || []).map(groupToForm),
     updated_at: entry.updated_at, // sent back, so a save over someone else's newer one is refused
     notes: entry.notes, date_added: entry.date_added || '', needs_review: entry.needs_review,
     review_note: entry.review_note,
@@ -153,6 +155,8 @@ function glossToPayload(g) {
   }
 }
 
+const groupToPayload = (g) => ({ id: g.id, meaning: g.meaning.trim(), add_ids: g.added })
+
 export function toPayload(form, meta) {
   return {
     kind: form.kind, headword: form.headword.trim(), recording_id: form.recording?.id ?? null, forms: splitForms(form.forms),
@@ -163,7 +167,7 @@ export function toPayload(form, meta) {
     etymology_compare_ids: form.etymology_links.filter((l) => !l.derived).map((l) => l.id),
     root_ids: form.roots.map((r) => r.id),
     synonym_ids: form.synonyms.map((l) => l.id),
-    synonym_groups: form.synonym_groups.map((g) => ({ id: g.id, meaning: g.meaning.trim(), add_ids: g.added })),
+    synonym_groups: form.synonym_groups.map(groupToPayload),
     borrowings: form.borrowings.filter((b) => b.language.trim()).map((b) => ({ language: b.language.trim(), kind: b.kind })),
     // parents before children; a row without a form is left out (with anything under it)
     cognates: (() => {
@@ -181,6 +185,8 @@ export function toPayload(form, meta) {
     })(),
     see_also: (form.see_also || []).filter((l) => l.article || l.url.trim())
       .map((l) => ({ label: l.label.trim(), url: l.url.trim(), article_id: l.article?.id ?? null })),
+    see_also_entry_ids: form.see_also_entries.map((l) => l.id),
+    see_also_groups: form.see_also_groups.map(groupToPayload),
     base_updated_at: form.updated_at || null,
     date_added: form.date_added || null, needs_review: form.needs_review, review_note: form.review_note,
     parts_of_speech: form.parts_of_speech.map((p) => ({

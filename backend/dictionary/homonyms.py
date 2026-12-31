@@ -12,7 +12,7 @@ from django.utils import timezone
 from . import recordings
 from .models import Borrowing, Entry, EntryRoot, EtymologyLink, Gloss, Revision, Variety, VarietyForms, WordOfDay
 from .services import MAX_GLOSSES, EntryGone, ValidationFailed, _json_safe, entry_queryset, serialize_entry
-from .synonyms import delete_small_groups, drop_covered_pairs, gloss_key, members
+from .synonyms import PAIRS, delete_small_groups, drop_covered_pairs, gloss_key, members
 from .synonyms import touch as _touch
 
 MAX_PARTS = 20  # parts of speech in one entry, as in schemas.EntryIn
@@ -55,8 +55,9 @@ def split_entry(entry_id: int, pos_id: int, *, etymology: str = "copy", user) ->
     With etymology="copy", the new entry starts with a copy of the origin (etymology, links,
     languages, roots, cognates), as the importer only joins rows with the same etymology. With
     "derived", it is formed from the entry instead: its etymology is just the headword, linked to
-    the entry, and the origin stays there. Synonyms and synonym groups follow the meaning they
-    share. Notes, see-also links and the words derived from the entry stay with it.
+    the entry, and the origin stays there. Synonyms, words under “See also” and groups follow the
+    meaning they share. Notes, links to articles and sites, and the words derived from the entry
+    stay with it.
     """
     with transaction.atomic():
         entry = Entry.objects.filter(pk=entry_id).first()
@@ -89,13 +90,14 @@ def split_entry(entry_id: int, pos_id: int, *, etymology: str = "copy", user) ->
             _copy_origin(entry, new)
 
         moved, left = _meanings(part_of_speech=pos), _meanings(part_of_speech__entry=entry)
-        for synonym in entry.synonyms.all():
-            shared = _meanings(part_of_speech__entry=synonym)
-            if shared & moved:
-                new.synonyms.add(synonym)
-                if not shared & left:
-                    entry.synonyms.remove(synonym)
-                _touch([synonym.pk])
+        for pairs in PAIRS.values():
+            for other in getattr(entry, pairs).all():
+                shared = _meanings(part_of_speech__entry=other)
+                if shared & moved:
+                    getattr(new, pairs).add(other)
+                    if not shared & left:
+                        getattr(entry, pairs).remove(other)
+                    _touch([other.pk])
         _split_groups(entry, new, moved, left)
 
         entry.updated_by = user
@@ -107,17 +109,17 @@ def split_entry(entry_id: int, pos_id: int, *, etymology: str = "copy", user) ->
 
 
 def _split_groups(entry: Entry, new: Entry, moved: set[str], left: set[str]) -> None:
-    """Put a split-off entry in the synonym groups for the meanings it took along; the entry stays
+    """Put a split-off entry in the groups for the meanings it took along; the entry stays
     in those it still has the meaning of, and in those whose meaning is in neither."""
-    for group in list(entry.synonym_groups.all()):
+    for group in list(entry.word_groups.all()):
         others = members([group.pk]) - {entry.pk}
         shared = {gloss_key(group.meaning)} - {""}
         if not shared:  # it doesn't say: what all the others have in common
             shared = set.intersection(*(_meanings(part_of_speech__entry=pk) for pk in others)) if others else set()
         if shared & moved:
-            new.synonym_groups.add(group)
+            new.word_groups.add(group)
             if not shared & left:
-                entry.synonym_groups.remove(group)
+                entry.word_groups.remove(group)
             _touch(others)
 
 
@@ -125,7 +127,7 @@ def merge_entry(entry_id: int, into_id: int, *, user) -> Entry:
     """Move everything of an entry into its homonym, and delete it → the homonym.
 
     Nothing is lost: what both have is joined, and links to the entry (from etymologies, synonyms,
-    notes, wiki articles, pages, works and their authors) lead to the homonym instead.
+    “See also”, notes, wiki articles, pages, works and their authors) lead to the homonym instead.
     """
     from library.services import relink_entry as relink_texts  # these import this app
     from wiki.services import relink_entry
@@ -178,13 +180,14 @@ def merge_entry(entry_id: int, into_id: int, *, user) -> Entry:
         into.save()
 
         _move_etymology_links(entry, into)
-        synonyms = list(entry.synonyms.exclude(pk=into.pk))
-        into.synonyms.remove(entry)
-        into.synonyms.add(*synonyms)
-        _touch([s.pk for s in synonyms])
-        groups = list(entry.synonym_groups.values_list("pk", flat=True))
+        for pairs in PAIRS.values():
+            others = list(getattr(entry, pairs).exclude(pk=into.pk))
+            getattr(into, pairs).remove(entry)
+            getattr(into, pairs).add(*others)
+            _touch([o.pk for o in others])
+        groups = list(entry.word_groups.values_list("pk", flat=True))
         _touch(members(groups) - {entry.pk, into.pk})
-        into.synonym_groups.add(*groups)
+        into.word_groups.add(*groups)
         _move_rows(entry.borrowings.all(), into.borrowings.all(), into, lambda b: (b.language_id, b.kind))
         _move_rows(entry.root_links.all(), into.root_links.all(), into, lambda r: r.root_id)
         _move_rows(entry.see_also.all(), into.see_also.all(), into, lambda s: (s.url, s.article_id))
@@ -206,7 +209,7 @@ def merge_entry(entry_id: int, into_id: int, *, user) -> Entry:
 
         entry.delete()
         delete_small_groups()
-        drop_covered_pairs(into.synonym_groups.values_list("pk", flat=True))
+        drop_covered_pairs(into.word_groups.values_list("pk", flat=True))
         recordings.delete_unused({entry.recording_id})
         into.refresh_search()
         return _record(into.pk, "merged", user)

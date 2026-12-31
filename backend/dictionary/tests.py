@@ -931,19 +931,19 @@ class SynonymGroupTests(SignedInEditor, TestCase):
         self.assertEqual((self.words(a), self.words(b), self.words(c)), (["b"], ["a", "c", "d"], ["b", "d"]))
 
     def test_a_group_of_one_is_deleted(self):
-        from dictionary.models import SynonymGroup
+        from dictionary.models import WordGroup
 
         a, b, c = (self.entry(w, "window") for w in "abc")
         group = self.group(a, b)
         self.save(a, synonym_groups=[])
-        self.assertFalse(SynonymGroup.objects.exists())
+        self.assertFalse(WordGroup.objects.exists())
         r = self.save(c, 400, synonym_groups=[{"id": group["id"], "meaning": "window"}])
         self.assertIn("no longer exists", r["detail"])
         self.save(a, synonym_groups=[{"meaning": "alone"}])  # needs another word
-        self.assertFalse(SynonymGroup.objects.exists())
+        self.assertFalse(WordGroup.objects.exists())
         self.group(a, b)
         self.client.delete(f"/api/entries/{b['id']}")
-        self.assertFalse(SynonymGroup.objects.exists())
+        self.assertFalse(WordGroup.objects.exists())
         self.assertEqual(self.get(a)["synonym_groups"], [])
 
     def test_homonyms_in_a_group_are_not_synonyms(self):
@@ -1017,6 +1017,69 @@ class SynonymGroupTests(SignedInEditor, TestCase):
         run()
         self.assertEqual((self.pairs(), self.words(a), self.words(y)), (0, ["b", "c", "d"], ["x", "z"]))
         self.assertIn("Would link 0 pairs, make 0 groups and add to 0", run("--dry-run"))
+
+    def see(self, e):
+        return [s["headword"] for s in self.get(e)["see_also_entries"]]
+
+    def test_words_under_see_also_work_like_synonyms(self):
+        a, b, c, d = (self.entry(w, "window") for w in "abcd")
+        self.save(a, see_also_entry_ids=[b["id"], d["id"], a["id"]])
+        self.assertEqual((self.see(a), self.see(b), self.words(a)), (["b", "d"], ["a"], []))
+        before = self.get(b)["updated_at"]
+        out = self.save(a, see_also_groups=[{"meaning": "names", "add_ids": [b["id"], c["id"]]}])
+        group = out["see_also_groups"][0]
+        self.assertEqual((group["meaning"], [e["headword"] for e in group["entries"]]), ("names", ["b", "c"]))
+        self.assertEqual([s["direct"] for s in out["see_also_entries"]], [False, False, True])  # a ~ b is covered
+        self.assertEqual((self.see(b), self.see(c), self.words(c)), (["a", "c"], ["a", "b"], []))
+        self.save(b, 409, base_updated_at=before)
+        # not synonyms: not listed, found or suggested as such
+        self.assertEqual(self.client.get("/api/entries", {"synonyms": True}).json()["items"], [])
+        lookup = lambda **q: self.client.get("/api/synonyms/lookup", {"q": "names", **q})  # noqa: E731
+        self.assertEqual(lookup().json()["groups"], [])
+        self.assertEqual([g["id"] for g in lookup(relation="see_also").json()["groups"]], [group["id"]])
+        self.assertEqual(lookup(relation="nonsense").status_code, 422)
+        # saving only the synonyms leaves these alone, and the other way round
+        self.save(a, synonym_ids=[], synonym_groups=[])
+        self.assertEqual(self.see(a), ["b", "c", "d"])
+        self.save(a, see_also_entry_ids=[], see_also_groups=[])
+        self.assertEqual((self.see(a), self.see(b)), ([], ["c"]))
+
+    def test_converting_a_group(self):
+        a, b, c = (self.entry(w, "window") for w in "abc")
+        group = self.group(a, b, c)
+        self.save(b, see_also_entry_ids=[c["id"]])
+        before = self.get(c)["updated_at"]
+        same = {"id": group["id"], "meaning": "window"}
+        self.save(a, synonym_groups=[], see_also_groups=[same])
+        for e, others in ((a, ["b", "c"]), (b, ["a", "c"]), (c, ["a", "b"])):  # for all its words
+            self.assertEqual((self.see(e), self.words(e)), (others, []))
+        self.assertEqual(Entry.see_also_entries.through.objects.count(), 0)  # b ~ c is in the group now
+        self.save(c, 409, base_updated_at=before)
+        self.save(c, synonym_groups=[same], see_also_groups=[])
+        self.assertEqual((self.words(a), self.see(a)), (["b", "c"], []))
+
+    def test_split_and_merge_with_see_also(self):
+        e = self.entry("alnas", "leaf", "window")
+        b, c = self.entry("b", "window"), self.entry("c", "leaf")
+        self.save(e, see_also_entry_ids=[c["id"]], see_also_groups=[{"meaning": "window", "add_ids": [b["id"]]}])
+        pos = self.get(e)["parts_of_speech"][1]["id"]
+        new = self.client.post(f"/api/entries/{e['id']}/split", {"pos_id": pos}, content_type="application/json").json()
+        self.assertEqual((self.see(new), self.see(e)), (["b"], ["c"]))
+        self.client.post(f"/api/entries/{new['id']}/merge", {"into": e["id"]}, content_type="application/json")
+        self.assertEqual((self.see(e), self.words(e)), (["b", "c"], []))
+
+    def test_command_leaves_see_also_alone(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        a, b, c = (self.entry(w, "window") for w in "abc")
+        self.save(a, see_also_groups=[{"meaning": "window", "add_ids": [b["id"], c["id"]]}])
+        x, y, z = (self.entry(w, "leaf") for w in "xyz")
+        self.save(x, see_also_entry_ids=[y["id"]])
+        call_command("link_synonyms", stdout=StringIO())
+        self.assertEqual((self.words(a), self.see(a)), ([], ["b", "c"]))
+        self.assertEqual((self.words(x), self.words(z)), (["z"], ["x", "y"]))
 
 
 

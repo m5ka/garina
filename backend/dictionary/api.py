@@ -36,11 +36,11 @@ from .homonyms import merge_entry, split_entry
 from .roots import fill_status, root_clash, serialize_roots, starred, start_fill
 from .borrowings import LanguageIndex, detect, language_key
 from .cognates import wiktionary_name
-from .models import Borrowing, Citation, Cognate, Entry, EntryRoot, EtymologyLink, Example, Gloss, Label, Language, PartOfSpeech, Period, Revision, Root, SynonymGroup, Tag, Variety, VarietyForms
+from .models import Borrowing, Citation, Cognate, Entry, EntryRoot, EtymologyLink, Example, Gloss, Label, Language, PartOfSpeech, Period, Revision, Root, Tag, Variety, VarietyForms, WordGroup
 from .schemas import (
     DetectedBorrowing, EntryIdCheck, EntryIn, HomeOut, RootIn, RootOut, EntryLink, EntryOut, EntryPage, LabelIn, LabelOut, LanguageIn,
-    CommonsIn, LanguageMergeIn, LanguageOut, MetaOut, PictureDetailsIn, PictureOut, RecordingOut, RevisionOut, SynonymsFound, TagIn, TagOut, VarietyIn, VarietyOut, VarietyPage,
-    WiktionaryPreview, WordDayIn, WordDaysOut,
+    CommonsIn, LanguageMergeIn, LanguageOut, MetaOut, PictureDetailsIn, PictureOut, RecordingOut, RevisionOut, TagIn, TagOut, VarietyIn, VarietyOut, VarietyPage,
+    WiktionaryPreview, WordDayIn, WordDaysOut, WordsFound,
 )
 from .services import (
     delete_entry, entry_queryset, homonym_numbers, link_summary, save_entry, serialize_entry,
@@ -308,7 +308,8 @@ def filtered_entries(request, f: EntryFilters):
         qs = qs.filter(pk__in=Citation.objects.values("gloss__part_of_speech__entry_id"))
     if f.synonyms:  # symmetrical, so every link has a row from each side; or in a group
         qs = qs.filter(Q(pk__in=Entry.synonyms.through.objects.values("from_entry_id"))
-                       | Q(pk__in=SynonymGroup.entries.through.objects.values("entry_id")))
+                       | Q(pk__in=WordGroup.entries.through.objects.filter(
+                           wordgroup__relation=WordGroup.Relation.SYNONYM).values("entry_id")))
     if f.tag:
         ids = [int(t) for t in _list(f.tag) if t.isdigit()]
         qs = qs.filter(pk__in=entries_with(tags__in=ids))
@@ -794,8 +795,8 @@ class SynonymSuggestIn(Schema):
     exclude_id: int | None = Field(default=None, ge=1, le=2_000_000_000)
 
 
-def _synonyms_found(entries: list[Entry], groups: list[SynonymGroup]) -> dict:
-    """Words and groups that can be added as synonyms, as SynonymsFound."""
+def _words_found(entries: list[Entry], groups: list[WordGroup]) -> dict:
+    """Words and groups that can be added to an entry, as WordsFound."""
     ids = {e.pk for e in entries} | {e.pk for g in groups for e in g.entries.all()}
     full = {e.pk: e for e in entry_queryset().filter(pk__in=ids)}
     numbers = homonym_numbers({e.headword for e in full.values()})
@@ -803,10 +804,11 @@ def _synonyms_found(entries: list[Entry], groups: list[SynonymGroup]) -> dict:
             "groups": serialize_groups(groups, full, numbers)}
 
 
-@router.get("/synonyms/lookup", response=SynonymsFound, auth=editor_auth)
-def lookup_synonyms(request, q: str = "", limit: int = 12, respelled: bool = False):
+@router.get("/synonyms/lookup", response=WordsFound, auth=editor_auth)
+def lookup_synonyms(request, q: str = "", limit: int = 12, respelled: bool = False,
+                    relation: WordGroup.Relation = WordGroup.Relation.SYNONYM):
     """Words by their spelling, then by their meaning (each with the meaning that fits), and the
-    synonym groups for this meaning or with a word spelled so."""
+    groups of this relation (synonyms, or “See also”) for this meaning or with a word spelled so."""
     from .synonyms import groups_for, with_meaning
 
     limit = max(1, min(limit, 50))
@@ -815,20 +817,20 @@ def lookup_synonyms(request, q: str = "", limit: int = 12, respelled: bool = Fal
     ids = [e.pk for e in spelled]
     glosses = dict(with_meaning(text, exclude=ids, limit=limit))
     meant = Entry.objects.in_bulk(glosses)
-    found = _synonyms_found(spelled + [meant[pk] for pk in glosses], groups_for(ids, text))
+    found = _words_found(spelled + [meant[pk] for pk in glosses], groups_for(ids, text, relation=relation))
     for link in found["entries"]:
         link["gloss"] = glosses.get(link["id"], link["gloss"])
     return found
 
 
-@router.post("/synonyms/suggest", response=SynonymsFound, auth=editor_auth)
+@router.post("/synonyms/suggest", response=WordsFound, auth=editor_auth)
 def suggest_synonyms(request, data: SynonymSuggestIn):
     """Entries with a gloss that reads the same as one of these, and synonym groups with that
     meaning (for the editor)."""
     from .synonyms import groups_meaning, suggest
 
     found = suggest(data.texts[:200], kind=data.kind, headword=classical(data.headword.strip()), exclude_id=data.exclude_id)
-    return _synonyms_found(found, groups_meaning(data.texts, kind=data.kind))
+    return _words_found(found, groups_meaning(data.texts, kind=data.kind))
 
 
 @router.post("/etymology/wiktionary", response=list[WiktionaryPreview], auth=editor_auth)

@@ -4,8 +4,12 @@ Two entries are synonyms when one of their glosses reads the same, ignoring case
 final full stop (“stream, brook, small river”). Entries spelled the same are left out (those are
 homonyms, shown as such), as are a word and an affix with the same gloss.
 
-They are linked in pairs (Entry.synonyms) or by a group (SynonymGroup), in which every word is a
+They are linked in pairs (Entry.synonyms) or by a group (WordGroup), in which every word is a
 synonym of every other. A pair that a group covers is not kept as well.
+
+Words under “See also” are linked the same way: in pairs (Entry.see_also_entries) or by a group with
+that relation. What is linked so is not suggested as synonyms, even with the same gloss: an editor
+decided where it belongs.
 """
 
 import re
@@ -16,9 +20,11 @@ from itertools import combinations
 from django.db.models import Count
 from django.utils import timezone
 
-from .models import Entry, Gloss, SynonymGroup
+from .models import Entry, Gloss, WordGroup
 
-MAX_GROUP = 200  # words in one synonym group
+MAX_GROUP = 200  # words in one group
+# where the pairs of each relation are
+PAIRS = {WordGroup.Relation.SYNONYM: "synonyms", WordGroup.Relation.SEE_ALSO: "see_also_entries"}
 
 
 def gloss_key(text: str) -> str:
@@ -61,27 +67,27 @@ def touch(ids) -> None:
 
 def members(group_ids) -> set[int]:
     """The ids of all entries in these groups."""
-    return set(SynonymGroup.entries.through.objects.filter(synonymgroup_id__in=group_ids)
+    return set(WordGroup.entries.through.objects.filter(wordgroup_id__in=group_ids)
                .values_list("entry_id", flat=True))
 
 
 def drop_covered_pairs(group_ids) -> None:
-    """Unlink the pairs of synonyms that these groups make superfluous."""
-    Pair = Entry.synonyms.through
-    for group_id in group_ids:
+    """Unlink the pairs that these groups make superfluous: those of the same relation."""
+    for group_id, relation in WordGroup.objects.filter(pk__in=list(group_ids)).values_list("pk", "relation"):
+        Pair = getattr(Entry, PAIRS[relation]).through
         ids = members([group_id])
         headwords = dict(Entry.objects.filter(pk__in=ids).values_list("pk", "headword"))
         Pair.objects.filter(pk__in=[
             pk for pk, a, b in Pair.objects.filter(from_entry__in=ids, to_entry__in=ids)
             .values_list("pk", "from_entry_id", "to_entry_id")
-            if headwords[a] != headwords[b]  # a group doesn't make homonyms synonyms
+            if headwords[a] != headwords[b]  # a group doesn't link homonyms
         ]).delete()
 
 
 def delete_small_groups() -> None:
-    """A word alone has no synonyms: delete the groups left with fewer than two."""
-    small = SynonymGroup.objects.annotate(size=Count("entries")).filter(size__lt=2)
-    SynonymGroup.objects.filter(pk__in=list(small.values_list("pk", flat=True))).delete()
+    """A word alone is no group: delete the groups left with fewer than two."""
+    small = WordGroup.objects.annotate(size=Count("entries")).filter(size__lt=2)
+    WordGroup.objects.filter(pk__in=list(small.values_list("pk", flat=True))).delete()
 
 
 def meaning_rank(text: str, query: str) -> int | None:
@@ -114,11 +120,11 @@ def with_meaning(query: str, *, exclude=(), limit: int = 12) -> list[tuple[int, 
     return [(entry_id, gloss) for *_, entry_id, gloss in sorted(best.values())[:limit]]
 
 
-def groups_for(entry_ids, query: str, limit: int = 6) -> list[SynonymGroup]:
+def groups_for(entry_ids, query: str, *, relation: str = WordGroup.Relation.SYNONYM, limit: int = 6) -> list[WordGroup]:
     """Groups with this meaning, or with one of these entries, the best first."""
     entry_ids = set(entry_ids)
     found = []
-    for group in SynonymGroup.objects.prefetch_related("entries"):
+    for group in WordGroup.objects.filter(relation=relation).prefetch_related("entries"):
         rank = meaning_rank(group.meaning, query) if len(query.strip()) > 1 else None
         has_entry = any(e.pk in entry_ids for e in group.entries.all())
         if rank is not None or has_entry:
@@ -127,11 +133,12 @@ def groups_for(entry_ids, query: str, limit: int = 6) -> list[SynonymGroup]:
     return [group for *_, group in sorted(found, key=lambda f: f[:3])[:limit]]
 
 
-def groups_meaning(texts: list[str], *, kind: str = "word") -> list[SynonymGroup]:
-    """Groups of words (or affixes) whose meaning reads the same as one of ``texts``."""
+def groups_meaning(texts: list[str], *, kind: str = "word") -> list[WordGroup]:
+    """Synonym groups of words (or affixes) whose meaning reads the same as one of ``texts``."""
     keys = {gloss_key(t) for t in texts} - {""}
-    ids = [pk for pk, meaning in SynonymGroup.objects.values_list("pk", "meaning") if gloss_key(meaning) in keys]
-    return list(SynonymGroup.objects.filter(pk__in=ids, entries__kind=kind).distinct().prefetch_related("entries"))
+    ids = [pk for pk, meaning in WordGroup.objects.filter(relation=WordGroup.Relation.SYNONYM)
+           .values_list("pk", "meaning") if gloss_key(meaning) in keys]
+    return list(WordGroup.objects.filter(pk__in=ids, entries__kind=kind).distinct().prefetch_related("entries"))
 
 
 def suggest(texts: list[str], *, kind: str = "word", headword: str = "", exclude_id: int | None = None):

@@ -15,7 +15,8 @@ import { oderian, respelled } from '../lib/settings.js'
 import { classical } from '../lib/oderian.js'
 import { superscript } from '../lib/format.js'
 import { allGlosses, blankEntry, cognateTree, newCognate, newSeeAlso, newGloss, newPos, newVarietyForms, openInvalid, spanText, toForm, toPayload, validate } from '../lib/editing.js'
-import { addSynonym, joinGroup } from '../lib/synonyms.js'
+import { addWord, isLinked, joinGroup } from '../lib/wordGroups.js'
+import { asUrl, WIKIS, wikiPage } from '../lib/seeAlso.js'
 import { busy as recording } from '../lib/recorder.js'
 import { safeUrl, wiktionaryUrl } from '../lib/wiktionary.js'
 import ActionMenu from '../components/ActionMenu.vue'
@@ -24,10 +25,10 @@ import AppIcon from '../components/AppIcon.vue'
 import AppModal from '../components/AppModal.vue'
 import EditChip from '../components/EditChip.vue'
 import RecordingField from '../components/RecordingField.vue'
-import SynonymsField from '../components/SynonymsField.vue'
 import VarietyPicker from '../components/VarietyPicker.vue'
 import GlossEditor from '../components/GlossEditor.vue'
 import PeriodTimeline from '../components/PeriodTimeline.vue'
+import WordGroupsField from '../components/WordGroupsField.vue'
 
 const emit = defineEmits(['loaded'])
 const route = useRoute()
@@ -150,7 +151,7 @@ const head = ref(null)
 const current = ref('word')
 const sections = computed(() => {
   const f = form.value
-  const related = f.synonyms.length + f.synonym_groups.length + f.cognates.length + f.see_also.length
+  const related = f.synonyms.length + f.synonym_groups.length + f.cognates.length + f.see_also.length + f.see_also_entries.length + f.see_also_groups.length
   const origins = f.etymology_links.length + f.borrowings.length + f.roots.length
   return [
     { id: 'word', label: 'Word' },
@@ -317,7 +318,7 @@ async function addRoot(option) {
   if (root && !form.value.roots.some((r) => r.id === root.id)) form.value.roots.push(root)
 }
 
-// --- synonyms: linked both ways when saved (see SynonymsField)
+// --- synonyms: linked both ways when saved (see WordGroupsField)
 const ownId = computed(() => (isNew.value ? null : Number(route.params.id)))
 function glossTexts(glosses) {
   return glosses.flatMap((g) => [g.text, ...glossTexts(g.subsenses || [])]).filter((t) => t?.trim())
@@ -331,8 +332,9 @@ async function suggestSynonyms() {
       texts: meaningTexts.value, kind: form.value.kind, headword: form.value.headword,
       exclude_id: ownId.value,
     })
-    const joined = found.groups.filter((g) => joinGroup(form.value, g, ownId.value)).length
-    const linked = found.entries.filter((l) => addSynonym(form.value, l)).length // those not in the groups
+    const joined = found.groups.filter((g) => joinGroup(form.value, 'synonym', g, ownId.value)).length
+    // those not in the groups, nor put under “See also” instead
+    const linked = found.entries.filter((l) => !isLinked(form.value, 'see_also', l) && addWord(form.value, 'synonym', l)).length
     const added = [joined && `joined ${plural(joined, 'group', 'groups')}`, linked && `added ${plural(linked, 'synonym', 'synonyms')}`].filter(Boolean).join(', ')
     toast(added ? added[0].toUpperCase() + added.slice(1) : 'No other words with the same meaning', { kind: added ? 'success' : 'info' })
   } catch (e) {
@@ -416,26 +418,33 @@ const cognateActions = (c) => [
   { label: 'Move down', icon: 'ArrowDown', disabled: siblings(c).at(-1) === c, run: () => moveCognate(c, 1) },
   { label: 'Remove', icon: 'TrashCan', danger: true, run: () => removeCognate(c) },
 ]
-// --- see also: links to articles of the encyclopedia and to other sites, with optional labels
-// One field takes both: the title of an article, or an address
-function asUrl(text) {
-  const t = text.trim()
-  if (/^https?:\/\/\S+$/i.test(t)) return t
-  return /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(t) ? `https://${t}` : ''
-}
-const typedAddress = (text) => (asUrl(text) ? { url: asUrl(text) } : null)
+// --- see also: words (see WordGroupsField), and links to articles of the encyclopedia and to other
+// sites, with optional labels. A link is the title of an article, or an address
+const typedAddress = (text) => (asUrl(text) ? { link: { url: asUrl(text) } } : null)
 function addSeeAlso(option) {
-  const row = newSeeAlso(option.article, option.url)
+  const row = newSeeAlso(option.article, option.url, option.label)
   form.value.see_also.push(row)
   if (row._open) openLine(row) // to give the address a label
 }
 async function findArticles(q) {
   const url = asUrl(q)
-  if (url) return [{ value: url, label: `Link to ${shortLink(url)}`, url }]
+  if (url) return [{ value: url, label: `Link to ${shortLink(url)}`, link: { url } }]
   const taken = new Set(form.value.see_also.map((l) => l.article?.id))
   const page = await api.get('/wiki/articles', { q, limit: 12 })
-  return page.items.filter((a) => !taken.has(a.id)).map((a) => ({ value: a.id, label: a.title, hint: a.excerpt.slice(0, 80), article: a }))
+  return page.items.filter((a) => !taken.has(a.id)).map((a) => ({ value: a.id, label: a.title, hint: a.excerpt.slice(0, 80), link: { article: a } }))
 }
+const wikiKind = (wiki, placeholder) => ({
+  value: wiki, label: WIKIS[wiki].name, placeholder, keep: (text) => ({ link: wikiPage(wiki, text) }),
+  search: async (q) => {
+    const link = wikiPage(wiki, q)
+    return [{ value: link.url, label: link.label || shortLink(link.url), hint: shortLink(link.url), link }]
+  },
+})
+const seeAlsoKinds = [
+  { value: 'link', label: 'Link', placeholder: 'https://… or encyclopedia article', search: findArticles, keep: typedAddress },
+  wikiKind('wikipedia', 'title of the page, e.g. Zeus'),
+  wikiKind('wiktionary', 'word, e.g. fenestra#Latin'),
+]
 function moveSeeAlso(l, step) {
   const list = form.value.see_also
   const a = list.indexOf(l)
@@ -764,7 +773,7 @@ defineExpose({ cancel }) // for Esc in the dialog
       <div class="rows">
         <div class="row" :class="{ empty: !form.synonyms.length && !form.synonym_groups.length }">
           <span class="row-label" title="Linked both ways: this word also shows on its synonyms’ pages">Synonyms</span>
-          <SynonymsField :form="form" :entry-id="ownId" :texts="meaningTexts" />
+          <WordGroupsField relation="synonym" :form="form" :entry-id="ownId" :texts="meaningTexts" />
         </div>
 
         <div class="row" :class="{ empty: !form.cognates.length }">
@@ -799,8 +808,8 @@ defineExpose({ cancel }) // for Esc in the dialog
           </div>
         </div>
 
-        <div class="row" :class="{ empty: !form.see_also.length }">
-          <span class="row-label" title="Articles about this word or its concept, in the encyclopedia or elsewhere">See also</span>
+        <div class="row" :class="{ empty: !form.see_also.length && !form.see_also_entries.length && !form.see_also_groups.length }">
+          <span class="row-label" title="Other words, linked both ways like synonyms, and pages about this word or its concept, in the encyclopedia or elsewhere">See also</span>
           <div class="lines">
             <ul v-if="form.see_also.length">
               <li v-for="(l, i) in form.see_also" :key="l._key" :data-line="l._key">
@@ -826,7 +835,7 @@ defineExpose({ cancel }) // for Esc in the dialog
                 </div>
               </li>
             </ul>
-            <AddPicker :label="form.see_also.length ? 'Article or link' : 'See also'" name="Add an article or a link" placeholder="encyclopedia article, or https://…" :search="findArticles" :keep="typedAddress" @pick="addSeeAlso" />
+            <WordGroupsField relation="see_also" :form="form" :entry-id="ownId" :texts="meaningTexts" :link-kinds="seeAlsoKinds" @link="addSeeAlso" />
           </div>
         </div>
       </div>

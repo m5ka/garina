@@ -402,21 +402,23 @@ class EntryLink(Schema):
     derived: bool | None = None  # etymology links: False for a word only compared (“cf. crgān”)
 
 
-class SynonymOut(EntryLink):
-    direct: bool = True  # linked as a pair; False: only by a synonym group both are in
+class RelatedWord(EntryLink):
+    """A synonym, or a word under “See also”."""
+
+    direct: bool = True  # linked as a pair; False: only by a group both are in
 
 
-class SynonymGroupOut(Schema):
+class WordGroupOut(Schema):
     id: int
     meaning: str
     entries: list[EntryLink]  # without the entry it is shown for
 
 
-class SynonymsFound(Schema):
-    """What can be added as a synonym: single words, and groups to join."""
+class WordsFound(Schema):
+    """What can be added as a synonym or under “See also”: single words, and groups to join."""
 
     entries: list[EntryLink]
-    groups: list[SynonymGroupOut]
+    groups: list[WordGroupOut]
 
 
 class EtymologyLinkOut(EntryLink):
@@ -454,13 +456,15 @@ class EntryOut(Schema):
     etymology_links: list[EtymologyLinkOut]
     etymology_wiktionary: list[WiktionaryWord] = []
     # linked as a pair or by a group, each with the meaning it shares with this entry, if any
-    synonyms: list[SynonymOut] = []
-    synonym_groups: list[SynonymGroupOut] = []
+    synonyms: list[RelatedWord] = []
+    synonym_groups: list[WordGroupOut] = []
     derivatives: list[EntryLink]
     homonyms: list[EntryLink]
     borrowings: list[BorrowingOut]
     cognates: list[CognateOut] = []
-    see_also: list[SeeAlsoOut] = []
+    see_also: list[SeeAlsoOut] = []  # articles and other sites
+    see_also_entries: list[RelatedWord] = []  # words, as synonyms
+    see_also_groups: list[WordGroupOut] = []
     roots: list[RootOut] = []
     notes: str
     linked_words: dict[int, list[str]] = {}  # spellings of the entries the notes link to
@@ -502,9 +506,10 @@ class PosIn(Schema):
     glosses: list[GlossIn] = Field(default=[], max_length=200)
 
 
-class SynonymGroupIn(Schema):
-    """A synonym group the entry is in, or joins. Other words can be added, but not removed: they
-    leave a group from their own entry."""
+class WordGroupIn(Schema):
+    """A group of words the entry is in, or joins. Other words can be added, but not removed: they
+    leave a group from their own entry. A synonym group sent as a see-also group becomes one, for
+    all its words, and the other way round."""
 
     id: Id | None = None  # None: a new group, of this entry and add_ids
     meaning: str = Field(default="", max_length=200)
@@ -527,7 +532,10 @@ class EntryIn(Schema):
     root_ids: list[Id] | None = Field(default=None, max_length=20)  # None: leave the roots as they are
     synonym_ids: list[Id] | None = Field(default=None, max_length=200)  # pairs; None: leave them as they are
     # all the groups it is to be in (it leaves the others); None: leave them as they are
-    synonym_groups: list[SynonymGroupIn] | None = Field(default=None, max_length=20)
+    synonym_groups: list[WordGroupIn] | None = Field(default=None, max_length=20)
+    # words under “See also”, the same way
+    see_also_entry_ids: list[Id] | None = Field(default=None, max_length=200)
+    see_also_groups: list[WordGroupIn] | None = Field(default=None, max_length=20)
     borrowings: list[BorrowingIn] = Field(default=[], max_length=50)
     cognates: list[CognateIn] = Field(default=[], max_length=200)
     see_also: list[SeeAlsoIn] | None = Field(default=None, max_length=50)  # None: leave the links as they are

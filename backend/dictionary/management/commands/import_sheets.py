@@ -21,7 +21,7 @@ from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.db import connection, transaction
 
-from dictionary.models import Citation, Entry, Example, Gloss, Label, Language, PartOfSpeech, Period, Revision, SynonymGroup, Tag, Variety
+from dictionary.models import Citation, Entry, Example, Gloss, Label, Language, PartOfSpeech, Period, Revision, Tag, Variety, WordGroup
 from dictionary.borrowings import LanguageIndex
 from dictionary.services import refresh_all_search, relink_etymologies
 from dictionary.text import add_pie_prefix, flatten, gloss_key, label_kind, normalise, parse_gloss_cell, split_forms
@@ -490,7 +490,7 @@ class Command(BaseCommand):
         with transaction.atomic():
             if opts["replace"]:
                 Entry.objects.all().delete()
-                SynonymGroup.objects.all().delete()
+                WordGroup.objects.all().delete()
                 Tag.objects.all().delete()
                 Label.objects.all().delete()
                 reset_ids()

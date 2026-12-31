@@ -498,6 +498,42 @@ class SearchTests(SignedInEditor, TestCase):
         self.word("wadanes", pos="adverb")
         self.assertEqual([w for w, _ in self.find("wadanes")], ["wadanes", "kalam", "wadar", "wadanestis"])
 
+    def exact(self, q, **params):
+        r = self.client.get("/api/words/exact", {"q": q, **params})
+        self.assertEqual(r.status_code, 200, r.content)
+        return [(e["headword"], [m["form"] for m in e["inflected"]]) for e in r.json()]
+
+    def test_exact_words(self):
+        self.word("wadar", "wadanestis", gender="neuter", stem="cons stem")
+        self.word("wadanestis", gender="feminine", stem="i-stem")
+        self.assertEqual(self.exact("wadar"), [("wadar", [])])
+        self.assertEqual(self.exact("Wadanes"), [("wadar", ["wadanes"])])
+        self.assertEqual(self.exact("wadanestis"), [("wadanestis", [])])  # not by a meaning
+        for q in ("wada", "wadane", "thing", "", " ", "-"):
+            with self.subTest(q):
+                self.assertEqual(self.exact(q), [])
+        self.word("wadanes", pos="adverb")
+        self.assertEqual(self.exact("wadanes"), [("wadanes", []), ("wadar", ["wadanes"])])
+
+    def test_exact_words_by_other_forms(self):
+        for headword, forms in [("bāgs", ["bagas", "bāks"]), ("a", ["ak"]), ("kalam", [])]:
+            r = self.client.post("/api/entries", {"headword": headword, "forms": forms, "parts_of_speech": [
+                {"pos": "adverb", "glosses": [{"text": "thing", "first_period": "classical"}]}]}, content_type="application/json")
+            self.assertEqual(r.status_code, 201, r.content)
+        for q, found in [("bagas", ["bāgs"]), ("bāks", ["bāgs"]), ("baks", []), ("A", ["a"]), ("ak", ["a"]), ("ag", [])]:
+            with self.subTest(q):
+                self.assertEqual([w for w, _ in self.exact(q)], found)
+
+    def test_exact_words_have_the_same_long_vowels(self):
+        self.word("waisā", gender="feminine", stem="a-stem")
+        self.assertEqual(self.exact("waisā"), [("waisā", [])])
+        self.assertEqual(self.exact("waisá"), [("waisā", [])])
+        self.assertEqual(self.exact("waisa"), [])
+        self.assertEqual(self.exact("waisām"), [("waisā", ["waisām"])])
+        self.assertEqual(self.exact("waisam"), [])
+        self.assertEqual(self.exact("uaisám"), [])
+        self.assertEqual(self.exact("uaisám", respelled=True), [("waisā", ["waisām"])])
+
     def test_kept_up_to_date(self):
         entry = self.word("fatār", gender="masculine", stem="cons stem")
         pos = PartOfSpeech.objects.get(entry=entry["id"])

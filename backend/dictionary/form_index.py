@@ -5,7 +5,7 @@ keeps them in step), as a search key without accents and in which all spellings 
 form is (“genitive plural”) is not stored, but looked up in the table for the words that were found.
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 from .inflection import BOTH, Withheld, decline
 from .models import InflectedForm, PartOfSpeech
@@ -84,6 +84,15 @@ def entries_with_form(query: str) -> list[int]:
     """The entries that have this very form, not only a part of it."""
     key = form_key(query)
     return list(InflectedForm.objects.filter(key=key).values_list("part_of_speech__entry", flat=True).distinct()) if key else []
+
+
+def exact_forms(table: dict, same: Callable[[str], bool]) -> list[dict]:
+    """As ``matches``, of the forms for which ``same`` holds, even if they look like the word itself."""
+    found: dict[str, list[str]] = {}
+    for form, label in forms_of(table):
+        if same(form) and label not in found.setdefault(form, []):
+            found[form].append(label)
+    return [{"form": form, "labels": labels} for form, labels in found.items()]
 
 
 def matches(p: PartOfSpeech, table: dict, query: str) -> list[dict]:

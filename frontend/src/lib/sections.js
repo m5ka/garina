@@ -4,9 +4,10 @@
 import { api } from './api.js'
 
 export const SECTIONS = {
+  // oderian: its articles are written in Oderian, so their words can be looked up (WordLookup.vue)
   // translated: its articles have a translation of their title, and a page on the English Wikipedia
-  wiki: { key: 'wiki', name: 'Encyclopedia', inText: 'the encyclopedia', article: 'encyclopedia article', translated: true },
-  culture: { key: 'culture', name: 'Culture', inText: 'Culture', article: 'culture article', translated: false },
+  wiki: { key: 'wiki', name: 'Encyclopedia', inText: 'the encyclopedia', article: 'encyclopedia article', translated: true, oderian: true },
+  culture: { key: 'culture', name: 'Culture', inText: 'Culture', article: 'culture article', translated: false, oderian: false },
 }
 
 /** The route of an article → { name, params }. `section` can be left out where `article` says it. */

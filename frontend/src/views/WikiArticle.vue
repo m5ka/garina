@@ -86,7 +86,7 @@ async function loadRevisions() {
       </div>
       <h1 class="title">{{ article.title }}</h1>
       <p v-if="article.translation" class="translation" lang="en">{{ article.translation }}</p>
-      <ArticleBody v-if="article.body" :article="rendered" />
+      <ArticleBody v-if="article.body" :article="rendered" :lookup="section.oderian" />
       <p v-else class="gone">Nothing has been written here yet.</p>
 
       <section v-if="article.entries.length" class="part">

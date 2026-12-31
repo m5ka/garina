@@ -7,7 +7,7 @@ from django.db.models import (
     Case, Count, Exists, F, IntegerField, OuterRef, Q, Subquery, TextField, Value, When,
 )
 from django.db.models.fields.json import KeyTextTransform
-from django.db.models.functions import Coalesce, Left, Length, Lower, NullIf, StrIndex, Substr, TruncMonth
+from django.db.models.functions import Coalesce, Concat, Left, Length, Lower, NullIf, StrIndex, Substr, TruncMonth
 from django.db import IntegrityError, transaction
 from django.conf import settings
 from django.shortcuts import get_object_or_404
@@ -39,7 +39,7 @@ from .cognates import wiktionary_name
 from .inflection import DECLINED
 from .models import Borrowing, Citation, Cognate, Entry, EntryRoot, EtymologyLink, Example, Gloss, Label, Language, PartOfSpeech, Period, Revision, Root, Tag, Variety, VarietyForms, WordGroup
 from .schemas import (
-    DetectedBorrowing, EntryIdCheck, EntryIn, HomeOut, RootIn, RootOut, EntryLink, EntryOut, EntryPage, InflectionPreviewIn, InflectionPreviewOut, LabelIn, LabelOut, LanguageIn,
+    DetectedBorrowing, EntryIdCheck, EntryIn, HomeOut, RootIn, RootOut, EntryLink, EntryOut, EntryPage, EntryRow, InflectionPreviewIn, InflectionPreviewOut, LabelIn, LabelOut, LanguageIn,
     CommonsIn, LanguageMergeIn, LanguageOut, MetaOut, PictureDetailsIn, PictureOut, RecordingOut, RevisionOut, TagIn, TagOut, VarietyIn, VarietyOut, VarietyPage,
     WiktionaryPreview, WordDayIn, WordDaysOut, WordsFound,
 )
@@ -47,7 +47,7 @@ from .services import (
     delete_entry, entry_queryset, homonym_numbers, link_summary, save_entry, serialize_entry,
     serialize_groups, serialize_row, suggest_links,
 )
-from .spelling import caption, classical, f_for_p, loose, loose_column
+from .spelling import caption, classical, f_for_p, loose, loose_column, spellings
 from .text import normalise
 from .varieties import delete_variety, find_variety, save_variety, serialize_varieties, serialize_variety
 
@@ -486,6 +486,47 @@ def list_entries(request, f: Query[EntryFilters]):
             row["needs_review"] = False
         items.append(row)
     return {"count": count, "offset": offset, "items": items}
+
+
+@router.get("/words/exact", response=list[EntryRow])
+def exact_words(request, q: str = "", respelled: bool = False):
+    """The words that are spelled just like this, or have a form that is: for a word met in a text.
+    Unlike in a search, long vowels count (bags is not bāgs), but capitals do not."""
+    def key(text: str) -> str:
+        text = classical(text.strip()).lower()
+        return loose(text) if respelled else text
+
+    word, plain = key(q[:120]), loose(normalise(q[:120]))
+    if not word or not plain:
+        return []
+    # first all that could be it, without accents and in any spelling
+    could_be = Entry.objects.alias(
+        loose_word=loose_column("search_headword"),
+        # “, headword, other form ,”: search_text up to the first meaning, to find whole forms in. (Parts of
+        # them would do too, but “a” is part of nearly every word, and what is found is looked at one by one.)
+        loose_forms=Concat(Value(", "), loose_column(Substr(
+            "search_text", 1, StrIndex(Concat("search_text", Value(" | ")), Value(" | ")))), Value(","), output_field=TextField()),
+    ).filter(
+        Q(loose_word=plain) | Q(loose_forms__contains=f", {plain},") | Q(loose_forms__contains=f", {plain} ")
+        | Q(pk__in=form_index.entries_with_form(q[:120])),
+        kind=Entry.Kind.WORD,
+    )
+    found = []
+    for entry in entry_queryset().filter(pk__in=could_be.values("pk")).order_by("id"):
+        in_varieties = [form for v in entry.variety_forms.all() for form in v.forms]
+        if any(key(s) == word for s in spellings(entry.headword, [*entry.forms, *in_varieties])):
+            found.append((entry, []))
+            continue
+        forms = [m for p in entry.parts_of_speech.all()
+                 for m in form_index.exact_forms(paradigms.table_of(p), lambda form: key(form) == word)]
+        if forms:
+            found.append((entry, forms))
+    found.sort(key=lambda pair: bool(pair[1]))  # the word itself before forms of others
+    numbers = homonym_numbers({entry.headword for entry, _ in found})
+    tags = {t.pk: t for t in Tag.objects.all()}
+    editor = is_editor(request)
+    return [{**row, "inflected": forms, "needs_review": editor and row["needs_review"]}
+            for entry, forms in found for row in [serialize_row(entry, numbers, tags)]]
 
 
 @router.get("/letters", response=dict[str, int])

@@ -4,10 +4,12 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import PictureViewer from './PictureViewer.vue'
+import WordLookup from './WordLookup.vue'
 
 const props = defineProps({
   article: { type: Object, required: true }, // { html, pictures } from renderArticle
   newTab: Boolean, // links open in a new tab (the editor's preview: nothing written is lost)
+  lookup: Boolean, // the text is Oderian: a word selected in it can be looked up
 })
 const router = useRouter()
 const viewing = ref(null)
@@ -35,6 +37,7 @@ function onClick(e) {
   <div>
     <!-- eslint-disable-next-line vue/no-v-html -- sanitised by renderArticle -->
     <div ref="body" class="article-body" @click="onClick" v-html="article.html"></div>
+    <WordLookup v-if="lookup" :text="body" />
     <PictureViewer v-if="viewing !== null" :pictures="article.pictures" :start="viewing" :thumb="(i) => body.querySelector(`a[data-index='${i}']`)" @close="viewing = null" />
   </div>
 </template>

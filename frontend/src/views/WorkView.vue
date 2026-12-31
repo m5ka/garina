@@ -79,7 +79,7 @@ const kind = computed(() => KINDS.find((k) => k.value === work.value.kind))
         <a :href="work.document.url" :download="`${work.slug}.pdf`" class="btn btn-secondary">Download ({{ fileSize(work.document.size) }})&nbsp;<AppIcon name="Download" /></a>
       </p>
       <WorkPreface v-if="preface" :article="preface" />
-      <ArticleBody v-if="work.body" :article="rendered" />
+      <ArticleBody v-if="work.body" :article="rendered" lookup />
       <PdfReader v-if="work.document" :key="work.document.url" class="pdf" :url="work.document.url" :title="work.title" />
       <p v-if="!work.body && !work.document" class="gone">There is nothing to read here yet.</p>
       <footer class="meta">Last edited {{ formatDate(work.updated_at, 'long') }}</footer>

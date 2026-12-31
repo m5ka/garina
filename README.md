@@ -547,6 +547,13 @@ of the encyclopedia. (In the code and in addresses it is called wiki.)
 - `import_sheets --replace` gives entries and topics new numbers, which would break the articles'
   links and categories: with articles in the encyclopedia it refuses without `--discard-app-edits`.
 
+### Looking up words
+
+Selecting a single word in the text of an encyclopedia article or a work shows a button, *Look up*, which opens a small popup
+with that word in the dictionary (`WordLookup.vue`). Only the Oderian text has it: not prefaces, translations of captions,
+code, PDFs or Culture. What counts as a word is in `frontend/src/lib/lookup.js`. Unlike the search, it finds only words spelled exactly
+so, long vowels included, or with a form that is (`/api/words/exact`); if there are none, it links to the dictionary's own search.
+
 ## Culture
 
 Articles in English on the culture of the Oderians, at `/culture`. They work like the encyclopedia's, with the same

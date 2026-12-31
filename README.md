@@ -74,6 +74,13 @@ topics as its categories), linked from entries under “See also”. Articles in
 The site's longer texts are in `backend/library`: `Page` (About, Grammar), `Work` (translations and
 original works) and `Author` (who wrote or translated them). See [Pages and works](#pages-and-works).
 
+## Filtering by typing
+
+In the search of the word list, a filter's name and a colon suggest its values: `topic:fi`, `pos:noun`, `from:latin`, `has:examples`,
+`starts:kal`. The one picked (Enter or a click) becomes a filter, and leaves the search. `:` alone lists all the names. They
+are in `frontend/src/lib/shorthand.js`; the values are those of the “Filter” panel (`columns.js`), which also has the one filter that
+cannot be typed, the date a word was coined.
+
 ## The homepage
 
 `/` (`frontend/src/views/HomeView.vue`) leads to every part of the site; the word list is at `/dictionary`. Links

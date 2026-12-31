@@ -11,9 +11,10 @@ MAX_BODY = 100_000  # characters: a very long article, and well within the uploa
 
 class ArticleSummary(Schema):
     id: int
+    section: str
     slug: str
     title: str
-    translation: str  # the title in English; may be empty
+    translation: str  # the title in English; may be empty (always, on Culture)
     excerpt: str
     tags: list[int]
     created_at: dt.datetime
@@ -41,6 +42,7 @@ class ArticleOut(ArticleSummary):
 
 
 class ArticleIn(Schema):
+    # (translation and wikipedia are only kept in the encyclopedia)
     title: str = Field(max_length=200)
     slug: str = Field(default="", max_length=200)  # empty: made from the title
     translation: str = Field(default="", max_length=200)
@@ -64,7 +66,7 @@ class CategoryCount(Schema):
     count: Annotated[int, Field(ge=1)]
 
 
-class WikiHome(Schema):
+class SectionHome(Schema):
     count: int
     categories: list[CategoryCount]
     recent: list[ArticleSummary]

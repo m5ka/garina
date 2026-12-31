@@ -91,9 +91,9 @@ async function remove(t) {
   const ok = await askConfirm({
     label: 'Delete topic',
     title: `Delete the topic “${t.name}”?`,
-    body: t.gloss_count || t.article_count
-      ? `It will be removed from ${count(t.gloss_count, 'meaning')}`
-        + `${t.article_count ? ` and ${count(t.article_count, 'encyclopedia article')}` : ''}.`
+    body: t.gloss_count || t.article_count || t.culture_count
+      ? `It will be removed from ${[count(t.gloss_count, 'meaning'), t.article_count && count(t.article_count, 'encyclopedia article'),
+        t.culture_count && count(t.culture_count, 'culture article')].filter(Boolean).join(' and ')}.`
       : 'Nothing has this topic.',
     confirmText: 'Delete',
     danger: true,
@@ -186,7 +186,7 @@ async function setKind(l, to) {
     </nav>
 
     <template v-if="!onLabels">
-      <p class="lead">What meanings and encyclopedia articles are about. Choose a topic to see its words.</p>
+      <p class="lead">What meanings and articles are about. Choose a topic to see its words.</p>
       <div class="tools">
         <input v-model="filter" type="search" class="input search" placeholder="Search topics" aria-label="Search topics" autocomplete="off" spellcheck="false" />
         <span v-if="filter.trim()" class="total" role="status">{{ shownTags.length }} of {{ tags.length }}</span>
@@ -199,6 +199,7 @@ async function setKind(l, to) {
           <span class="uses">
             <span>{{ t.gloss_count ? count(t.gloss_count, 'meaning') : 'no meanings' }}</span>
             <RouterLink v-if="t.article_count" :to="{ name: 'wiki-category', params: { name: t.name } }">{{ count(t.article_count, 'article') }}</RouterLink>
+            <RouterLink v-if="t.culture_count" :to="{ name: 'culture-category', params: { name: t.name } }">{{ count(t.culture_count, 'culture article') }}</RouterLink>
           </span>
           <ActionMenu :label="`Actions for ${t.name}`" :items="actionsFor(t)" />
         </li>

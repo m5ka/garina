@@ -1,7 +1,7 @@
 # garina: the Oderian dictionary
 
 A searchable, editable dictionary of Oderian, from Classical Oderian (ca. 600 BC) to Neo-Oderian, with
-the history and grammar of the language, an encyclopedia, and translations and original works.
+the history and grammar of the language, articles on its speakers' culture, an encyclopedia, and translations and original works.
 
 - `backend/`: Django with django-ninja (JSON API at `/api/`, interactive docs at `/api/docs` in development)
 - `frontend/`: Vue 3 + Vite, with its own interface on Tailwind CSS (colours, type and shapes are set in `src/styles/theme.css`)
@@ -40,7 +40,8 @@ An entry's period is the earliest period of its glosses. Periods (classical, bib
 neo) are seeded by a migration.
 
 Beside the entries stands the **encyclopedia** (`backend/wiki`): `Article` (title, address, Markdown text,
-topics as its categories), linked from entries under “See also”. See [The encyclopedia](#the-encyclopedia).
+topics as its categories), linked from entries under “See also”. Articles in English are in a section of their own, **Culture**
+(`Article.section`). See [The encyclopedia](#the-encyclopedia) and [Culture](#culture).
 
 The site's longer texts are in `backend/library`: `Page` (About, Grammar), `Work` (translations and
 original works) and `Author` (who wrote or translated them). See [Pages and works](#pages-and-works).
@@ -367,7 +368,7 @@ What the importer does:
   (headword, its Etruscan spelling, grammar, meanings, period, and the word's first picture).
   The other pages have their own too (`backend/dictionary/previews.py`): articles, works (with
   author, translator, type and status), authors, varieties, About and Grammar show their first words and
-  first picture, or a drawn card with their title without one; the encyclopedia, its categories and
+  first picture, or a drawn card with their title without one; the encyclopedia, Culture, their categories and
   the list of works say what is in them.
   Those apps don't run the page's scripts, so in production Caddy serves `page.html` (written
   by the build: `index.html` with its `<title>` and `<meta>` tags as a template) and fills the
@@ -516,6 +517,20 @@ of the encyclopedia. (In the code and in addresses it is called wiki.)
   or deletions. Articles are in the database, so its backups include them.
 - `import_sheets --replace` gives entries and topics new numbers, which would break the articles'
   links and categories: with articles in the encyclopedia it refuses without `--discard-app-edits`.
+
+## Culture
+
+Articles in English on the culture of the Oderians, at `/culture`. They work like the encyclopedia's, with the same
+Markdown, pictures, topics as categories, “See also” links from entries, history and link previews, but have no
+translation or Wikipedia page.
+
+- An `Article` belongs to one `Section`, `wiki` or `culture`, which is also its address on the site and in the API
+  (`/api/culture/articles` …). Both have the same routes (`backend/wiki/api.py`, `frontend/src/router.js`) and views
+  (`frontend/src/views/Wiki….vue`); what differs is in `frontend/src/lib/sections.js`.
+- Addresses, front page, search, categories and recent activity are each section's own: `/wiki/weles` and
+  `/culture/weles` can both exist. An article cannot be moved to the other section.
+- When editors look for an article to link to, they find those of both.
+- The MCP server does not search Culture; an entry's “See also” gives such an article's address.
 
 ## Pages and works
 

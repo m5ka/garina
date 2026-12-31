@@ -1,6 +1,7 @@
 <script setup>
 // Articles with the start of their text and their categories.
 import { tagById } from '../lib/store.js'
+import { articleRoute } from '../lib/sections.js'
 import { formatDate } from '../lib/format.js'
 
 defineProps({ articles: { type: Array, required: true }, dates: Boolean })
@@ -8,13 +9,13 @@ defineProps({ articles: { type: Array, required: true }, dates: Boolean })
 
 <template>
   <ul class="article-list">
-    <li v-for="a in articles" :key="a.slug">
-      <h3><RouterLink :to="{ name: 'wiki-article', params: { slug: a.slug } }">{{ a.title }}</RouterLink><span v-if="a.translation" class="translation" lang="en">{{ a.translation }}</span></h3>
+    <li v-for="a in articles" :key="a.id">
+      <h3><RouterLink :to="articleRoute(a)">{{ a.title }}</RouterLink><span v-if="a.translation" class="translation" lang="en">{{ a.translation }}</span></h3>
       <p v-if="a.excerpt" class="excerpt">{{ a.excerpt }}</p>
       <p v-if="dates || a.tags.length" class="about">
         <time v-if="dates" :datetime="a.created_at">{{ formatDate(a.created_at) }}</time>
         <template v-for="id in a.tags" :key="id">
-          <RouterLink v-if="tagById(id)" :to="{ name: 'wiki-category', params: { name: tagById(id).name } }">{{ tagById(id).emoji }} {{ tagById(id).name }}</RouterLink>
+          <RouterLink v-if="tagById(id)" :to="{ name: `${a.section}-category`, params: { name: tagById(id).name } }">{{ tagById(id).emoji }} {{ tagById(id).name }}</RouterLink>
         </template>
       </p>
     </li>

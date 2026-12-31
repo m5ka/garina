@@ -8,6 +8,7 @@ import { withoutMarks } from '../lib/scripts.js'
 import { useRoute, useRouter } from 'vue-router'
 import { ApiError, api } from '../lib/api.js'
 import { getEntry } from '../lib/entry.js'
+import { SECTIONS, articleRoute } from '../lib/sections.js'
 import { store, loadMeta, period, toast } from '../lib/store.js'
 import { linkText, oderian, oderianCaption, oderianForms, rasnas } from '../lib/settings.js'
 import { affixType, formatDate, formatYear, formsWhat, superscript } from '../lib/format.js'
@@ -378,8 +379,8 @@ function senseNumbers(pos) {
               <ul v-if="entry.see_also?.length" class="see-also">
                 <li v-for="(l, i) in entry.see_also" :key="i">
                   <template v-if="l.article">
-                    <RouterLink :to="{ name: 'wiki-article', params: { slug: l.article.slug } }">{{ l.label || l.article.title }}</RouterLink>
-                    <span class="site">encyclopedia article</span>
+                    <RouterLink :to="articleRoute(l.article)">{{ l.label || l.article.title }}</RouterLink>
+                    <span class="site">{{ SECTIONS[l.article.section].article }}</span>
                   </template>
                   <template v-else>
                     <a :href="l.url" target="_blank" rel="noopener noreferrer">{{ l.label || siteOf(l.url) }}<AppIcon name="Launch" class="ext" /></a>

@@ -1,0 +1,21 @@
+// The sections of the site with articles: the encyclopedia, in Oderian, and Culture, in English. A
+// section's key is its address (/wiki, /culture), also in the API, and what its routes are called
+// (wiki, wiki-article, wiki-edit …; see router.js). The views Wiki….vue show either.
+import { api } from './api.js'
+
+export const SECTIONS = {
+  // translated: its articles have a translation of their title, and a page on the English Wikipedia
+  wiki: { key: 'wiki', name: 'Encyclopedia', inText: 'the encyclopedia', article: 'encyclopedia article', translated: true },
+  culture: { key: 'culture', name: 'Culture', inText: 'Culture', article: 'culture article', translated: false },
+}
+
+/** The route of an article → { name, params }. `section` can be left out where `article` says it. */
+export const articleRoute = (article, section = article.section) => ({ name: `${section}-article`, params: { slug: article.slug } })
+
+/** Articles of every section with these words, to choose one from. */
+export async function findArticles(q) {
+  const pages = await Promise.all(Object.keys(SECTIONS).map((key) => api.get(`/${key}/articles`, { q, limit: 8 })))
+  return pages.flatMap((page) => page.items)
+}
+/** What tells an article from others in a list to choose from */
+export const articleHint = (a) => [SECTIONS[a.section].name, a.excerpt.slice(0, 80)].filter(Boolean).join(' · ')

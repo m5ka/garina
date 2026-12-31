@@ -480,7 +480,7 @@ def serialize_entry(entry: Entry, *, editor: bool = False) -> dict:
         "cognates": _serialize_cognates(entry),
         "see_also": [
             {"label": s.label, "url": s.url,
-             "article": {"id": s.article.id, "slug": s.article.slug, "title": s.article.title} if s.article else None}
+             "article": {"id": s.article.id, "section": s.article.section, "slug": s.article.slug, "title": s.article.title} if s.article else None}
             for s in entry.see_also.all()
         ],
         "see_also_entries": _serialize_related(entry, entry.see_also_entries.all(), see_also_groups, linked, numbers),

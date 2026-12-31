@@ -146,6 +146,13 @@ def links(entries: list[dict]) -> list[dict]:
     return [link(e) for e in entries[:MAX_LINKED]]
 
 
+def article_link(article: dict) -> dict:
+    """An article under “See also”: get_article reads the encyclopedia's, by slug. One on Culture has only its address."""
+    if article.get("section", "wiki") == "wiki":
+        return compact(title=article["title"], slug=article["slug"])
+    return compact(title=article["title"], url=page_url(f"/{article['section']}/{article['slug']}"))
+
+
 def topics(ids: list[int], meta: dict) -> list[str]:
     by_id = {t["id"]: t["name"] for t in meta["tags"]}
     return [by_id[i] for i in ids if i in by_id]
@@ -200,7 +207,7 @@ def full_entry(entry: dict, meta: dict) -> dict:
         derived_words=links(entry["derivatives"]), derived_words_total=len(entry["derivatives"]),
         synonyms=links(entry["synonyms"]), homonyms=links(entry["homonyms"]),
         see_also=[
-            compact(title=s["article"]["title"], slug=s["article"]["slug"]) if s["article"]
+            article_link(s["article"]) if s["article"]
             else compact(title=s["label"], url=s["url"])
             for s in entry["see_also"]
         ],

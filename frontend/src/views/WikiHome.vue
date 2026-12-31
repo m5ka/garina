@@ -1,16 +1,19 @@
 <script setup>
-// The encyclopedia's front page: how many articles, a random one, the categories, the newest articles
+// The front page of the encyclopedia, and of Culture: how many articles, a random one, the categories, the newest articles
 // and, more quietly, what was changed lately.
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { api } from '../lib/api.js'
 import { store, tagById, toast } from '../lib/store.js'
+import { SECTIONS, articleRoute } from '../lib/sections.js'
 import { formatDate } from '../lib/format.js'
 import ArticleList from '../components/ArticleList.vue'
 import AppIcon from '../components/AppIcon.vue'
 import LoadError from '../components/LoadError.vue'
 
+const route = useRoute()
 const router = useRouter()
+const section = SECTIONS[route.meta.section] // (another section gets another instance: see App.vue)
 const home = ref(null)
 const error = ref(null)
 const q = ref('')
@@ -18,7 +21,7 @@ const q = ref('')
 async function load() {
   error.value = null
   try {
-    home.value = await api.get('/wiki/home')
+    home.value = await api.get(`/${section.key}/home`)
   } catch (e) {
     error.value = e
   }
@@ -33,14 +36,14 @@ const DID = { created: 'added', updated: 'edited', deleted: 'deleted' }
 
 async function random() {
   try {
-    const { slug } = await api.get('/wiki/random')
-    router.push({ name: 'wiki-article', params: { slug } })
+    const { slug } = await api.get(`/${section.key}/random`)
+    router.push(articleRoute({ slug }, section.key))
   } catch (e) {
     toast('No random article', { kind: 'error', subtitle: e.message })
   }
 }
 function search() {
-  router.push({ name: 'wiki-all', query: q.value.trim() ? { q: q.value.trim() } : {} })
+  router.push({ name: `${section.key}-all`, query: q.value.trim() ? { q: q.value.trim() } : {} })
 }
 </script>
 
@@ -48,18 +51,18 @@ function search() {
   <div class="page">
     <header class="head">
       <div>
-        <h1 class="title">Encyclopedia</h1>
+        <h1 class="title">{{ section.name }}</h1>
         <p v-if="home" class="lead">
-          <RouterLink :to="{ name: 'wiki-all' }"><strong>{{ home.count.toLocaleString('en-GB') }}</strong> {{ home.count === 1 ? 'article' : 'articles' }}</RouterLink>
+          <RouterLink :to="{ name: `${section.key}-all` }"><strong>{{ home.count.toLocaleString('en-GB') }}</strong> {{ home.count === 1 ? 'article' : 'articles' }}</RouterLink>
         </p>
       </div>
       <div class="button-row">
-        <RouterLink v-if="store.session.editor" :to="{ name: 'wiki-new' }" class="btn btn-primary">New article&nbsp;<AppIcon name="Add" /></RouterLink>
+        <RouterLink v-if="store.session.editor" :to="{ name: `${section.key}-new` }" class="btn btn-primary">New article&nbsp;<AppIcon name="Add" /></RouterLink>
         <button type="button" class="btn btn-outline" :disabled="!home?.count" @click="random">Random article&nbsp;<AppIcon name="Shuffle" class="shuffle" /></button>
       </div>
     </header>
     <form v-if="home?.count" class="search" role="search" @submit.prevent="search">
-      <input v-model="q" class="input" aria-label="Search the encyclopedia" placeholder="Search the encyclopedia…" autocomplete="off" spellcheck="false" />
+      <input v-model="q" class="input" :aria-label="`Search ${section.inText}`" :placeholder="`Search ${section.inText}…`" autocomplete="off" spellcheck="false" />
       <button type="submit" class="btn btn-secondary btn-icon" aria-label="Search" title="Search"><AppIcon name="Search" /></button>
     </form>
 
@@ -76,7 +79,7 @@ function search() {
           <h2>Categories</h2>
           <ul v-if="categories.length" class="categories">
             <li v-for="c in categories" :key="c.id">
-              <RouterLink :to="{ name: 'wiki-category', params: { name: c.tag.name } }"><span class="emoji" aria-hidden="true">{{ c.tag.emoji }}</span>{{ c.tag.name }}</RouterLink>
+              <RouterLink :to="{ name: `${section.key}-category`, params: { name: c.tag.name } }"><span class="emoji" aria-hidden="true">{{ c.tag.emoji }}</span>{{ c.tag.name }}</RouterLink>
               <span class="n">{{ c.count }}</span>
             </li>
           </ul>
@@ -86,7 +89,7 @@ function search() {
           <h2>Recent activity</h2>
           <ul>
             <li v-for="(a, i) in home.activity" :key="i">
-              <RouterLink v-if="a.slug" :to="{ name: 'wiki-article', params: { slug: a.slug } }">{{ a.title }}</RouterLink><span v-else>{{ a.title }}</span>
+              <RouterLink v-if="a.slug" :to="articleRoute(a, section.key)">{{ a.title }}</RouterLink><span v-else>{{ a.title }}</span>
               {{ DID[a.action] || a.action }}<template v-if="a.user"> by {{ a.user }}</template>, <time :datetime="a.created_at">{{ formatDate(a.created_at) }}</time>
             </li>
           </ul>

@@ -8,10 +8,10 @@ from .models import Article, ArticleRevision, FormerSlug
 
 @admin.register(Article)
 class ArticleAdmin(admin.ModelAdmin):
-    list_display = ("title", "slug", "created_at", "updated_at")
-    list_filter = ("tags",)
+    list_display = ("title", "section", "slug", "created_at", "updated_at")
+    list_filter = ("section", "tags")
     search_fields = ("title", "slug", "search_text")
-    readonly_fields = ("title", "slug", "translation", "wikipedia", "body", "tags", "updated_by", "created_at", "updated_at")
+    readonly_fields = ("section", "title", "slug", "translation", "wikipedia", "body", "tags", "updated_by", "created_at", "updated_at")
 
     def has_add_permission(self, request):
         return False
@@ -19,8 +19,9 @@ class ArticleAdmin(admin.ModelAdmin):
 
 @admin.register(ArticleRevision)
 class ArticleRevisionAdmin(admin.ModelAdmin):
-    list_display = ("title", "action", "user", "created_at")
-    readonly_fields = ("article", "title", "user", "action", "snapshot", "created_at")
+    list_display = ("title", "section", "action", "user", "created_at")
+    list_filter = ("section",)
+    readonly_fields = ("article", "section", "title", "user", "action", "snapshot", "created_at")
 
 
 admin.site.register(FormerSlug)

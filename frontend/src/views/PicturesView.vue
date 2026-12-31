@@ -109,9 +109,10 @@ const textsOf = (p) => [
 function usedBy(p) {
   const n = p.uses.length
   const articles = p.articles?.length
+  const culture = p.culture?.length
   const varieties = p.varieties?.length
   const texts = textsOf(p).length
-  return [n && `${n} ${n === 1 ? 'meaning' : 'meanings'}`, articles && `${articles} encyclopedia ${articles === 1 ? 'article' : 'articles'}`, varieties && `${varieties} ${varieties === 1 ? 'variety' : 'varieties'}`, texts && `${texts} ${texts === 1 ? 'page, work or author' : 'pages, works and authors'}`].filter(Boolean).join(' and ')
+  return [n && `${n} ${n === 1 ? 'meaning' : 'meanings'}`, articles && `${articles} encyclopedia ${articles === 1 ? 'article' : 'articles'}`, culture && `${culture} culture ${culture === 1 ? 'article' : 'articles'}`, varieties && `${varieties} ${varieties === 1 ? 'variety' : 'varieties'}`, texts && `${texts} ${texts === 1 ? 'page, work or author' : 'pages, works and authors'}`].filter(Boolean).join(' and ')
 }
 async function remove(p) {
   const used = usedBy(p)
@@ -296,6 +297,10 @@ const forViewer = computed(() => items.value.map((p) => ({ ...p, caption: p.desc
                 In the encyclopedia:
                 <template v-for="(a, ai) in p.articles" :key="a.slug"><RouterLink :to="{ name: 'wiki-article', params: { slug: a.slug } }">{{ a.title }}</RouterLink>{{ ai < p.articles.length - 1 ? ', ' : '' }}</template>
               </span>
+              <span v-if="p.culture?.length" class="in-articles">
+                On Culture:
+                <template v-for="(a, ai) in p.culture" :key="a.slug"><RouterLink :to="{ name: 'culture-article', params: { slug: a.slug } }">{{ a.title }}</RouterLink>{{ ai < p.culture.length - 1 ? ', ' : '' }}</template>
+              </span>
               <span v-if="p.varieties?.length" class="in-articles">
                 About varieties:
                 <template v-for="(v, vi) in p.varieties" :key="v.slug"><RouterLink :to="{ name: 'variety', params: { slug: v.slug } }">{{ v.title }}</RouterLink>{{ vi < p.varieties.length - 1 ? ', ' : '' }}</template>
@@ -304,7 +309,7 @@ const forViewer = computed(() => items.value.map((p) => ({ ...p, caption: p.desc
                 Pages, works and authors:
                 <template v-for="(t, ti) in textsOf(p)" :key="t.to"><RouterLink :to="t.to">{{ t.title }}</RouterLink>{{ ti < textsOf(p).length - 1 ? ', ' : '' }}</template>
               </span>
-              <span v-if="!p.uses.length && !p.articles?.length && !p.varieties?.length && !textsOf(p).length" class="muted">Not used anywhere.</span>
+              <span v-if="!p.uses.length && !p.articles?.length && !p.culture?.length && !p.varieties?.length && !textsOf(p).length" class="muted">Not used anywhere.</span>
             </p>
           </div>
 

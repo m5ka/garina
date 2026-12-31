@@ -39,7 +39,8 @@ watch(() => connection.lost, (lost) => { if (!lost) start() })
   <AppHeader @settings="settingsOpen = true" @account="accountOpen = true" />
 
   <main id="main" class="min-h-dvh pt-header">
-    <RouterView v-if="store.meta" />
+    <!-- the sections with articles share their views: each starts afresh in the other section -->
+    <RouterView v-if="store.meta" v-slot="{ Component, route }"><component :is="Component" :key="route.meta.section" /></RouterView>
     <div v-else-if="failed" class="mx-auto max-w-[50rem] px-6 py-6"><LoadError :error="failed" @retry="start" /></div>
     <div v-else class="grid h-[60dvh] place-items-center"><span class="spinner spinner-lg" role="status" aria-label="Loading"></span></div>
   </main>

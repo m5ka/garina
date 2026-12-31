@@ -3,6 +3,7 @@ import HomeView from './views/HomeView.vue'
 import LexiconView from './views/LexiconView.vue'
 import { store, loadSession } from './lib/store.js'
 import { FILTER_PARAMS } from './lib/columns.js'
+import { SECTIONS, articleRoute } from './lib/sections.js'
 import { setTitle } from './lib/title.js'
 
 const editorOnly = async (to) => {
@@ -16,11 +17,21 @@ const editorOnly = async (to) => {
     if (to.name === 'authors-new') return { name: 'authors' }
     if (to.name === 'variety-edit') return { name: 'variety', params: { slug: to.params.slug } }
     if (to.name === 'variety-new') return { name: 'about' }
-    if (to.params.slug) return { name: 'wiki-article', params: { slug: to.params.slug } }
-    if (to.name === 'wiki-new') return { name: 'wiki' }
+    if (to.meta.section) return to.params.slug ? articleRoute(to.params, to.meta.section) : { name: to.meta.section }
     return to.params.id ? { name: 'entry', params: { id: to.params.id } } : { name: 'lexicon' }
   }
 }
+
+// A section with articles (see lib/sections.js): wiki, wiki-all, wiki-article …, and the same for culture.
+// The first ones are not addresses an article can have: see RESERVED_SLUGS in backend/wiki/text.py
+const sectionRoutes = ({ key, name }) => [
+  { path: `/${key}`, name: key, component: () => import('./views/WikiHome.vue'), meta: { title: name } },
+  { path: `/${key}/all`, name: `${key}-all`, component: () => import('./views/WikiList.vue') },
+  { path: `/${key}/category/:name`, name: `${key}-category`, component: () => import('./views/WikiList.vue') },
+  { path: `/${key}/new`, name: `${key}-new`, component: () => import('./views/WikiEditor.vue'), beforeEnter: editorOnly },
+  { path: `/${key}/:slug`, name: `${key}-article`, component: () => import('./views/WikiArticle.vue') },
+  { path: `/${key}/:slug/edit`, name: `${key}-edit`, component: () => import('./views/WikiEditor.vue'), beforeEnter: editorOnly },
+].map((route) => ({ ...route, meta: { ...route.meta, section: key } }))
 
 // Going back to a page returns to where it was scrolled, once it has loaded enough to be that long.
 function whenTallEnough(position) {
@@ -67,13 +78,7 @@ export const router = createRouter({
     { path: '/roots', name: 'roots', component: () => import('./views/RootsView.vue'), beforeEnter: editorOnly, meta: { title: 'Roots' } },
     { path: '/word-of-the-day', name: 'word-days', component: () => import('./views/WordDaysView.vue'), beforeEnter: editorOnly, meta: { title: 'Word of the day' } },
     { path: '/languages', name: 'languages', component: () => import('./views/LanguagesView.vue'), beforeEnter: editorOnly, meta: { title: 'Languages' } },
-    // not addresses an article can have: see RESERVED_SLUGS in backend/wiki/text.py
-    { path: '/wiki', name: 'wiki', component: () => import('./views/WikiHome.vue'), meta: { title: 'Encyclopedia' } },
-    { path: '/wiki/all', name: 'wiki-all', component: () => import('./views/WikiList.vue') },
-    { path: '/wiki/category/:name', name: 'wiki-category', component: () => import('./views/WikiList.vue') },
-    { path: '/wiki/new', name: 'wiki-new', component: () => import('./views/WikiEditor.vue'), beforeEnter: editorOnly },
-    { path: '/wiki/:slug', name: 'wiki-article', component: () => import('./views/WikiArticle.vue') },
-    { path: '/wiki/:slug/edit', name: 'wiki-edit', component: () => import('./views/WikiEditor.vue'), beforeEnter: editorOnly },
+    ...Object.values(SECTIONS).flatMap(sectionRoutes),
     // “new” is not an address a variety can have: see RESERVED_SLUGS in backend/dictionary/varieties.py
     { path: '/variety/new', name: 'variety-new', component: () => import('./views/VarietyEditor.vue'), beforeEnter: editorOnly },
     { path: '/variety/:slug', name: 'variety', component: () => import('./views/VarietyView.vue') },

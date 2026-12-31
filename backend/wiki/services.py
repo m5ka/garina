@@ -13,7 +13,7 @@ from dictionary.services import (
 from dictionary.spelling import classical_links, linked_words
 from dictionary.text import normalise
 
-from .models import Article, ArticleRevision, FormerSlug
+from .models import Article, ArticleRevision, FormerSlug, Section
 from .text import RESERVED_SLUGS, excerpt, picture_ids, plain_text, slugify
 from .wikipedia import wikipedia_title, wikipedia_url
 
@@ -25,14 +25,14 @@ def article_queryset():
     return Article.objects.prefetch_related(Prefetch("tags", queryset=Tag.objects.only("id", "name")))
 
 
-def find_article(slug: str) -> Article | None:
-    """The article at an address, or that used to be there."""
-    qs = article_queryset()
+def find_article(slug: str, section: str) -> Article | None:
+    """The article at an address in a section, or that used to be there."""
+    qs = article_queryset().filter(section=section)
     return qs.filter(slug=slug).first() or qs.filter(former_slugs__slug=slug).first()
 
 
 def summary(article: Article) -> dict:
-    return {"id": article.id, "slug": article.slug, "title": article.title,
+    return {"id": article.id, "section": article.section, "slug": article.slug, "title": article.title,
             "translation": article.translation, "excerpt": article.excerpt, "tags": [t.id for t in article.tags.all()],
             "created_at": article.created_at, "updated_at": article.updated_at}
 
@@ -48,16 +48,17 @@ def serialize_article(article: Article) -> dict:
     }
 
 
-def article_counts() -> dict[int, int]:
-    """{topic id: how many articles are in it}"""
-    rows = Article.tags.through.objects.values("tag_id").annotate(n=Count("id"))
+def article_counts(section: str) -> dict[int, int]:
+    """{topic id: how many articles of the section are in it}"""
+    rows = Article.tags.through.objects.filter(article__section=section).values("tag_id").annotate(n=Count("id"))
     return {r["tag_id"]: r["n"] for r in rows}
 
 
-def recent_activity(*, editor: bool) -> list[dict]:
-    """The latest change to each of the articles changed last. Deletions, and who made a change,
+def recent_activity(section: str, *, editor: bool) -> list[dict]:
+    """The latest change to each of the section's articles changed last. Deletions, and who made a change,
     are shown to editors only (as with the dictionary's revisions)."""
     revisions = ArticleRevision.objects.select_related("article", "user").defer("snapshot", "article__body", "article__search_text")
+    revisions = revisions.filter(section=section)
     if not editor:
         revisions = revisions.filter(article__isnull=False)
     out, seen = [], set()
@@ -88,19 +89,20 @@ def _claim_slug(wanted: str, title: str, article: Article) -> str:
     if not slug:
         raise ValidationFailed("Give the article an address: its title has no letters from a to z to make one from.")
     if slug in RESERVED_SLUGS:
-        raise ValidationFailed(f"“{slug}” is used by the encyclopedia itself: choose another address.")
-    taken = Article.objects.filter(slug=slug).exclude(pk=article.pk).first()
+        raise ValidationFailed(f"“{slug}” is used by the site itself: choose another address.")
+    taken = Article.objects.filter(section=article.section, slug=slug).exclude(pk=article.pk).first()
     if taken:
-        raise ValidationFailed(f"There is already an article at /wiki/{slug}: “{taken.title}”. Choose another address.")
+        raise ValidationFailed(f"There is already an article at /{article.section}/{slug}: “{taken.title}”. Choose another address.")
     return slug
 
 
-def save_article(data, *, user, article: Article | None = None) -> Article:
+def save_article(data, *, user, section: str, article: Article | None = None) -> Article:
+    """Save a new article of the section, or changes to one of its articles."""
     title = " ".join(data.title.split())
     if not title:
         raise ValidationFailed("The article needs a title.")
     try:
-        wikipedia = wikipedia_title(data.wikipedia)
+        wikipedia = wikipedia_title(data.wikipedia) if section == Section.WIKI else ""
     except ValueError as e:
         raise ValidationFailed(str(e)) from e
     with transaction.atomic():
@@ -113,11 +115,11 @@ def save_article(data, *, user, article: Article | None = None) -> Article:
                 raise EditConflict(
                     "Someone else saved this article after you opened it. Your changes have not been "
                     "saved yet: reload to see theirs, or save yours over them.")
-        article = article or Article()
+        article = article or Article(section=section)
         old_slug = article.slug
         article.slug = _claim_slug(data.slug, title, article)
         article.title = title
-        article.translation = " ".join(data.translation.split())
+        article.translation = " ".join(data.translation.split()) if section == Section.WIKI else ""
         article.wikipedia = wikipedia
         article.body = classical_links(data.body.replace("\r\n", "\n").strip())
         article.excerpt = excerpt(article.body)
@@ -127,14 +129,14 @@ def save_article(data, *, user, article: Article | None = None) -> Article:
         article.save(force_insert=created, force_update=not created)
 
         # an article's own address goes before one another article used to have
-        FormerSlug.objects.filter(slug=article.slug).delete()
+        FormerSlug.objects.filter(slug=article.slug, article__section=section).delete()
         if old_slug and old_slug != article.slug:
             FormerSlug.objects.create(slug=old_slug, article=article)
 
         article.tags.set(Tag.objects.filter(pk__in=data.tags))
         article.pictures.set(Picture.objects.filter(pk__in=picture_ids(article.body)))
         fresh = article_queryset().get(pk=article.pk)
-        ArticleRevision.objects.create(article=fresh, title=fresh.title, user=user,
+        ArticleRevision.objects.create(article=fresh, section=section, title=fresh.title, user=user,
                                        action="created" if created else "updated", snapshot=_snapshot(fresh))
     return fresh
 
@@ -146,12 +148,12 @@ def relink_entry(old: int, new: int, *, user) -> None:
         if body != article.body:
             article.body, article.updated_by = body, user
             article.save(update_fields=["body", "updated_by", "updated_at"])
-            ArticleRevision.objects.create(article=article, title=article.title, user=user, action="updated",
-                                           snapshot=_snapshot(article))
+            ArticleRevision.objects.create(article=article, section=article.section, title=article.title, user=user,
+                                           action="updated", snapshot=_snapshot(article))
 
 
 def delete_article(article: Article, *, user) -> None:
     with transaction.atomic():
-        ArticleRevision.objects.create(article=None, title=article.title, user=user, action="deleted",
-                                       snapshot=_snapshot(article))
+        ArticleRevision.objects.create(article=None, section=article.section, title=article.title, user=user,
+                                       action="deleted", snapshot=_snapshot(article))
         article.delete()

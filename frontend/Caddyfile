@@ -103,10 +103,12 @@
 		# and a slash at the end make no difference. A page to edit something is there if the thing is.
 		@entry path_regexp entry (?i)^/entry/([0-9]{1,18})(?:/edit)?/?$
 		# (these two before articles, works …: /wiki/all and /works/new are not one)
-		@section path_regexp section (?i)^/(dictionary|wiki|wiki/all|works|authors)/?$
-		@plain path_regexp (?i)^/(?:|new|tags|pictures|roots|word-of-the-day|languages|(?:wiki|works|authors|variety)/new)/?$
+		@section path_regexp section (?i)^/(dictionary|wiki|wiki/all|culture|culture/all|works|authors)/?$
+		@plain path_regexp (?i)^/(?:|new|tags|pictures|roots|word-of-the-day|languages|(?:wiki|culture|works|authors|variety)/new)/?$
 		@category path_regexp category (?i)^/wiki/category/(.+?)/?$
 		@article path_regexp article (?i)^/wiki/([^/]+)(?:/edit)?/?$
+		@culture_category path_regexp culture-category (?i)^/culture/category/(.+?)/?$
+		@culture path_regexp culture (?i)^/culture/([^/]+)(?:/edit)?/?$
 		@work path_regexp work (?i)^/works/([^/]+)(?:/edit)?/?$
 		@author path_regexp author (?i)^/authors/([^/]+)(?:/edit)?/?$
 		@variety path_regexp variety (?i)^/variety/([^/]+)(?:/edit)?/?$
@@ -135,6 +137,8 @@
 		rewrite @plain /page.html
 		rewrite @category /page.html
 		rewrite @article /page.html
+		rewrite @culture_category /page.html
+		rewrite @culture /page.html
 		rewrite @work /page.html
 		rewrite @author /page.html
 		rewrite @variety /page.html

@@ -16,6 +16,7 @@ import { classical } from '../lib/oderian.js'
 import { superscript } from '../lib/format.js'
 import { allGlosses, blankEntry, cognateTree, newCognate, newSeeAlso, newGloss, newPos, newVarietyForms, openInvalid, spanText, toForm, toPayload, validate } from '../lib/editing.js'
 import { addWord, isLinked, joinGroup } from '../lib/wordGroups.js'
+import { SECTIONS, articleHint, articleRoute, findArticles } from '../lib/sections.js'
 import { asUrl, WIKIS, wikiPage } from '../lib/seeAlso.js'
 import { busy as recording } from '../lib/recorder.js'
 import { safeUrl, wiktionaryUrl } from '../lib/wiktionary.js'
@@ -426,7 +427,7 @@ const cognateActions = (c) => [
   { label: 'Move down', icon: 'ArrowDown', disabled: siblings(c).at(-1) === c, run: () => moveCognate(c, 1) },
   { label: 'Remove', icon: 'TrashCan', danger: true, run: () => removeCognate(c) },
 ]
-// --- see also: words (see WordGroupsField), and links to articles of the encyclopedia and to other
+// --- see also: words (see WordGroupsField), and links to articles (encyclopedia, Culture) and to other
 // sites, with optional labels. A link is the title of an article, or an address
 const typedAddress = (text) => (asUrl(text) ? { link: { url: asUrl(text) } } : null)
 function addSeeAlso(option) {
@@ -434,12 +435,11 @@ function addSeeAlso(option) {
   form.value.see_also.push(row)
   if (row._open) openLine(row) // to give the address a label
 }
-async function findArticles(q) {
+async function findLinks(q) {
   const url = asUrl(q)
   if (url) return [{ value: url, label: `Link to ${shortLink(url)}`, link: { url } }]
   const taken = new Set(form.value.see_also.map((l) => l.article?.id))
-  const page = await api.get('/wiki/articles', { q, limit: 12 })
-  return page.items.filter((a) => !taken.has(a.id)).map((a) => ({ value: a.id, label: a.title, hint: a.excerpt.slice(0, 80), link: { article: a } }))
+  return (await findArticles(q)).filter((a) => !taken.has(a.id)).map((a) => ({ value: a.id, label: a.title, hint: articleHint(a), link: { article: a } }))
 }
 const wikiKind = (wiki, placeholder) => ({
   value: wiki, label: WIKIS[wiki].name, placeholder, keep: (text) => ({ link: wikiPage(wiki, text) }),
@@ -449,7 +449,7 @@ const wikiKind = (wiki, placeholder) => ({
   },
 })
 const seeAlsoKinds = [
-  { value: 'link', label: 'Link', placeholder: 'https://… or encyclopedia article', search: findArticles, keep: typedAddress },
+  { value: 'link', label: 'Link', placeholder: 'https://… or title of an article', search: findLinks, keep: typedAddress },
   wikiKind('wikipedia', 'title of the page, e.g. Zeus'),
   wikiKind('wiktionary', 'word, e.g. fenestra#Latin'),
 ]
@@ -817,20 +817,20 @@ defineExpose({ cancel }) // for Esc in the dialog
         </div>
 
         <div class="row" :class="{ empty: !form.see_also.length && !form.see_also_entries.length && !form.see_also_groups.length }">
-          <span class="row-label" title="Other words, linked both ways like synonyms, and pages about this word or its concept, in the encyclopedia or elsewhere">See also</span>
+          <span class="row-label" title="Other words, linked both ways like synonyms, and pages about this word or its concept, in the encyclopedia, on Culture or elsewhere">See also</span>
           <div class="lines">
             <ul v-if="form.see_also.length">
               <li v-for="(l, i) in form.see_also" :key="l._key" :data-line="l._key">
                 <div class="line" :class="{ open: l._open }">
                   <button v-if="!l._open" type="button" class="summary" aria-expanded="false" @click="openLine(l)">
                     <AppIcon name="ChevronRight" class="chevron" />
-                    <span class="see">{{ l.label || l.article?.title || shortLink(l.url) || 'link?' }} <span v-if="l.article || l.label" class="quiet">{{ l.article ? 'encyclopedia article' : shortLink(l.url) }}</span></span>
+                    <span class="see">{{ l.label || l.article?.title || shortLink(l.url) || 'link?' }} <span v-if="l.article || l.label" class="quiet">{{ l.article ? SECTIONS[l.article.section].article : shortLink(l.url) }}</span></span>
                   </button>
                   <template v-else>
                     <button type="button" class="close" aria-expanded="true" title="Close" :aria-label="`Close link ${i + 1}`" @click="closeLine(l)"><AppIcon name="ChevronDown" class="chevron" /></button>
                     <div class="line-fields two">
                       <input v-model="l.label" class="input" :aria-label="`Label of link ${i + 1}`" :placeholder="l.article ? l.article.title : 'label (optional)'" title="Without a label, the article’s title or the site’s address is shown" autocomplete="off" />
-                      <span v-if="l.article" class="article"><AppIcon name="Document" /><RouterLink :to="{ name: 'wiki-article', params: { slug: l.article.slug } }" target="_blank">{{ l.article.title }}</RouterLink></span>
+                      <span v-if="l.article" class="article"><AppIcon name="Document" /><RouterLink :to="articleRoute(l.article)" target="_blank">{{ l.article.title }}</RouterLink></span>
                       <input v-else v-model="l.url" class="input" type="url" :aria-label="`Address of link ${i + 1}`" placeholder="https://…" autocomplete="off" spellcheck="false" />
                       <div v-if="!l.article" class="link all">
                         <a v-if="safeUrl(l.url)" :href="safeUrl(l.url)" target="_blank" rel="noopener noreferrer" title="Check the link (opens in a new tab)">{{ shortLink(safeUrl(l.url)) }}<AppIcon name="Launch" class="ext" /></a>

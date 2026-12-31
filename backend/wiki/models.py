@@ -1,5 +1,6 @@
 """
-The encyclopedia: articles about topics, beside the dictionary's entries about words.
+Articles about topics, beside the dictionary's entries about words. They are in two sections of the
+site: the encyclopedia, which is in Oderian, and Culture, which is in English.
 
 Articles are Markdown. They use the dictionary's topics (Tag) as categories and its picture
 library: ``![caption](picture:12)`` shows picture 12. Links to entries are ordinary links to their
@@ -10,9 +11,18 @@ from django.conf import settings
 from django.db import models
 
 
+class Section(models.TextChoices):
+    """A section's value is also its address on the site, and in the API."""
+
+    WIKI = "wiki", "Encyclopedia"
+    CULTURE = "culture", "Culture"
+
+
 class Article(models.Model):
+    section = models.CharField(max_length=20, choices=Section, default=Section.WIKI)
     title = models.CharField(max_length=200)
-    slug = models.CharField(max_length=120, unique=True, help_text="Its address: /wiki/<slug>.")
+    slug = models.CharField(max_length=120, help_text="Its address: /<section>/<slug>.")
+    # (these two only in the encyclopedia: articles on Culture are in English)
     translation = models.CharField(max_length=200, blank=True, help_text="The title in English.")
     wikipedia = models.CharField(
         max_length=300, blank=True, help_text="Title of the page about it on the English Wikipedia.")
@@ -33,15 +43,17 @@ class Article(models.Model):
 
     class Meta:
         ordering = ["sort_title", "id"]
+        constraints = [models.UniqueConstraint(fields=["section", "slug"], name="unique_article_address")]
 
     def __str__(self):
         return self.title
 
 
 class FormerSlug(models.Model):
-    """An address an article had before it was given another one: it still leads there."""
+    """An address an article had before it was given another one: it still leads there. There is
+    only one of each in a section (see services.save_article)."""
 
-    slug = models.CharField(max_length=120, unique=True)
+    slug = models.CharField(max_length=120, db_index=True)
     article = models.ForeignKey(Article, on_delete=models.CASCADE, related_name="former_slugs")
 
     def __str__(self):
@@ -52,6 +64,7 @@ class ArticleRevision(models.Model):
     """A snapshot of an article taken every time it is saved or deleted."""
 
     article = models.ForeignKey(Article, null=True, on_delete=models.SET_NULL, related_name="revisions")
+    section = models.CharField(max_length=20, choices=Section, default=Section.WIKI)  # also of a deleted article
     title = models.CharField(max_length=200)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)

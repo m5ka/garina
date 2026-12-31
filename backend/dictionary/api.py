@@ -24,7 +24,7 @@ from accounts.security import is_editor as _is_editor
 from library.files import file_response
 from library.models import Author, Page, Work
 from library.services import list_works
-from wiki.models import Article
+from wiki.models import Article, Section
 from wiki.services import article_counts
 
 from . import daily
@@ -72,9 +72,10 @@ def health(request):
 
 
 def _tags() -> list[Tag]:
-    tags, articles = list(Tag.objects.annotate(gloss_count=Count("glosses"))), article_counts()
+    tags = list(Tag.objects.annotate(gloss_count=Count("glosses")))
+    articles, culture = article_counts(Section.WIKI), article_counts(Section.CULTURE)
     for tag in tags:
-        tag.article_count = articles.get(tag.id, 0)
+        tag.article_count, tag.culture_count = articles.get(tag.id, 0), culture.get(tag.id, 0)
     return tags
 
 
@@ -605,11 +606,16 @@ def home(request, night: dt.date | None = None):
     numbers = homonym_numbers({e.headword for e in recent})
     works = sorted(list_works(), key=lambda w: w["updated_at"], reverse=True)
 
+    def newest_articles(section):
+        articles = Article.objects.filter(section=section).order_by("-created_at", "-id")
+        return list(articles.values("slug", "title", "excerpt")[:HOME_ARTICLES])
+
     return {
         "word": serialize_entry(word) if word else None,
         "sentence": daily.sentence_of_the_day(today),
         "recent": [{**serialize_row(e, numbers, {}), "needs_review": False} for e in recent],
-        "articles": list(Article.objects.order_by("-created_at", "-id").values("slug", "title", "excerpt")[:HOME_ARTICLES]),
+        "articles": newest_articles(Section.WIKI),
+        "culture": newest_articles(Section.CULTURE),
         "works": works[:HOME_WORKS],
     }
 
@@ -726,7 +732,8 @@ def update_tag(request, tag_id: int, data: TagIn):
     tag.name, tag.emoji = name, data.emoji.strip()
     tag.save()
     return {"id": tag.id, "name": tag.name, "emoji": tag.emoji, "gloss_count": tag.glosses.count(),
-            "article_count": tag.articles.count()}
+            "article_count": tag.articles.filter(section=Section.WIKI).count(),
+            "culture_count": tag.articles.filter(section=Section.CULTURE).count()}
 
 
 class TagWordsIn(Schema):
@@ -1155,14 +1162,15 @@ def _picture_out(picture) -> dict:
 def _pictures_out(pictures) -> list[dict]:
     """Library pictures with the meanings, articles, varieties, pages, works and authors that show them."""
     uses, texts = _picture_uses(pictures), {}
-    for key, model, title, order in (("articles", Article, "title", "sort_title"), ("varieties", Variety, "name", "name"),
-                                     ("pages", Page, "title", "title"), ("works", Work, "title", "sort_title"),
-                                     ("authors", Author, "title", "sort_title")):
-        for picture_id, slug, name in (model.objects.filter(pictures__in=pictures).order_by(order)
+    for key, showing, title, order in (("articles", Article.objects.filter(section=Section.WIKI), "title", "sort_title"),
+                                       ("culture", Article.objects.filter(section=Section.CULTURE), "title", "sort_title"),
+                                       ("varieties", Variety.objects, "name", "name"), ("pages", Page.objects, "title", "title"),
+                                       ("works", Work.objects, "title", "sort_title"), ("authors", Author.objects, "title", "sort_title")):
+        for picture_id, slug, name in (showing.filter(pictures__in=pictures).order_by(order)
                                        .values_list("pictures", "slug", title)):
             texts.setdefault((key, picture_id), []).append({"slug": slug, "title": name})
     return [{**picture_files.serialize(p, uses=uses.get(p.id, [])),
-             **{key: texts.get((key, p.id), []) for key in ("articles", "varieties", "pages", "works", "authors")}} for p in pictures]
+             **{key: texts.get((key, p.id), []) for key in ("articles", "culture", "varieties", "pages", "works", "authors")}} for p in pictures]
 
 
 class PicturePage(Schema):

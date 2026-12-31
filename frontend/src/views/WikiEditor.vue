@@ -4,6 +4,7 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vu
 import { api } from '../lib/api.js'
 import { store, loadMeta, tagById, toast } from '../lib/store.js'
 import { askConfirm, leaveGuard } from '../lib/confirm.js'
+import { SECTIONS, articleRoute } from '../lib/sections.js'
 import { setTitle } from '../lib/title.js'
 import { slugify } from '../lib/slug.js'
 import { renderArticle } from '../lib/markdown.js'
@@ -14,8 +15,9 @@ import MarkdownEditor from '../components/MarkdownEditor.vue'
 
 const route = useRoute()
 const router = useRouter()
-const isNew = computed(() => route.name === 'wiki-new')
-const form = ref(null) // { title, slug, translation, wikipedia, body, tags }
+const section = SECTIONS[route.meta.section] // (another section gets another instance: see App.vue)
+const isNew = computed(() => route.name === `${section.key}-new`)
+const form = ref(null) // { title, slug, translation, wikipedia, body, tags } (translation and wikipedia: see SECTIONS)
 const loaded = ref(null) // the article as it was opened
 const original = ref('')
 const error = ref('')
@@ -40,21 +42,21 @@ async function load() {
     form.value = { title: '', slug: '', translation: '', wikipedia: '', body: '', tags: [] }
     original.value = JSON.stringify(payload())
     form.value.title = String(route.query.title || '')
-    setTitle('New article', 'Encyclopedia')
+    setTitle('New article', section.name)
     return
   }
   try {
-    const a = await api.get(`/wiki/articles/${encodeURIComponent(route.params.slug)}`)
+    const a = await api.get(`/${section.key}/articles/${encodeURIComponent(route.params.slug)}`)
     loaded.value = a
     for (const p of a.pictures) pictures[p.id] = p
     form.value = { title: a.title, slug: a.slug, translation: a.translation, wikipedia: a.wikipedia, body: a.body, tags: [...a.tags] }
     original.value = JSON.stringify(payload())
-    setTitle(`Edit ${a.title}`, 'Encyclopedia')
+    setTitle(`Edit ${a.title}`, section.name)
   } catch (e) {
     failed.value = e
   }
 }
-watch(() => `${String(route.name)}/${route.params.slug || ''}`, (key) => { if (/^wiki-(new|edit)\//.test(key)) load() }, { immediate: true })
+watch(() => `${String(route.name)}/${route.params.slug || ''}`, (key) => { if (key.startsWith(`${section.key}-new/`) || key.startsWith(`${section.key}-edit/`)) load() }, { immediate: true })
 
 function mayLeave() {
   if (!dirty.value || saving.value) return true
@@ -122,11 +124,11 @@ async function save({ overwrite = false } = {}) {
   saving.value = true
   try {
     const data = { ...payload(), base_updated_at: overwrite ? null : loaded.value?.updated_at || null }
-    const saved = isNew.value ? await api.post('/wiki/articles', data) : await api.put(`/wiki/articles/${loaded.value.slug}`, data)
+    const saved = isNew.value ? await api.post(`/${section.key}/articles`, data) : await api.put(`/${section.key}/articles/${loaded.value.slug}`, data)
     original.value = JSON.stringify(payload())
     loadMeta() // how many articles each category has
     toast(isNew.value ? `Added ${saved.title}` : `Saved ${saved.title}`)
-    await router.push({ name: 'wiki-article', params: { slug: saved.slug } })
+    await router.push(articleRoute(saved))
   } catch (e) {
     error.value = e.message
     conflict.value = e.code === 'conflict'
@@ -147,22 +149,22 @@ async function remove() {
   const n = loaded.value.entries.length
   const ok = await askConfirm({
     label: 'Delete article', title: `Delete “${loaded.value.title}”?`,
-    body: n ? `${n} dictionary ${n === 1 ? 'entry links' : 'entries link'} to it under “See also”; ${n === 1 ? 'that link goes' : 'those links go'} too.` : 'It will be gone from the encyclopedia.',
+    body: n ? `${n} dictionary ${n === 1 ? 'entry links' : 'entries link'} to it under “See also”; ${n === 1 ? 'that link goes' : 'those links go'} too.` : `It will be gone from ${section.inText}.`,
     confirmText: 'Delete', danger: true,
   })
   if (!ok) return
   try {
-    await api.delete(`/wiki/articles/${loaded.value.slug}`)
+    await api.delete(`/${section.key}/articles/${loaded.value.slug}`)
     original.value = JSON.stringify(payload())
     loadMeta()
     toast(`Deleted ${loaded.value.title}`)
-    router.push({ name: 'wiki' })
+    router.push({ name: section.key })
   } catch (e) {
     error.value = e.message
   }
 }
 function cancel() {
-  router.push(isNew.value ? { name: 'wiki' } : { name: 'wiki-article', params: { slug: loaded.value.slug } })
+  router.push(isNew.value ? { name: section.key } : articleRoute(loaded.value))
 }
 </script>
 
@@ -170,14 +172,14 @@ function cancel() {
   <div class="editor" :class="{ wide: preview }">
     <div v-if="error" class="notice tone-error form-error" role="alert"><strong>Not saved</strong>{{ error }}</div>
         <div v-if="conflict" class="button-row">
-          <a :href="router.resolve({ name: 'wiki-article', params: { slug: loaded.slug } }).href" target="_blank" rel="noopener" class="btn btn-sm">See their version</a>
+          <a :href="router.resolve(articleRoute(loaded)).href" target="_blank" rel="noopener" class="btn btn-sm">See their version</a>
           <button type="button" class="btn btn-sm" @click="loadLatest">Load the latest version</button>
           <button type="button" class="btn btn-danger btn-sm" @click="save({ overwrite: true })">Save mine anyway</button>
         </div>
     <template v-if="form">
       <header class="head">
         <div>
-          <p class="crumb"><RouterLink :to="{ name: 'wiki' }">Encyclopedia</RouterLink><template v-if="loaded"> / <RouterLink :to="{ name: 'wiki-article', params: { slug: loaded.slug } }">{{ loaded.title }}</RouterLink></template></p>
+          <p class="crumb"><RouterLink :to="{ name: section.key }">{{ section.name }}</RouterLink><template v-if="loaded"> / <RouterLink :to="articleRoute(loaded)">{{ loaded.title }}</RouterLink></template></p>
           <h1 class="title-1">{{ isNew ? 'New article' : 'Edit article' }}</h1>
         </div>
         <div class="button-row">
@@ -193,12 +195,12 @@ function cancel() {
           <label class="label" for="w-title">Title</label>
           <input id="w-title" v-model="form.title" class="input title-input" maxlength="200" autocomplete="off" spellcheck="false" />
         </div>
-        <div>
+        <div v-if="section.translated">
           <label class="label" for="w-translation">Translation</label>
           <input id="w-translation" v-model="form.translation" class="input" maxlength="200" autocomplete="off" aria-describedby="w-translation-help" />
           <div id="w-translation-help" class="help">The title in English, shown below it.</div>
         </div>
-        <div>
+        <div v-if="section.translated">
           <label class="label" for="w-wikipedia">Wikipedia</label>
           <input id="w-wikipedia" v-model="form.wikipedia" class="input" maxlength="2000" autocomplete="off" spellcheck="false" aria-describedby="w-wikipedia-help" />
           <div id="w-wikipedia-help" class="help">Title of the page on the English Wikipedia, or a link to it.</div>
@@ -206,7 +208,7 @@ function cancel() {
         <div>
           <label class="label" for="w-slug">Address</label>
           <input id="w-slug" v-model="form.slug" class="input mono" :placeholder="slugify(form.title)" autocomplete="off" spellcheck="false" aria-describedby="w-slug-help" />
-          <div id="w-slug-help" class="help">/wiki/{{ address || '…' }}<template v-if="loaded && address !== loaded.slug"> (the old address will lead here)</template></div>
+          <div id="w-slug-help" class="help">/{{ section.key }}/{{ address || '…' }}<template v-if="loaded && address !== loaded.slug"> (the old address will lead here)</template></div>
         </div>
         <div>
           <label class="label" for="w-tags">Categories</label>

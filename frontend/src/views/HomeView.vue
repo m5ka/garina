@@ -121,6 +121,15 @@ const periods = computed(() => store.meta.periods.map((p) => ({
             <p class="translation">{{ home.sentence.translation.replace(/\*+/g, '') }}</p>
             <p>From the entry <RouterLink :to="entry(home.sentence.entry_id)" class="word-type">{{ oderian(home.sentence.headword) }}</RouterLink></p>
           </section>
+          <section v-if="home.culture.length" aria-labelledby="culture-title">
+            <h2 id="culture-title" class="title-2"><RouterLink :to="{ name: 'culture' }">Culture</RouterLink></h2>
+            <ul>
+              <li v-for="a in home.culture" :key="a.slug">
+                <RouterLink :to="{ name: 'culture-article', params: { slug: a.slug } }">{{ a.title }}</RouterLink>
+                <p class="excerpt">{{ a.excerpt }}</p>
+              </li>
+            </ul>
+          </section>
           <section v-if="home.works.length" aria-labelledby="works-title">
             <h2 id="works-title" class="title-2"><RouterLink :to="{ name: 'works' }">Works</RouterLink></h2>
             <ul>

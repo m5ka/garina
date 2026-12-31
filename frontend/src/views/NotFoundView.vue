@@ -9,6 +9,7 @@ import ReadingPage from '../components/ReadingPage.vue'
 const PAGES = [
   { to: { name: 'lexicon' }, text: 'Dictionary', icon: 'Book', about: 'every word, with its meanings and origin' },
   { to: { name: 'grammar' }, text: 'Grammar', icon: 'WholeWord', about: 'how the language works' },
+  { to: { name: 'culture' }, text: 'Culture', icon: 'Amphora', about: 'articles in English on those who speak it' },
   { to: { name: 'works' }, text: 'Works', icon: 'Scroll', about: 'texts to read, and their authors' },
   { to: { name: 'wiki' }, text: 'Encyclopedia', icon: 'Document', about: 'articles on the world around the language' },
   { to: { name: 'about' }, text: 'About', icon: 'Information', about: 'the history of Oderian, and the dictionary in figures' },

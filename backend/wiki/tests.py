@@ -107,7 +107,7 @@ class ArticleTests(SignedInEditor, TestCase):
 
     def test_addresses(self):
         self.write("Edrinios")
-        for data, message in [({"title": "Édriniōs"}, "already an article"), ({"title": "New"}, "used by the encyclopedia"),
+        for data, message in [({"title": "Édriniōs"}, "already an article"), ({"title": "New"}, "used by the site"),
                               ({"title": "𐌀"}, "address"), ({"title": "  "}, "title")]:
             r = self.send("post", "/articles", data)
             self.assertEqual(r.status_code, 400)
@@ -200,7 +200,7 @@ class ArticleTests(SignedInEditor, TestCase):
         self.assertEqual(r.status_code, 201, r.content)
         entry = r.json()
         self.assertEqual(entry["see_also"], [
-            {"label": "", "url": "", "article": {"id": a["id"], "slug": "edrinios", "title": "Edrinios"}},
+            {"label": "", "url": "", "article": {"id": a["id"], "section": "wiki", "slug": "edrinios", "title": "Edrinios"}},
             {"label": "", "url": "https://example.org/x", "article": None}])
         self.assertEqual([(e["id"], e["headword"]) for e in self.get("/articles/edrinios")["entries"]], [(entry["id"], "aidrnjas")])
         self.send("delete", "/articles/edrinios")
@@ -255,3 +255,96 @@ class ArticleTests(SignedInEditor, TestCase):
         Entry.objects.create(headword="x", source=Entry.Source.CLASSICAL_SHEET)
         with self.assertRaisesMessage(CommandError, "The encyclopedia has 1"):
             call_command("import_sheets", classical="/nonexistent.csv", neo="/nonexistent.csv", replace=True)
+
+
+@override_settings(GARINA_REQUIRE_2FA=False)
+class CultureTests(SignedInEditor, TestCase):
+    """Culture has the encyclopedia's articles, in English and at addresses of its own."""
+
+    def setUp(self):
+        super().setUp()
+        self.topic = Tag.objects.create(name="religion")
+
+    def send(self, method, url, data=None):
+        return getattr(self.client, method)(f"/api{url}", data, content_type="application/json")
+
+    def write(self, section, title, body="Text.", **extra):
+        r = self.send("post", f"/{section}/articles", {"title": title, "body": body, **extra})
+        self.assertEqual(r.status_code, 201, r.content)
+        return r.json()
+
+    def get(self, url, **params):
+        return self.client.get(f"/api{url}", params).json()
+
+    def test_sections_are_apart(self):
+        self.write("wiki", "Welēs", tags=[self.topic.id])
+        self.write("culture", "Weles", "An English text.", tags=[self.topic.id])  # the same address
+        self.write("culture", "Festivals")
+        self.assertEqual([self.get(f"/{s}/articles/weles")["title"] for s in ("wiki", "culture")], ["Welēs", "Weles"])
+        self.assertEqual([a["title"] for a in self.get("/wiki/articles")["items"]], ["Welēs"])
+        self.assertEqual([a["title"] for a in self.get("/culture/articles")["items"]], ["Festivals", "Weles"])
+        self.assertEqual([a["title"] for a in self.get("/culture/articles", category=self.topic.id)["items"]], ["Weles"])
+        self.assertEqual(self.client.get("/api/wiki/articles/festivals").status_code, 404)
+        r = self.send("post", "/culture/articles", {"title": "Weles"})
+        self.assertIn("already an article at /culture/weles", r.json()["detail"])
+
+        home = self.get("/culture/home")
+        self.assertEqual((home["count"], home["categories"]), (2, [{"id": self.topic.id, "count": 1}]))
+        self.assertEqual([a["title"] for a in home["recent"]], ["Festivals", "Weles"])
+        self.assertEqual([a["title"] for a in home["activity"]], ["Festivals", "Weles"])
+        self.assertEqual(self.get("/culture/random", exclude="weles")["slug"], "festivals")
+        front = self.get("/home")
+        self.assertEqual([[a["title"] for a in front[key]] for key in ("articles", "culture")], [["Welēs"], ["Festivals", "Weles"]])
+        tag = self.get("/meta")["tags"][0]
+        self.assertEqual((tag["article_count"], tag["culture_count"]), (1, 1))
+
+        # deleting one leaves the other, and shows only in its own section
+        self.send("delete", "/culture/articles/weles")
+        self.assertEqual(self.get("/wiki/articles/weles")["title"], "Welēs")
+        self.assertEqual(self.get("/culture/home")["activity"][0]["action"], "deleted")
+        self.assertEqual([a["action"] for a in self.get("/wiki/home")["activity"]], ["created"])
+
+    def test_former_addresses(self):
+        for section in ("wiki", "culture"):
+            self.write(section, "Rites")
+            self.send("put", f"/{section}/articles/rites", {"title": "Rites", "slug": f"{section}-rites"})
+        for section in ("wiki", "culture"):
+            self.assertEqual(self.get(f"/{section}/articles/rites")["slug"], f"{section}-rites")
+        self.write("culture", "Rites")  # takes the address over, in its own section only
+        self.assertEqual(self.get("/culture/articles/rites")["slug"], "rites")
+        self.assertEqual(self.get("/wiki/articles/rites")["slug"], "wiki-rites")
+
+    def test_no_translation_or_wikipedia(self):
+        a = self.write("culture", "Festivals", translation="x", wikipedia="https://example.org/x")
+        self.assertEqual((a["section"], a["translation"], a["wikipedia"], a["wikipedia_url"]), ("culture", "", "", ""))
+
+    def test_only_editors_write(self):
+        self.write("culture", "Festivals")
+        self.client.post("/api/auth/logout", content_type="application/json")
+        for method, url in [("post", ""), ("put", "/festivals"), ("delete", "/festivals"), ("get", "/festivals/revisions")]:
+            self.assertIn(self.send(method, f"/culture/articles{url}", {"title": "x"}).status_code, (401, 403), f"{method} {url}")
+        self.assertEqual(self.get("/culture/articles/festivals")["title"], "Festivals")
+
+    def test_see_also_pictures_and_previews(self):
+        picture = Picture.objects.create(name="a" * 32, width=800, height=600, thumb_width=480, thumb_height=360)
+        a = self.write("culture", "Festivals", f"![](picture:{picture.id})\n\nThey dance.", tags=[self.topic.id])
+        r = self.send("post", "/entries", {"headword": "plinsas", "see_also": [{"article_id": a["id"]}], "parts_of_speech": [
+            {"pos": "noun", "glosses": [{"text": "dance", "first_period": "classical"}]}]})
+        self.assertEqual(r.json()["see_also"][0]["article"],
+                         {"id": a["id"], "section": "culture", "slug": "festivals", "title": "Festivals"})
+        self.assertEqual([e["headword"] for e in self.get("/culture/articles/festivals")["entries"]], ["plinsas"])
+        shown = self.get("/pictures")["items"][0]
+        self.assertEqual((shown["articles"], shown["culture"]), ([], [{"slug": "festivals", "title": "Festivals"}]))
+
+        head = lambda path: self.client.get(f"/api/share/head/{path}").content.decode()  # noqa: E731
+        article = head("culture/festivals")
+        self.assertIn("<title>Festivals · Culture · Oderian</title>", article)
+        self.assertIn('og:url" content="https://testserver/culture/festivals"', article)
+        self.assertIn("They dance.", article)
+        self.assertIn("<title>Culture · Oderian</title>", head("section/culture"))
+        self.assertIn("1 article: Festivals.", head("section/culture%2Fall"))
+        self.assertIn("<title>religion · Culture · Oderian</title>", head("culture-category/religion"))
+        for path in ("article/festivals", "culture/nothing", "section/culture%2Fnothing"):
+            self.assertIn("<title>Oderian</title>", head(path))
+        for path in ("culture/festivals", "culture-category/religion", "section/culture%2Fall"):
+            self.assertEqual(self.client.get(f"/api/share/card/{path}").status_code, 200, path)

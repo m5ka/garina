@@ -1,10 +1,11 @@
 <script setup>
-// The editor's popup for a link: to a dictionary entry or an encyclopedia article (found by typing), or to
+// The editor's popup for a link: to a dictionary entry or an article (found by typing), or to
 // a web page. Picking one inserts the link at once; an existing link is changed with “Update”.
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { api } from '../lib/api.js'
 import { superscript } from '../lib/format.js'
 import { respelled } from '../lib/settings.js'
+import { articleHint, findArticles } from '../lib/sections.js'
 import { linkTarget, plainLinkText, webUrl } from '../lib/mdlink.js'
 import AppCombobox from './AppCombobox.vue'
 import AppIcon from './AppIcon.vue'
@@ -17,7 +18,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['insert', 'remove', 'close'])
 
-const KINDS = [['entry', 'Dictionary entry'], ['article', 'Encyclopedia article'], ['web', 'Web page']]
+const KINDS = [['entry', 'Dictionary entry'], ['article', 'Article'], ['web', 'Web page']]
 const existing = computed(() => !!props.href)
 const kind = ref(props.kind)
 const text = ref(plainLinkText(props.text))
@@ -36,9 +37,8 @@ async function findEntries(q) {
     hint: r.glosses[0] ? `${r.glosses[0].emoji} ${r.glosses[0].text}`.trim() : '',
   }))
 }
-async function findArticles(q) {
-  const page = await api.get('/wiki/articles', { q, limit: 12 })
-  return page.items.map((a) => ({ value: a.slug, label: a.title, text: a.title, hint: a.excerpt.slice(0, 80), href: `/wiki/${a.slug}` }))
+async function articleOptions(q) {
+  return (await findArticles(q)).map((a) => ({ value: a.id, label: a.title, text: a.title, hint: articleHint(a), href: `/${a.section}/${a.slug}` }))
 }
 
 async function focusSearch() {
@@ -95,7 +95,7 @@ const current = computed(() => (target.value && linkTarget(target.value).kind ==
           id="lp-find"
           :key="kind"
           :model-value="existing ? '' : text"
-          :search="kind === 'entry' ? findEntries : findArticles"
+          :search="kind === 'entry' ? findEntries : articleOptions"
           clear-on-pick
           :placeholder="existing ? 'Type to choose another…' : 'Type to search…'"
           @pick="pick"

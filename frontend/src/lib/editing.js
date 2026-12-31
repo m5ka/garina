@@ -47,7 +47,7 @@ export function newPos(pos = 'noun') {
 /** What the word is in a variety (dialect), one or more forms separated by commas. */
 export const newVarietyForms = ({ id, name }, forms = '') => ({ variety_id: id, variety: name, forms })
 
-// a link to another page, or to an article of the encyclopedia ({ id, slug, title })
+// a link to another page, or to an article ({ id, section, slug, title })
 export const newSeeAlso = (article = null, url = '', label = '') => ({ _key: key(), _open: !article, label, url, article })
 
 export function blankEntry(kind = 'word') {

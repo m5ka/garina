@@ -27,7 +27,7 @@ from dictionary.services import refresh_all_search, relink_etymologies
 from dictionary.text import add_pie_prefix, flatten, gloss_key, label_kind, normalise, parse_gloss_cell, split_forms
 from library.models import Author, Page, Work
 from library.services import linking_to_entries
-from wiki.models import Article
+from wiki.models import Article, Section
 
 POS_VALUES = {c.value for c in PartOfSpeech.Pos}
 GENDER_VALUES = {c.value for c in PartOfSpeech.Gender}
@@ -468,9 +468,10 @@ class Command(BaseCommand):
                     "created there). --replace would throw that work away. If that is really what you "
                     "want, add --discard-app-edits.")
             articles = Article.objects.count()
+            culture = Article.objects.filter(section=Section.CULTURE).count()
             if articles and not opts["discard_app_edits"]:
                 raise CommandError(
-                    f"The encyclopedia has {articles} articles. --replace gives entries and topics new numbers, so "
+                    f"The encyclopedia has {articles - culture} articles and Culture {culture}. --replace gives entries and topics new numbers, so "
                     "the articles would lose their categories and their links to entries could lead to "
                     "other words. If that is really what you want, add --discard-app-edits.")
             varieties = Variety.objects.count()

@@ -1,7 +1,7 @@
 // The icons the site uses (Lucide), by the name each has here. Imported one by one, so that only
 // these end up in the bundle.
 import {
-  ALargeSmall, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Bold, BookOpen, Check, ChevronDown,
+  ALargeSmall, Amphora, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Bold, BookOpen, Check, ChevronDown,
   ChevronLeft, ChevronRight, CircleUserRound, Clock, Download, Ellipsis, ExternalLink, FileText, FileUp, Grid3x3, Heading, Image, Info, Italic, Languages, Link,
   List, ListFilter, ListIndentDecrease, ListIndentIncrease, ListOrdered, ListTree, Lock, Menu, Merge,
   Maximize, MessageCircle, Mic, Minimize, Pencil, Plus, Quote, RectangleVertical, Redo2, ScrollText, Search, Settings, Shuffle, SlidersHorizontal, SmilePlus, Split, Square, Subscript,
@@ -9,7 +9,7 @@ import {
 } from '@lucide/vue'
 
 export const icons = {
-  Add: Plus, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowsVertical: ArrowUpDown, Book: BookOpen, Chat: MessageCircle,
+  Add: Plus, Amphora, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowsVertical: ArrowUpDown, Book: BookOpen, Chat: MessageCircle,
   Checkmark: Check, ChevronDown, ChevronLeft, ChevronRight, Close: X, Document: FileText, Download, Upload: FileUp, Edit: Pencil, Filter: ListFilter,
   Image, Information: Info, IndentLess: ListIndentDecrease, IndentMore: ListIndentIncrease, Language: Languages, Launch: ExternalLink,
   FaceAdd: SmilePlus, Grid: Grid3x3, Link, ListBulleted: List, ListNumbered: ListOrdered, Listen: Volume2, Lock, MagicWand: WandSparkles, Menu, Merge, Microphone: Mic,

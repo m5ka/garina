@@ -4,17 +4,20 @@ the like (share.py writes the tags and draws the cards).
 ``find`` looks a page up by its kind and name, which are what the web server matched in its address
 (frontend/Caddyfile, frontend/vite.config.js):
 
-    article    /wiki/<slug>             section    /dictionary, /wiki, /wiki/all, /works, /authors
-    category   /wiki/category/<name>    work       /works/<slug>
+    article    /wiki/<slug>             section    /dictionary, /wiki, /wiki/all, /works, /authors,
+    category   /wiki/category/<name>               /culture, /culture/all
+    culture    /culture/<slug>          work       /works/<slug>
+    culture-category  /culture/category/<name>
     variety    /variety/<slug>          author     /authors/<slug>
     page       /about, /grammar
 """
 
+from functools import partial
 from urllib.parse import quote
 
 from library.models import Author, Page, Work
 from library.services import find_page, list_works, pictures_of
-from wiki.models import Article
+from wiki.models import Article, Section
 from wiki.services import find_article
 from wiki.text import excerpt, picture_ids
 
@@ -23,7 +26,7 @@ from .share import Preview
 from .varieties import serialize_variety
 
 LISTED = 5  # titles named in the description of a list
-ENCYCLOPEDIA, WORKS, VARIETIES = "Encyclopedia", "Works", "Varieties"
+WORKS, VARIETIES = "Works", "Varieties"
 
 
 def _count(n: int, one: str) -> str:
@@ -44,28 +47,31 @@ def _first_picture(pictures, *texts: str):
     return min(pictures, key=lambda p: order.index(p.id) if p.id in order else len(order), default=None)
 
 
-def _article(slug: str) -> Preview | None:
-    article = find_article(slug)
+def _article(slug: str, section: Section = Section.WIKI) -> Preview | None:
+    article = find_article(slug, section)
     if article is None:
         return None
     topics = ", ".join(t.name for t in article.tags.all())
+    label, fallback = {
+        Section.WIKI: ("Encyclopedia article", "An article in the encyclopedia."),
+        Section.CULTURE: ("Culture", "An article on the culture of the Oderians."),
+    }[section]
     return Preview(
-        path=f"/wiki/{article.slug}", title=article.title, section=ENCYCLOPEDIA,
-        label=f"Encyclopedia article · {topics}" if topics else "Encyclopedia article",
-        text=article.excerpt, fallback="An article in the encyclopedia.",
+        path=f"/{section}/{article.slug}", title=article.title, section=section.label,
+        label=f"{label} · {topics}" if topics else label, text=article.excerpt, fallback=fallback,
         picture=_first_picture(article.pictures.all(), article.body), kind="article")
 
 
-def _category(name: str) -> Preview | None:
+def _category(name: str, section: Section = Section.WIKI) -> Preview | None:
     tag = Tag.objects.filter(name=name).first()
     if tag is None:
         return None
-    articles = Article.objects.filter(tags=tag)
+    articles = Article.objects.filter(section=section, tags=tag)
     count = articles.count()
     listed = f": {_titles(articles, count)}" if count else ""
     return Preview(
-        path=f"/wiki/category/{quote(tag.name, safe='')}", title=tag.name, section=ENCYCLOPEDIA,
-        label="Encyclopedia category", text=f"{_count(count, 'article')} in this category{listed}.")
+        path=f"/{section}/category/{quote(tag.name, safe='')}", title=tag.name, section=section.label,
+        label=f"{section.label} category", text=f"{_count(count, 'article')} in this category{listed}.")
 
 
 def _section(name: str) -> Preview | None:
@@ -83,16 +89,21 @@ def _section(name: str) -> Preview | None:
         count = Author.objects.count()
         return Preview(path="/authors", title="Authors", section=WORKS, facts="Those who wrote or translated the works in Oderian.",
                        text=f"{_count(count, 'author')}: {_titles(Author.objects.all(), count)}." if count else "")
-    if name not in ("wiki", "wiki/all"):
+    section, _, listing = name.partition("/")
+    if section not in Section.values or listing not in ("", "all") or name.endswith("/"):
         return None
-    count = Article.objects.count()
-    if name == "wiki":
-        newest = _titles(Article.objects.order_by("-created_at", "-id"), count)
-        return Preview(path="/wiki", title="Encyclopedia", facts="The encyclopedia beside the Oderian dictionary.",
+    section = Section(section)
+    articles = Article.objects.filter(section=section)
+    count = articles.count()
+    if not listing:
+        newest = _titles(articles.order_by("-created_at", "-id"), count)
+        facts = {Section.WIKI: "The encyclopedia beside the Oderian dictionary.",
+                 Section.CULTURE: "Articles in English on the culture of the Oderians."}[section]
+        return Preview(path=f"/{section}", title=section.label, facts=facts,
                        text=f"{_count(count, 'article')}{', newest first' if count > 1 else ''}: {newest}." if count else "")
-    return Preview(path="/wiki/all", title="All articles", section=ENCYCLOPEDIA,
-                   text=f"{_count(count, 'article')}: {_titles(Article.objects.all(), count)}." if count else "",
-                   fallback="All articles of the encyclopedia.")
+    return Preview(path=f"/{section}/all", title="All articles", section=section.label,
+                   text=f"{_count(count, 'article')}: {_titles(articles, count)}." if count else "",
+                   fallback="All articles of the encyclopedia." if section == Section.WIKI else "All articles on Culture.")
 
 
 def _work_facts(work: Work) -> str:
@@ -152,6 +163,8 @@ def _page(slug: str) -> Preview | None:
 
 
 KINDS = {"article": _article, "category": _category, "section": _section,
+         "culture": partial(_article, section=Section.CULTURE),
+         "culture-category": partial(_category, section=Section.CULTURE),
          "work": _work, "author": _author, "variety": _variety, "page": _page}
 
 

@@ -27,7 +27,8 @@ class TagOut(Schema):
     name: str
     emoji: str
     gloss_count: int = 0
-    article_count: int = 0  # wiki articles in this category
+    article_count: int = 0  # encyclopedia articles in this category
+    culture_count: int = 0  # articles on Culture
 
 
 class TagIn(Schema):
@@ -276,7 +277,8 @@ class PictureOut(Schema):
     source_url: str
     attribution_required: bool
     uses: list[PictureUse] | None = None
-    articles: list[PictureArticle] | None = None  # wiki articles showing it
+    articles: list[PictureArticle] | None = None  # encyclopedia articles showing it
+    culture: list[PictureArticle] | None = None  # articles on Culture showing it
     varieties: list[PictureArticle] | None = None  # pages of varieties showing it
     pages: list[PictureArticle] | None = None  # the About and Grammar pages, if they show it
     works: list[PictureArticle] | None = None
@@ -427,6 +429,7 @@ class EtymologyLinkOut(EntryLink):
 
 class ArticleRef(Schema):
     id: int
+    section: str  # wiki | culture
     slug: str
     title: str
 
@@ -434,13 +437,13 @@ class ArticleRef(Schema):
 class SeeAlsoOut(Schema):
     label: str
     url: str  # empty for an article
-    article: ArticleRef | None = None  # an article of the wiki
+    article: ArticleRef | None = None  # an article of the encyclopedia or on Culture
 
 
 class SeeAlsoIn(Schema):
     label: str = Field(default="", max_length=200)
     url: str = Field(default="", max_length=500)
-    article_id: Id | None = None  # an article of the wiki, instead of a url
+    article_id: Id | None = None  # an article, instead of a url
 
 
 class EntryOut(Schema):
@@ -606,7 +609,8 @@ class HomeOut(Schema):
     word: EntryOut | None  # of the day
     sentence: Sentence | None  # of the day
     recent: list[EntryRow]  # words coined last
-    articles: list[HomeArticle]  # the newest
+    articles: list[HomeArticle]  # the newest of the encyclopedia
+    culture: list[HomeArticle]  # the newest on Culture
     works: list[HomeWork]  # changed last
 
 

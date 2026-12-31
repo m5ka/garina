@@ -5,7 +5,7 @@ import re
 from dictionary.text import normalise
 
 SLUG_LENGTH = 120
-# Addresses the app uses itself: /wiki/new, /wiki/all, /wiki/category/<name>
+# Addresses the app uses itself: /wiki/new, /wiki/all, /wiki/category/<name>, and the same for /culture
 RESERVED_SLUGS = {"new", "all", "category"}
 
 

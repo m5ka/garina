@@ -587,7 +587,7 @@ class Cognate(models.Model):
 
 
 class SeeAlso(models.Model):
-    """A link about an entry, shown under “See also”: to an article of the wiki, or to a page on
+    """A link about an entry, shown under “See also”: to an article (of the encyclopedia or on Culture), or to a page on
     another site (a Wikipedia article on the concept, say). Without a label, the article's title or
     the site's address is shown. (Other words shown there: Entry.see_also_entries and WordGroup.)"""
 

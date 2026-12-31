@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ApiError, api } from '../lib/api.js'
 import { store, tagById, toast } from '../lib/store.js'
+import { SECTIONS, articleRoute } from '../lib/sections.js'
 import { setTitle } from '../lib/title.js'
 import { formatDate } from '../lib/format.js'
 import { linkText } from '../lib/settings.js'
@@ -15,6 +16,7 @@ import ReadingPage from '../components/ReadingPage.vue'
 
 const route = useRoute()
 const router = useRouter()
+const section = SECTIONS[route.meta.section] // (another section gets another instance: see App.vue)
 const article = ref(null)
 const error = ref(null)
 const missing = ref(false)
@@ -28,12 +30,12 @@ async function load() {
   missing.value = false
   revisions.value = null
   try {
-    const found = await api.get(`/wiki/articles/${encodeURIComponent(slug)}`)
+    const found = await api.get(`/${section.key}/articles/${encodeURIComponent(slug)}`)
     if (mine !== seq) return
     article.value = found
-    setTitle(found.title, 'Encyclopedia')
+    setTitle(found.title, section.name)
     // an address it used to have: show the one it has now
-    if (found.slug !== slug) router.replace({ name: 'wiki-article', params: { slug: found.slug }, hash: route.hash })
+    if (found.slug !== slug) router.replace({ ...articleRoute(found), hash: route.hash })
     await nextTick()
     if (route.hash) document.getElementById(decodeURIComponent(route.hash.slice(1)))?.scrollIntoView()
   } catch (e) {
@@ -41,11 +43,11 @@ async function load() {
     article.value = null
     missing.value = e.status === 404
     error.value = missing.value ? new ApiError(404, 'There is no article here.') : e
-    setTitle(missing.value ? 'Article not found' : 'Error', 'Encyclopedia')
+    setTitle(missing.value ? 'Article not found' : 'Error', section.name)
   }
 }
 watch(() => route.params.slug, (slug) => {
-  if (route.name === 'wiki-article' && slug !== article.value?.slug) load()
+  if (route.name === `${section.key}-article` && slug !== article.value?.slug) load()
 }, { immediate: true })
 
 const rendered = computed(() => renderArticle(article.value.body, {
@@ -59,7 +61,7 @@ const DID = { created: 'added', updated: 'edited' }
 
 async function loadRevisions() {
   try {
-    revisions.value = await api.get(`/wiki/articles/${article.value.slug}/revisions`)
+    revisions.value = await api.get(`/${section.key}/articles/${article.value.slug}/revisions`)
   } catch (e) {
     toast('Could not load the history', { kind: 'error', subtitle: e.message })
   }
@@ -69,17 +71,17 @@ async function loadRevisions() {
 <template>
   <ReadingPage :toc="article ? rendered.toc : []">
     <template v-if="error">
-      <p class="crumb"><RouterLink :to="{ name: 'wiki' }">Encyclopedia</RouterLink></p>
+      <p class="crumb"><RouterLink :to="{ name: section.key }">{{ section.name }}</RouterLink></p>
       <LoadError :error="error" @retry="load" />
-      <RouterLink v-if="missing && store.session.editor" :to="{ name: 'wiki-new', query: { title: String(route.params.slug).replace(/-/g, ' ') } }" class="btn btn-primary">Write it&nbsp;<AppIcon name="Edit" /></RouterLink>
+      <RouterLink v-if="missing && store.session.editor" :to="{ name: `${section.key}-new`, query: { title: String(route.params.slug).replace(/-/g, ' ') } }" class="btn btn-primary">Write it&nbsp;<AppIcon name="Edit" /></RouterLink>
     </template>
     <div v-else-if="!article" class="skeleton" style="--lines: 8" role="status" aria-label="Loading"></div>
     <template v-else>
       <div class="bar">
-        <p class="crumb"><RouterLink :to="{ name: 'wiki' }">Encyclopedia</RouterLink><template v-if="tags.length"> / <RouterLink :to="{ name: 'wiki-category', params: { name: tags[0].name } }">{{ tags[0].name }}</RouterLink></template></p>
+        <p class="crumb"><RouterLink :to="{ name: section.key }">{{ section.name }}</RouterLink><template v-if="tags.length"> / <RouterLink :to="{ name: `${section.key}-category`, params: { name: tags[0].name } }">{{ tags[0].name }}</RouterLink></template></p>
         <div class="button-row">
           <a v-if="article.wikipedia_url" :href="article.wikipedia_url" target="_blank" rel="noopener" hreflang="en" class="btn btn-sm" title="Read about this on the English Wikipedia (opens in a new tab)">Wikipedia&nbsp;<AppIcon name="Launch" /></a>
-          <RouterLink v-if="store.session.editor" :to="{ name: 'wiki-edit', params: { slug: article.slug } }" class="btn btn-primary btn-sm">Edit&nbsp;<AppIcon name="Edit" /></RouterLink>
+          <RouterLink v-if="store.session.editor" :to="{ name: `${section.key}-edit`, params: { slug: article.slug } }" class="btn btn-primary btn-sm">Edit&nbsp;<AppIcon name="Edit" /></RouterLink>
         </div>
       </div>
       <h1 class="title">{{ article.title }}</h1>
@@ -93,7 +95,7 @@ async function loadRevisions() {
       </section>
       <section v-if="tags.length" class="part categories">
         <h2>{{ tags.length === 1 ? 'Category' : 'Categories' }}</h2>
-        <RouterLink v-for="t in tags" :key="t.id" :to="{ name: 'wiki-category', params: { name: t.name } }">{{ t.emoji }} {{ t.name }}</RouterLink>
+        <RouterLink v-for="t in tags" :key="t.id" :to="{ name: `${section.key}-category`, params: { name: t.name } }">{{ t.emoji }} {{ t.name }}</RouterLink>
       </section>
       <footer class="meta">
         <span>Last edited {{ edited }}</span>

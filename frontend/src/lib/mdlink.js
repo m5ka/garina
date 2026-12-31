@@ -1,6 +1,6 @@
 // Links and pictures as they are written in an article's Markdown: finding the one at the
 // cursor, and writing them. (The editor's popups read and change these.)
-//   [bāgs](/entry/12)   [the calendar](/wiki/calendar)   ![caption](picture:12 "left")
+//   [bāgs](/entry/12)   [the calendar](/wiki/calendar)   [feasts](/culture/feasts)   ![caption](picture:12 "left")
 const LINK = /(!?)\[((?:\\.|[^[\]\\]|\[[^[\]]*\])*)\]\(\s*<?((?:[^\s()<>]|\([^\s()<>]*\))*)>?(?:\s+"([^"]*)")?\s*\)/g
 
 const unescape = (s) => s.replace(/\\([\\[\]*_`])/g, '$1')
@@ -18,12 +18,12 @@ export function linkAt(line, column) {
   return null
 }
 
-/** What a link leads to → { kind: 'entry', id } | { kind: 'article', slug } | { kind: 'web', url } */
+/** What a link leads to → { kind: 'entry', id } | { kind: 'article', section, slug } | { kind: 'web', url } */
 export function linkTarget(href) {
   const entry = /^\/entry\/(\d+)\/?$/.exec(href)
   if (entry) return { kind: 'entry', id: Number(entry[1]) }
-  const article = /^\/wiki\/([^/?#]+)\/?$/.exec(href)
-  if (article) return { kind: 'article', slug: article[1] }
+  const article = /^\/(wiki|culture)\/([^/?#]+)\/?$/.exec(href)
+  if (article) return { kind: 'article', section: article[1], slug: article[2] }
   return { kind: 'web', url: href }
 }
 

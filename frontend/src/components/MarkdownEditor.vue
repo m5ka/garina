@@ -1,5 +1,5 @@
 <script setup>
-// The Markdown editor for encyclopedia articles, pages and works: CodeMirror with a toolbar, and popups at the cursor for
+// The Markdown editor for articles, pages and works: CodeMirror with a toolbar, and popups at the cursor for
 // links to dictionary entries, articles and web pages, and for pictures of the library. They open
 // from the toolbar, with Ctrl+K, by typing “[[”, or from the note shown at an existing one. An
 // infobox (lib/infobox.js) and a table (lib/table.js) are edited in forms of their own.
@@ -231,7 +231,7 @@ async function nameOf(href) {
       const gloss = e.parts_of_speech[0]?.glosses[0]
       names[href] = `${e.headword}${superscript(e.homonym)}${gloss ? ` ‘${gloss.text}’` : ''}`
     } else {
-      names[href] = (await api.get(`/wiki/articles/${target.slug}`)).title
+      names[href] = (await api.get(`/${target.section}/articles/${target.slug}`)).title
     }
   } catch (e) {
     if (e.status === 404) names[href] = target.kind === 'entry' ? 'an entry that does not exist' : 'an article that does not exist yet'

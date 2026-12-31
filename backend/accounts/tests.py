@@ -134,6 +134,21 @@ class AuthFlowTests(TestCase):
         self.post("/api/auth/logout")
         self.assertFalse(self.client.get("/api/auth/session").json()["editor"])
 
+    def test_session_is_renewed_by_use_at_most_hourly(self):
+        self.sign_in()
+        self.client.get("/api/auth/session")
+        self.assertNotIn("sessionid", self.client.get("/api/auth/session").cookies)
+
+        session = self.client.session
+        session["garina_renewed_at"] -= 60 * 60
+        session.save()
+        renewed = self.client.get("/api/auth/session").cookies["sessionid"]
+        self.assertEqual(renewed["max-age"], 3 * 24 * 60 * 60)
+        self.assertNotIn("sessionid", self.client.get("/api/auth/session").cookies)
+
+    def test_session_of_visitors_is_not_kept(self):
+        self.assertNotIn("sessionid", self.client.get("/api/auth/session").cookies)
+
     def test_display_name(self):
         def choose(name):
             return self.client.put("/api/auth/display-name", json.dumps({"display_name": name}), content_type="application/json",

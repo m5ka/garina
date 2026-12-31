@@ -633,6 +633,8 @@ account from one address, 50 for an account from anywhere (so nobody can lock an
 elsewhere), and 20 per address. Failed sign-ins and lockouts are logged. The Django admin at
 `/admin/` (development only, or with `GARINA_ENABLE_ADMIN=1`) also requires the second factor.
 
+Editors stay signed in for three days after they last used the site.
+
 In the app, sign-in sits behind the small lock icon at the top right.
 
 ### Sign-in codes by email

@@ -52,7 +52,7 @@ def _write(image, size: int, quality: int, target: Path) -> tuple[int, int]:
 def _store_files(upload) -> dict:
     """Check and re-encode an uploaded file (anything with .read() and .size), and write it under
     a new name; returns the Picture fields that describe the files."""
-    from PIL import Image, ImageOps
+    from PIL import Image, ImageOps, UnidentifiedImageError
 
     if upload.size > MAX_BYTES:
         raise PictureError(f"The file is too large (at most {MAX_BYTES // (1024 * 1024)} MB).")
@@ -60,12 +60,14 @@ def _store_files(upload) -> dict:
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
-            image = Image.open(upload)
+            image = Image.open(upload, formats=sorted(FORMATS))  # no other decoder sees the file
             if image.format not in FORMATS:
                 raise PictureError("Only JPEG, PNG, WebP and GIF pictures can be added.")
             image.load()  # first frame of an animation
     except PictureError:
         raise
+    except UnidentifiedImageError:
+        raise PictureError("Only JPEG, PNG, WebP and GIF pictures can be added.") from None
     except (Image.DecompressionBombError, Image.DecompressionBombWarning):
         raise PictureError("The picture has too many pixels.") from None
     except Exception:  # anything Pillow cannot read

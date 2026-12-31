@@ -171,7 +171,8 @@ GARINA_RECORDINGS_DIR = Path(os.environ.get("GARINA_RECORDINGS_DIR") or Path(DAT
 # --- Sessions & cookies ---------------------------------------------------
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
-SESSION_COOKIE_AGE = 60 * 60 * 24 * 14  # two weeks
+# Three days without use; each use starts them again (accounts.security.keep_signed_in).
+SESSION_COOKIE_AGE = 60 * 60 * 24 * 3
 CSRF_COOKIE_SAMESITE = "Lax"
 # The SPA reads the CSRF cookie and echoes it in the X-CSRFToken header.
 CSRF_COOKIE_HTTPONLY = False

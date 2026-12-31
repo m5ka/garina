@@ -21,7 +21,8 @@ from ninja import Router, Schema
 from ninja.errors import HttpError
 
 from .security import (
-    attempt_succeeded, begin_attempt, clear_failures, client_ip, editor_auth, is_editor, require_csrf,
+    attempt_succeeded, begin_attempt, clear_failures, client_ip, editor_auth, is_editor, keep_signed_in,
+    require_csrf,
 )
 
 log = logging.getLogger(__name__)
@@ -96,6 +97,7 @@ def _signed_in(user) -> SessionOut:
 def _state(request) -> SessionOut:
     user = request.user
     if is_editor(user):
+        keep_signed_in(request)
         return _signed_in(user)
     if user_id := request.session.get(PENDING_USER):
         return SessionOut(editor=False, step="otp", method="email" if _email_device(user_id) else "app")

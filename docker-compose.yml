@@ -37,6 +37,11 @@ services:
       GARINA_WIKTIONARY_CONTACT: ${GARINA_WIKTIONARY_CONTACT:-}
     volumes:
       - garina-data:/data
+    # Only the data volume can be written to, and /tmp (uploads on their way in).
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4).status == 200 else 1)"]
       interval: 30s
@@ -69,6 +74,11 @@ services:
     environment:
       # Tells Coolify to give this service a domain, routed to port 80 (the value is a path).
       SERVICE_URL_WEB: /
+    read_only: true
+    tmpfs: ["/config:uid=1000,gid=1000", "/data:uid=1000,gid=1000"]  # Caddy's housekeeping
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]  # port 80, without being root
+    security_opt: ["no-new-privileges:true"]
     depends_on:
       backend:
         condition: service_healthy

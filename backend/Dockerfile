@@ -30,7 +30,8 @@ CMD ["sh", "-c", "python manage.py migrate --noinput && python manage.py refresh
 
 # --- production: gunicorn ---------------------------------------------------------
 FROM base AS prod
-COPY --chown=garina:garina backend/ /app/backend/
+# owned by root: the server cannot change its own code
+COPY backend/ /app/backend/
 WORKDIR /app/backend
 RUN GARINA_DEBUG=0 GARINA_SECRET_KEY=build-only python manage.py collectstatic --noinput \
  && chmod +x /app/backend/docker-entrypoint.sh

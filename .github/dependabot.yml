@@ -1,0 +1,16 @@
+# Monthly updates in one pull request per part; security fixes come as soon as there are any
+# (if Dependabot security updates are turned on in the repository's settings).
+version: 2
+updates:
+  - package-ecosystem: uv
+    directories: ["/", "/mcp-server"]
+    schedule: { interval: monthly }
+    groups: { python: { patterns: ["*"] } }
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: { interval: monthly }
+    groups: { frontend: { patterns: ["*"] } }
+  - package-ecosystem: docker
+    directories: ["/backend", "/frontend", "/mcp-server"]
+    schedule: { interval: monthly }
+    groups: { images: { patterns: ["*"] } }

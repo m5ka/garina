@@ -1,6 +1,7 @@
 """Authentication helpers: editor-only access, CSRF for anonymous POSTs, throttling."""
 
 import logging
+import time
 
 from django.conf import settings
 from django.core.cache import cache
@@ -15,6 +16,9 @@ MAX_FAILURES_PER_USER = 5  # one account, from one address
 MAX_FAILURES_PER_ACCOUNT = 50  # one account, from anywhere
 MAX_FAILURES_PER_IP = 20
 
+RENEWED_AT = "garina_renewed_at"
+RENEW_AFTER_SECONDS = 60 * 60
+
 
 def is_editor(user) -> bool:
     """Logged in, active and, where two-factor sign-in is required, verified."""
@@ -23,11 +27,22 @@ def is_editor(user) -> bool:
     return user.is_verified() or not settings.GARINA_REQUIRE_2FA
 
 
+def keep_signed_in(request):
+    """Start the session's lifetime (SESSION_COOKIE_AGE) again, for an editor who is using the site.
+    At most once an hour: SESSION_SAVE_EVERY_REQUEST would write to the database each time."""
+    now = time.time()
+    if now - request.session.get(RENEWED_AT, 0) >= RENEW_AFTER_SECONDS:
+        request.session[RENEWED_AT] = now  # a changed session is saved, and its cookie sent again
+
+
 class EditorAuth(SessionAuth):
     """Editors only (see is_editor). CSRF is checked by SessionAuth."""
 
     def authenticate(self, request, key):
-        return request.user if is_editor(request.user) else None
+        if not is_editor(request.user):
+            return None
+        keep_signed_in(request)
+        return request.user
 
 
 editor_auth = EditorAuth()

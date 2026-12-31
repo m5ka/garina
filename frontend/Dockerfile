@@ -18,6 +18,8 @@ RUN pnpm test && pnpm build
 FROM caddy:2-alpine AS prod
 COPY Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /app/dist /srv
+# not root (Caddy may still use port 80: see cap_add in docker-compose.yml)
+USER 1000:1000
 EXPOSE 80
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD wget -qO /dev/null http://127.0.0.1/ || exit 1

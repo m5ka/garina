@@ -4,7 +4,9 @@
 //   <AppModal :open="open" title="Settings" @close="open = false">
 //     … <template #footer="{ close }"><button class="btn btn-secondary" @click="close">Done</button></template>
 //   </AppModal>
-import { onMounted, provide, ref, useId, watch } from 'vue'
+// It is in the page only while open. Password managers count every <dialog> and popover, closed ones
+// too, as something that may cover their menu: Bitwarden turns its menu off when there are many.
+import { nextTick, onMounted, provide, ref, useId, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 
 const props = defineProps({
@@ -13,6 +15,7 @@ const props = defineProps({
   label: { type: String, default: '' }, // small, above the title
   size: { type: String, default: 'xs' }, // xs | sm | lg
   sticky: Boolean,
+  keep: Boolean, // stays in the page when closed
 })
 const emit = defineEmits(['close'])
 
@@ -20,20 +23,29 @@ const dialog = ref(null)
 const titleId = useId()
 provide('floating-place', dialog) // lists that open in it have to be inside it
 
+const present = ref(props.open || props.keep)
+watch(() => props.open, (open) => { if (open) present.value = true })
 function sync() {
   if (props.open && !dialog.value.open) dialog.value.showModal()
-  else if (!props.open) dialog.value.close()
+  else if (!props.open) dialog.value?.close()
 }
 onMounted(sync)
 watch(() => props.open, sync, { flush: 'post' })
 const close = () => dialog.value.close()
 // the browser tells of a closing a little later: by then it may have been opened again
-const onClosed = () => { if (props.open && !dialog.value?.open) emit('close') }
+async function onClosed() {
+  if (props.open && !dialog.value?.open) emit('close')
+  if (props.keep) return
+  await nextTick()
+  await Promise.allSettled((dialog.value?.getAnimations() ?? []).map((a) => a.finished)) // it fades out
+  if (!props.open && !dialog.value?.open) present.value = false
+}
 </script>
 
 <template>
   <!-- keys pressed in it are not for the page below (the word list listens on the window) -->
   <dialog
+    v-if="present"
     ref="dialog"
     class="modal"
     :class="`modal-${size}`"

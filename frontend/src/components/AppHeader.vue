@@ -32,8 +32,14 @@ const adminItems = computed(() => EDITOR_PAGES.map((p) => ({ label: p.text, icon
 
 // An open popover lies above the page, out of the header's line: when the window grows wide enough
 // for the pages to stand in the header, it has to be closed to go back there.
+// There it is no popover at all (see AppModal.vue).
 const narrow = window.matchMedia('(max-width: 72rem)') // as in the styles below
-const onWidth = () => nav.value?.hidePopover()
+const inMenu = ref(narrow.matches)
+const closeNav = () => { if (nav.value?.matches(':popover-open')) nav.value.hidePopover() }
+const onWidth = () => {
+  closeNav()
+  inMenu.value = narrow.matches
+}
 onMounted(() => narrow.addEventListener('change', onWidth))
 onBeforeUnmount(() => narrow.removeEventListener('change', onWidth))
 </script>
@@ -45,7 +51,7 @@ onBeforeUnmount(() => narrow.removeEventListener('change', onWidth))
     <div class="site-line">
       <RouterLink to="/" class="site-name" title="Homepage">{{ oderian('wadgaris') }}</RouterLink>
       <!-- in the header where there is room; else a popover, opened by the menu button -->
-      <nav id="site-nav" ref="nav" popover aria-label="Pages" @click="nav.hidePopover()">
+      <nav id="site-nav" :popover="inMenu ? 'auto' : null" ref="nav" aria-label="Pages" @click="closeNav">
         <RouterLink v-for="p in PAGES" :key="p.to" :to="p.to" :class="{ here: here(p) }" :aria-current="here(p) ? 'page' : null"><AppIcon :name="p.icon" />{{ p.text }}</RouterLink>
         <div v-if="store.session.editor" class="admin-pages" role="group" aria-labelledby="admin-pages">
           <p id="admin-pages"><AppIcon name="Lock" :size="12" /> Admin</p>

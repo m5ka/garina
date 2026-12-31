@@ -89,7 +89,8 @@ function back() {
 </script>
 
 <template>
-  <AppModal :open="store.signInOpen" label="Editors only" :title="step === 'password' ? 'Sign in' : 'Two-factor code'" @close="store.signInOpen = false">
+  <!-- kept: password managers know its fields before it opens -->
+  <AppModal keep :open="store.signInOpen" label="Editors only" :title="step === 'password' ? 'Sign in' : 'Two-factor code'" @close="store.signInOpen = false">
     <form class="signin" @submit.prevent="submit">
       <template v-if="step === 'password'">
         <div>

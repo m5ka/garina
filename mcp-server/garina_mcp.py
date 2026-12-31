@@ -192,6 +192,7 @@ def stems(pos: dict) -> dict:
     """The stems that the word itself doesn't show: {"singular": "wadar-", "plural": "wadan-"}."""
     found = pos.get("stems", {})
     return compact(**{name: f"{found[key]}-" for key, name in (("stem", "singular"), ("plural_stem", "plural"), ("past_stem", "stative_past"),
+                                                        ("intentional_stem", "intentional"), ("optative_stem", "optative"),
                                                         ("present_participle_stem", "present_participle"),
                                                         ("past_participle_stem", "past_participle"))
                       if found.get(key)})

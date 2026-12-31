@@ -25,6 +25,11 @@ test('special stems', () => {
   assert.equal(text({ stem: 'wadar', plural_stem: 'wadan' }, 'wadar'), 'stem wadar-, plural stem wadan-')
   assert.equal(text({ stem: 'an' }, '-ān'), 'stem -an-')
   assert.equal(text({ present_participle_stem: 'ja' }), 'present participle stem ja-')
+  const sections = [{ name: 'present_participle', forms: { masculine: ['jants'] } }, { name: 'past_participle', forms: { masculine: ['ilas'] } }]
+  assert.equal(text({ past_stem: 'ēj', present_participle_stem: 'ja', past_participle_stem: 'i' }, 'eitei', { sections }), 'past stem ēj-, present participle jants, past participle ilas')
+  assert.equal(text({}, 'eitei', { sections }), '')
+  assert.equal(text({ optative_stem: 'gamjē' }, 'cemetei', { sections: [{ name: 'optative', forms: { '1sg': ['gamjēmi'] } }] }), 'optative gamjēmi')
+  assert.equal(text({}, 'eitei', { sections }, { verb_forms: { past_participle: { masculine: ['ilas'] } } }), 'past participle ilas')
   assert.equal(text(), '')
 })
 
@@ -35,7 +40,7 @@ test('superlatives', () => {
 })
 
 test('irregular forms to fields and back', () => {
-  const stored = { stem: 'wel', plural_stem: '', past_stem: '', present_participle_stem: '', past_participle_stem: '', verb_forms: {}, genders: {}, comparatives: ['weljās', 'badjās'], forms: { masculine: { singular: { genitive: ['a', 'b'], dative: [] } } } }
+  const stored = { stem: 'wel', plural_stem: '', past_stem: '', intentional_stem: '', optative_stem: '', present_participle_stem: '', past_participle_stem: '', verb_forms: {}, genders: {}, comparatives: ['weljās', 'badjās'], forms: { masculine: { singular: { genitive: ['a', 'b'], dative: [] } } } }
   const form = irregularToForm(stored)
   assert.equal(form.forms['masculine|singular|genitive'], 'a, b')
   assert.deepEqual(irregularToPayload(form), stored)
@@ -43,7 +48,7 @@ test('irregular forms to fields and back', () => {
   form.comparatives = '-'
   assert.deepEqual(irregularToPayload(form), { ...stored, comparatives: [], forms: { masculine: { singular: { dative: [] } } } })
   assert.deepEqual(irregularToForm(null), newIrregular())
-  assert.deepEqual(irregularToPayload(newIrregular()), { stem: '', plural_stem: '', past_stem: '', present_participle_stem: '', past_participle_stem: '', comparatives: null, forms: {}, verb_forms: {}, genders: {} })
+  assert.deepEqual(irregularToPayload(newIrregular()), { stem: '', plural_stem: '', past_stem: '', intentional_stem: '', optative_stem: '', present_participle_stem: '', past_participle_stem: '', comparatives: null, forms: {}, verb_forms: {}, genders: {} })
 })
 
 test('forms of a word without gender', () => {

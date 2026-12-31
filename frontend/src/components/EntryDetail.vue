@@ -203,6 +203,7 @@ function senseNumbers(pos) {
   // numbering restarts for each part of speech
   return pos.glosses.map((_, i) => String(i + 1))
 }
+const shownStems = (pos) => stemParts(pos.stems, entry.value.headword, pos.inflection || {}, pos.irregular)
 </script>
 
 <template>
@@ -303,7 +304,7 @@ function senseNumbers(pos) {
                 <span class="pos-name">{{ isAffix ? (formsWhat(pos.pos) || affixKind) : (pos.pos || 'word') }}</span>
                 <span v-if="grammarLine(pos)" class="pos-grammar">{{ grammarLine(pos) }}</span>
               </h2>
-              <p v-if="stemParts(pos.stems).length" class="inflection"><span v-for="s in stemParts(pos.stems, entry.headword)" :key="s.label"><span class="k">{{ s.label }}</span> <span class="word-type">{{ oderian(s.form) }}</span></span></p>
+              <p v-if="shownStems(pos).length" class="inflection"><span v-for="s in shownStems(pos)" :key="s.label"><span class="k">{{ s.label }}</span> <span class="word-type">{{ oderian(s.form) }}</span></span></p>
               <ol class="senses">
                 <GlossItem
                   v-for="(g, gi) in pos.glosses"

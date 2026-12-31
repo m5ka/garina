@@ -30,8 +30,9 @@ STATIVE = dict(zip(PERSONS, ("a", "as", "e", "we", "me", "te", "re")))
 ACTIVE_PARTICIPLES = {"present_participle": ("nts", "ntī", "nt"), "past_participle": ("las", "lā", "lam")}
 STATIVE_PARTICIPLES = {"present_participle": ("unts", "untī", "unt"), "past_participle": ("ūl", "ūl", "ul")}
 
-PARTICIPLE_STEMS = ("present_participle_stem", "past_participle_stem")
-STEMS = ("stem", "plural_stem", "past_stem", *PARTICIPLE_STEMS)  # that can be irregular
+# Moods and participles have stems of their own, formed from that of the verb: cems-, cemjē-, cema-, ceme-.
+FORMED_STEMS = ("intentional_stem", "optative_stem", "present_participle_stem", "past_participle_stem")
+STEMS = ("stem", "plural_stem", "past_stem", *FORMED_STEMS)  # that can be irregular
 
 # Before a voiceless plosive, which in endings is always a t: sug- + -ti → sukti.
 _VOICELESS = str.maketrans("bdgc", "ftkq")
@@ -93,22 +94,35 @@ def _given_stem(irregular: dict, stem: str, basic: bool) -> str:
     return stem.removesuffix("e") if basic else stem
 
 
-def _participle_stems(stem: str, basic: bool, stative: bool) -> dict:
-    """What the endings of the participles are put after, vowel and all: cema-, ceme-."""
+def _formed_stems(stem: str, basic: bool, stative: bool) -> dict:
+    """What the endings of the moods and participles are put after: cems-, cemjē-, cema-, ceme-."""
     if basic:
         present, past = join(stem, "a"), join(stem, "e")
     else:
         present, past = stem[:-1] + "ā" if stem.endswith("a") and not stative else stem, stem  # dawānts, dawalas
-    return dict(zip(PARTICIPLE_STEMS, (present, past)))
+    return dict(zip(FORMED_STEMS, (attach(stem, "s"), attach(stem, "jē"), present, past)))
 
 
-def regular_participle_stems(headword: str, stative: bool, irregular: dict | None) -> dict:
-    """The stems of a verb's participles while none are given, for the editor."""
+def regular_formed_stems(headword: str, stative: bool, irregular: dict | None) -> dict:
+    """The stems of a verb's moods and participles while none are given, for the editor."""
     try:
         stem, basic = _split_infinitive(headword, stative)
     except Withheld:
         return {}
-    return _participle_stems(_given_stem(irregular or {}, stem, basic), basic, stative)
+    return _formed_stems(_given_stem(irregular or {}, stem, basic), basic, stative)
+
+
+def _moods_and_participles(stems: dict, stative: bool) -> dict:
+    """The forms of those there is a stem for."""
+    found = {}
+    if stems.get("intentional_stem"):
+        found["intentional"] = _active(stems["intentional_stem"].removesuffix("e"), True)
+    if stems.get("optative_stem"):
+        found["optative"] = _active(stems["optative_stem"], False)
+    for name, endings in (STATIVE_PARTICIPLES if stative else ACTIVE_PARTICIPLES).items():
+        if stem := stems.get(f"{name}_stem"):
+            found[name] = {g: attach(stem, e) for g, e in zip(GENDERS, endings)}
+    return found
 
 
 def _regular(headword: str, stative: bool, stative_past: bool, irregular: dict | None) -> dict:
@@ -116,14 +130,10 @@ def _regular(headword: str, stative: bool, stative_past: bool, irregular: dict |
     given = irregular or {}
     stem, plural_stem = _given_stem(given, stem, basic), given.get("plural_stem", "")
 
-    participles = STATIVE_PARTICIPLES if stative else ACTIVE_PARTICIPLES
-    participle_stems = _participle_stems(stem, basic, stative) | {k: given[k] for k in PARTICIPLE_STEMS if given.get(k)}
+    formed = _formed_stems(stem, basic, stative) | {k: given[k] for k in FORMED_STEMS if given.get(k)}
     found = {
         "present": _stative(stem, plural_stem) if stative else _active(stem, basic, plural_stem),
-        "intentional": _active(attach(stem, "s"), True),
-        "optative": _active(attach(stem, "jē"), False),
-        **{name: {g: attach(participle_stems[f"{name}_stem"], e) for g, e in zip(GENDERS, endings)}
-           for name, endings in participles.items()},
+        **_moods_and_participles(formed, stative),
     }
     if not stative:  # the imperative of a stative verb is no different from the present
         found["imperative"] = {"2sg": found["present"]["2sg"].removesuffix("si"), "2pl": found["present"]["2pl"]}
@@ -140,11 +150,12 @@ def conjugate(headword: str, *, stative: bool = False, stative_past: bool = Fals
     irregular, all of it optional:
 
         {"stem": "waid", "plural_stem": "wid", "past_stem": "sta",
+         "intentional_stem": "cems", "optative_stem": "cemjē",  # with their suffixes: cemsemi, cemjēmi
          "present_participle_stem": "ja", "past_participle_stem": "i",  # jants, ilas
          "verb_forms": {"present": {"1sg": ["esmi"]}}}  # these take the place of regular ones
 
-    The moods, and participles without a stem of their own, are formed from the first stem. A verb that can't be conjugated by rule
-    (butei) can have its forms given: those of the present, and any others there are.
+    Moods and participles without a stem of their own are formed from the first stem. A verb that can't be
+    conjugated by rule (butei) can have its forms given: all those of the present, and any others there are.
     """
     headword = unicodedata.normalize("NFC", headword.strip())
     if not headword.isalpha():
@@ -156,7 +167,7 @@ def conjugate(headword: str, *, stative: bool = False, stative_past: bool = Fals
     except Withheld:
         if set(given.get("present", ())) != set(PERSONS):
             raise
-        regular = {}
+        regular = _moods_and_participles(extra, stative)
         if stative_past and extra.get("past_stem"):
             regular["past"] = _stative(extra["past_stem"])
     sections = []

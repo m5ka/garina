@@ -15,7 +15,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from . import conjugation, form_index, inflection
-from .conjugation import STEMS, conjugate, regular_participle_stems, with_prefix
+from .conjugation import STEMS, conjugate, regular_formed_stems, with_prefix
 from .inflection import Withheld, inflect
 from .models import Entry, EtymologyLink, PartOfSpeech
 
@@ -132,15 +132,18 @@ def table_of(p: PartOfSpeech) -> dict:
 
 def preview(*, kind: str, headword: str, irregular: dict | None, derived_from=(), **grammar) -> dict:
     """What the tables would be, for the editor. regular: without the single irregular forms;
-    automatic: the stems of a consonant stem, or of participles, that count while none are given; like: the verb it is conjugated like;
+    automatic: the stems that count while none are given, of a consonant stem, or of a verb's moods and participles
+    and what it has from another verb; like: that verb;
     derived_from: the ids of the entries it is formed from."""
     p = PartOfSpeech(entry=Entry(kind=kind, headword=headword), irregular=irregular, **grammar)
     bases = Bases(linked=derived_from)
     table = _work_out(p, bases)
-    like = bases.irregular(p)[1]
+    theirs, like = bases.irregular(p)
     automatic = _automatic_stems(p) if headword.isalpha() else {}
     if p.pos == VERB:
-        automatic = regular_participle_stems(headword, p.transitivity == STATIVE, bases.irregular(p)[0])
+        automatic = regular_formed_stems(headword, p.transitivity == STATIVE, theirs)
+        if like:
+            automatic |= {k: theirs[k] for k in STEMS if theirs.get(k)}
     if irregular is not None:
         p.irregular = {k: v for k, v in irregular.items() if k in STEMS}
     regular = _work_out(p, bases)

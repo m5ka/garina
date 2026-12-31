@@ -24,6 +24,7 @@ const NUMBER_OPTIONS = [{ value: '', label: 'both' }, { value: 'plural', label: 
 const preview = ref(null)
 const failed = ref(false)
 const editing = ref(false)
+const isOpen = ref(false)
 const split = ref([]) // genders whose plural is being made different from the singular
 
 const asked = computed(() => JSON.stringify({
@@ -62,7 +63,11 @@ onBeforeUnmount(() => {
 
 const values = computed(() => props.p.irregular)
 const stems = computed(() => Object.fromEntries(STEMS.map((k) => [k, values.value[k].trim() || (!isVerb.value && preview.value?.automatic[k])])))
-const parts = computed(() => [...stemParts(stems.value, props.headword).map((s) => ({ ...s, inFields: isVerb.value && !!preview.value?.inflection })), ...(preview.value?.inflection ? principalParts(preview.value.inflection) : [])])
+const parts = computed(() => {
+  const inflection = preview.value?.inflection
+  const special = stemParts(stems.value, props.headword, inflection || {}, irregularToPayload(props.p.irregular))
+  return [...special.map((s) => ({ ...s, inFields: isVerb.value && !!inflection })), ...(inflection ? principalParts(inflection) : []).filter((f) => f.label !== 'part.' || isOpen.value || !special.some((s) => s.label === 'past participle'))]
+})
 const showStems = computed(() => isAffix.value || props.p.stem === 'cons stem' || editing.value || !!values.value.stem || !!values.value.plural_stem)
 const tables = computed(() => editableTables(preview.value?.regular, values.value, props.p, split.value))
 const verbTables = computed(() => (isVerb.value ? verbGroups(editableSections(preview.value?.regular, props.p)) : []))
@@ -75,6 +80,7 @@ const cellCount = computed(() => Object.keys(values.value.forms).length)
 const regularComparative = computed(() => preview.value?.regular?.comparatives?.[0]?.form || '')
 const VERB_STEMS = [
   { title: 'Stems', fields: [['stem', 'Main', 'regular'], ['plural_stem', 'Plural', 'the same']] },
+  { title: 'Mood stems', fields: [['intentional_stem', 'Intentional', 'regular'], ['optative_stem', 'Optative', 'regular']] },
   { title: 'Participle stems', fields: [['present_participle_stem', 'Present', 'regular'], ['past_participle_stem', 'Past', 'regular']] },
 ]
 const id = (name) => `p-${name}-${props.p._key}`
@@ -82,7 +88,7 @@ const id = (name) => `p-${name}-${props.p._key}`
 
 <template>
   <p v-if="!inflects" class="help"><strong v-if="named">{{ p.pos || 'unknown' }}: </strong>Old note, no longer used: <span class="old">{{ p.inflection_notes }}</span></p>
-  <details v-else class="declension">
+  <details v-else class="declension" @toggle.self="isOpen = $event.target.open">
     <summary>
       <AppIcon name="ChevronRight" class="chevron" />
       <strong v-if="named">{{ p.pos || 'unknown' }}</strong>
@@ -118,7 +124,7 @@ const id = (name) => `p-${name}-${props.p._key}`
           </label>
           <div v-if="p.stative_past">
             <label class="label" :for="id('past_stem')">Stem</label>
-            <input :id="id('past_stem')" v-model="values.past_stem" class="input word-type english" placeholder="the same" />
+            <input :id="id('past_stem')" v-model="values.past_stem" class="input word-type" :class="{ english: !preview?.automatic.past_stem }" :placeholder="preview?.automatic.past_stem || 'the same'" />
           </div>
         </fieldset>
       </div>
@@ -248,7 +254,7 @@ details[open] > summary .in-fields {
 }
 .groups {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(16rem, 34%)), 1fr)); /* two by two, or one below another */
   gap: 1rem 2rem;
 }
 fieldset {

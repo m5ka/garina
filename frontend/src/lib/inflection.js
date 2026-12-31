@@ -60,12 +60,21 @@ export function editableSections(regular, { transitivity, stative_past: past }) 
 export const presentGiven = (form) => PERSONS.every((p) => form?.forms[cellKey(VERB, 'present', p)]?.trim())
 
 /** A word's special stems, to show: “stem wadar-, plural stem wadan-”; those of a suffix with a hyphen
- * before them too. */
-export function stemParts(stems = {}, headword = '') {
+ * before them too. Irregular moods and participles are shown by their first form: “present participle jants”,
+ * “optative cemjēmi”; by their stem only where there is no table to take that from. */
+export function stemParts(stems = {}, headword = '', { sections = [] } = {}, irregular = null) {
   const before = headword.startsWith('-') ? '-' : ''
-  return [['stem', stems.stem], ['plural stem', stems.plural_stem], ['past stem', stems.past_stem],
-    ['present participle stem', stems.present_participle_stem], ['past participle stem', stems.past_participle_stem]]
-    .filter(([, stem]) => stem).map(([label, stem]) => ({ label, form: `${before}${stem}-` }))
+  const shown = (stem) => stem && `${before}${stem}-`
+  const formed = (name, cell) => {
+    const label = name.replace('_', ' ')
+    const stem = stems[`${name}_stem`]
+    const forms = sections.find((s) => s.name === name)?.forms[cell]
+    const special = stem || irregular?.verb_forms?.[name]?.[cell]
+    return special && forms?.length ? [label, cellText(forms)] : [`${label} stem`, shown(stem)]
+  }
+  return [['stem', shown(stems.stem)], ['plural stem', shown(stems.plural_stem)], ['past stem', shown(stems.past_stem)],
+    formed('intentional', '1sg'), formed('optative', '1sg'), formed('present_participle', 'masculine'), formed('past_participle', 'masculine')]
+    .filter(([, form]) => form).map(([label, form]) => ({ label, form }))
 }
 
 /** What tells the inflection of a word at a glance: “gen. wadares, pl. wadan”. */
@@ -96,7 +105,7 @@ export const NONE = '–'
 export const cellKey = (gender, number, c) => `${gender}|${number}|${c}`
 export const VERB = 'verb' // in place of the gender, for the forms of verbs: verb|present|1sg
 export const GENDERS = 'genders' // and for the forms of numerals: genders|feminine|
-export const STEMS = ['stem', 'plural_stem', 'past_stem', 'present_participle_stem', 'past_participle_stem']
+export const STEMS = ['stem', 'plural_stem', 'past_stem', 'intentional_stem', 'optative_stem', 'present_participle_stem', 'past_participle_stem']
 const stemsOf = (from) => Object.fromEntries(STEMS.map((k) => [k, from[k]?.trim() || '']))
 export const newIrregular = () => ({ ...stemsOf({}), comparatives: '', forms: {} })
 

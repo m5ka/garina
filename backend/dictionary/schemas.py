@@ -553,6 +553,8 @@ class IrregularIn(Schema):
     genders: dict[Literal["masculine", "feminine", "neuter"], Forms] = {}  # numerals
     # verbs (see conjugation.conjugate)
     past_stem: Short = ""
+    intentional_stem: Short = ""
+    optative_stem: Short = ""
     present_participle_stem: Short = ""
     past_participle_stem: Short = ""
     verb_forms: dict[

@@ -44,7 +44,7 @@ The old notes (nsaditis, `.inflection_notes`) are only there for editors to read
 entry says too little, or something the rules don't understand, gets no table.
 
 Verbs are conjugated by their infinitive, and as stative verbs only if their transitivity says so. `PartOfSpeech.stative_past`
-marks those with a stative past (saqa); stems of the plural, of that past and of the participles, and single forms, are in `.irregular` too. A verb
+marks those with a stative past (saqa); stems of the plural, of that past, of the moods and of the participles, and single forms, are in `.irregular` too. A verb
 formed from another (by its etymology, and ending in it: awistaitei) has the same irregular stems and forms unless it has its own.
 
 The search finds words by all these forms, if typed in full (`backend/dictionary/form_index.py`): those of the tables, and

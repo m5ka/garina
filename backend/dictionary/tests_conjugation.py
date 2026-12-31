@@ -6,7 +6,7 @@ from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase
 
 from . import paradigms
-from .conjugation import PERSONS, conjugate, regular_participle_stems, with_prefix
+from .conjugation import PERSONS, conjugate, regular_formed_stems, with_prefix
 from .inflection import Withheld
 from .models import Entry, EtymologyLink, PartOfSpeech
 from .tests import SignedInEditor
@@ -98,9 +98,22 @@ class IrregularTests(SimpleTestCase):
         self.assertEqual(found["present"], sections("eitei")["present"])
         self.assertEqual(sections("kmeitei", irregular=with_prefix("km", stems))["past_participle"], "kmilas kmilā kmilam")
         self.assertEqual(sections("fjeitei", irregular=with_prefix("fj", stems))["present_participle"], "fijants fijantī fijant")
-        for headword, stative, regular in [("cemetei", False, ["cema", "ceme"]), ("dawatei", False, ["dawā", "dawa"]),
-                                           ("magusei", True, ["mag", "mag"]), ("butei", True, [])]:
-            self.assertEqual(list(regular_participle_stems(headword, stative, None).values()), regular)
+        for headword, stative, regular in [("cemetei", False, ["cems", "cemjē", "cema", "ceme"]), ("dawatei", False, ["dawas", "dawajē", "dawā", "dawa"]),
+                                           ("magusei", True, ["mags", "magjē", "mag", "mag"]), ("butei", True, [])]:
+            self.assertEqual(list(regular_formed_stems(headword, stative, None).values()), regular)
+
+    def test_mood_stems(self):
+        stems = {"intentional_stem": "gams", "optative_stem": "gamjē"}
+        found, regular = sections("cemetei", irregular=stems), sections("cemetei")
+        self.assertEqual(found["intentional"], regular["intentional"].replace("cem", "gam"))
+        self.assertEqual(found["optative"], regular["optative"].replace("cem", "gam"))
+        self.assertEqual({k: v for k, v in found.items() if k not in ("intentional", "optative")},
+                         {k: v for k, v in regular.items() if k not in ("intentional", "optative")})
+        self.assertEqual(sections("cemetei", irregular={"intentional_stem": "cems", "optative_stem": "cemjē"}), regular)
+        self.assertTrue(sections("kmcemetei", irregular=with_prefix("km", stems))["optative"].startswith("kmgamjēmi "))
+        # also of a verb whose present has to be given
+        given = {"verb_forms": {"present": {p: ["x"] for p in PERSONS}}, "optative_stem": "bujē"}
+        self.assertTrue(sections("butei", stative=True, irregular=given)["optative"].startswith("bujēmi "))
 
     def test_all_forms_given(self):
         present = {p: [f"b{i}"] for i, p in enumerate(PERSONS)}

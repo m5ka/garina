@@ -204,16 +204,16 @@ function senseNumbers(pos) {
 <template>
   <div class="entry">
     <div class="entry-toolbar">
-      <template v-if="previous || next">
+      <div v-if="previous || next" class="steps" role="group" aria-label="Words in the list">
         <button class="btn btn-sm btn-icon" :disabled="!previous" title="Previous word in the list (←)" aria-label="Previous word in the list" @click="emit('step', -1)">
-          <AppIcon name="ChevronLeft" :size="20" />
+          <AppIcon name="ArrowUp" :size="20" />
         </button>
         <button class="btn btn-sm btn-icon" :disabled="!next" title="Next word in the list (→)" aria-label="Next word in the list" @click="emit('step', 1)">
-          <AppIcon name="ChevronRight" :size="20" />
+          <AppIcon name="ArrowDown" :size="20" />
         </button>
-      </template>
-      <button v-if="back != null" class="btn btn-sm btn-secondary trail" @click="emit('back')"><span>Back{{ back && ' to ' }}<span class="word-type">{{ oderian(back) }}</span></span></button>
-      <button v-if="forward != null" class="btn btn-sm trail" @click="emit('forward')"><span>Forward{{ forward && ' to ' }}<span class="word-type">{{ oderian(forward) }}</span></span></button>
+      </div>
+      <button v-if="back != null" class="btn btn-sm btn-secondary trail" @click="emit('back')"><AppIcon name="ChevronLeft" :size="20" /><span><span :class="{ way: back }">Back{{ back && ' to ' }}</span><span class="word-type">{{ oderian(back) }}</span></span></button>
+      <button v-if="forward != null" class="btn btn-sm trail" @click="emit('forward')"><span><span :class="{ way: forward }">Forward{{ forward && ' to ' }}</span><span class="word-type">{{ oderian(forward) }}</span></span><AppIcon name="ChevronRight" :size="20" /></button>
       <span class="spacer"></span>
       <button v-if="entry" class="btn btn-sm copy" aria-label="Copy link" @click="copyLink"><AppIcon name="Link" /><span>Copy link</span></button>
       <RouterLink v-if="entry && store.session.editor" :to="{ name: 'edit', params: { id: entry.id } }" class="btn btn-primary btn-sm">
@@ -458,8 +458,40 @@ function senseNumbers(pos) {
 .spacer {
   flex: 1;
 }
+/* Up and down the word list, not to be taken for back and forward: beside the dialog where there is
+   room for it (its width is in EntryDialog), else at the start of the toolbar. */
+.steps {
+  display: flex;
+  flex: none;
+  gap: 0.25rem;
+}
+@media (min-width: 78rem) { /* (these rem are the browser's, smaller than the page's) */
+  .steps {
+    position: fixed;
+    top: calc(4.5dvh + 3.75rem); /* level with the headword */
+    right: calc(50% + 30rem + 0.75rem);
+    flex-direction: column;
+    padding: 0.25rem;
+    border-radius: 1.5rem;
+    /* part of the dimmed page rather than of the dialog: the scrim is dark in both themes */
+    background: oklch(0 0 0 / 0.2);
+    --color-focus: white;
+    .btn {
+      --btn-text: oklch(1 0 0 / 0.85);
+      &:hover { background: oklch(1 0 0 / 0.15); }
+      &:disabled { --btn-text: oklch(1 0 0 / 0.35); background: transparent; }
+    }
+    /* while the dialog moves in, it would cut them off */
+    animation: steps-in 0.15s 0.25s backwards;
+  }
+}
+@keyframes steps-in {
+  from { opacity: 0; }
+}
 .trail {
   min-width: 0;
+  gap: 0.25rem;
+  > svg { flex: none; }
   /* one run of text, so that both typefaces stand on its baseline */
   > span { overflow: hidden; text-overflow: ellipsis; }
   .word-type { font-size: 1.0625rem; }
@@ -852,5 +884,8 @@ function senseNumbers(pos) {
   .pad { padding: 0.25rem 1.25rem 2rem; }
   .entry-toolbar { padding-inline: 0.5rem; }
   .copy span { display: none; }
+  /* only the word beside its arrow (“Back to” is still read out) */
+  .trail { padding-inline: 0.5rem; }
+  .way { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 </style>

@@ -9,11 +9,11 @@ from django.db.models import Prefetch
 from wiki.models import Article
 
 from . import pictures as picture_files
-from . import recordings, wiktionary
+from . import paradigms, recordings, wiktionary
 from .borrowings import LanguageIndex, language_key
 from .cognates import cognate_link, safe_url, wiktionary_page
 from .models import Borrowing, Citation, Cognate, Entry, EntryRoot, EtymologyLink, Example, Gloss, GlossPicture, Label, PartOfSpeech, Period, Picture, Recording, Revision, Root, SeeAlso, Tag, Variety, VarietyForms, WordGroup
-from .spelling import caption, classical, classical_etymology, classical_forms, classical_links, known_spellings, linked_words
+from .spelling import caption, classical, classical_etymology, classical_links, known_spellings, linked_words
 from .synonyms import MAX_GROUP, PAIRS, delete_small_groups, drop_covered_pairs, members, touch
 from .text import (
     etymology_mentions, expand_form, gloss_key, headword_search_text, headword_sort_key, meaning_sort_key,
@@ -435,7 +435,15 @@ def _serialize_entry_roots(entry: Entry) -> list[dict]:
     return serialize_roots([link.root for link in links])
 
 
-def serialize_entry(entry: Entry, *, editor: bool = False) -> dict:
+def _serialize_inflection(p: PartOfSpeech, editor: bool) -> dict:
+    table = paradigms.table_of(p)
+    withheld = table.get("withheld", "")
+    return {"inflection": None if withheld else table, "inflection_withheld": withheld if editor else "",
+            "stems": table["stems"]}
+
+
+def serialize_entry(entry: Entry, *, editor: bool = False, tables: bool = True) -> dict:
+    """tables: with the inflection tables, which revisions do without (they follow from the rest)."""
     # Links to words only compared (“cf. crgān”) are not derivations either way.
     derived = dict(EtymologyLink.objects.filter(from_entry=entry).values_list("to_entry_id", "derived"))
     formed_from_this = set(EtymologyLink.objects.filter(to_entry=entry, derived=True).values_list("from_entry_id", flat=True))
@@ -500,7 +508,11 @@ def serialize_entry(entry: Entry, *, editor: bool = False) -> dict:
                 "gender": p.gender,
                 "transitivity": p.transitivity,
                 "stem": p.stem,
-                "inflection_notes": p.inflection_notes,
+                "inflection_notes": p.inflection_notes if editor else "",
+                "number": p.number,
+                "irregular": p.irregular,
+                "stative_past": p.stative_past,
+                **(_serialize_inflection(p, editor) if tables else {}),
                 "glosses": _gloss_tree(p.glosses.all()),
             }
             for p in entry.parts_of_speech.all()
@@ -894,8 +906,13 @@ def save_entry(data, *, user, entry: Entry | None = None, new_id: int | None = N
             p.gender = pdata.gender or ""
             p.transitivity = pdata.transitivity or ""
             p.stem = pdata.stem or ""
-            p.inflection_notes = classical_forms(pdata.inflection_notes)
-            for field, choices in (("pos", PartOfSpeech.Pos), ("gender", PartOfSpeech.Gender),
+            if pdata.number is not None:
+                p.number = pdata.number
+            if pdata.stative_past is not None:
+                p.stative_past = pdata.stative_past
+            if pdata.irregular is not None:
+                p.irregular = pdata.irregular.stored() or None
+            for field, choices in (("pos", PartOfSpeech.Pos), ("gender", PartOfSpeech.Gender), ("number", PartOfSpeech.Number),
                                    ("transitivity", PartOfSpeech.Transitivity), ("stem", PartOfSpeech.Stem)):
                 value = getattr(p, field)
                 if value and value not in choices.values:
@@ -916,14 +933,14 @@ def save_entry(data, *, user, entry: Entry | None = None, new_id: int | None = N
         Revision.objects.create(
             entry=fresh, headword=fresh.headword, user=user,
             action="created" if created else "updated",
-            snapshot=_json_safe(serialize_entry(fresh, editor=True)),
+            snapshot=_json_safe(serialize_entry(fresh, editor=True, tables=False)),
         )
     return fresh
 
 
 def delete_entry(entry: Entry, *, user):
     with transaction.atomic():
-        snapshot = _json_safe(serialize_entry(entry_queryset().get(pk=entry.pk), editor=True))
+        snapshot = _json_safe(serialize_entry(entry_queryset().get(pk=entry.pk), editor=True, tables=False))
         Revision.objects.create(entry=None, headword=entry.headword, user=user,
                                 action="deleted", snapshot=snapshot)
         old_recordings = recordings.used_by(entry)

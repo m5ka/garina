@@ -30,23 +30,6 @@ def f_for_p(text: str) -> str:
     return classical(text).translate(_P)
 
 
-# English in the notes on irregular forms (“pl. patres”, “i-stem, past only”).
-# Keep in step with frontend/src/lib/oderian.js.
-GRAMMAR_WORDS = frozenset("""
-    affix comparative deponent feminine first for form formed forms frequentative from future if
-    imperative imperfect infinitive infix of optative participle passive past perfect person plural
-    pluperfect possessive prefix preposition present preterite pronoun suffix superlative supine
-    weak with without word words
-""".split())
-_WORD = re.compile(r"[^\W\d_]+(?:[^\W\d_]|[\u0300-\u036f])*(\.?)")
-
-
-def classical_forms(text: str | None) -> str:
-    """Notes on irregular forms: Oderian, but for grammar terms and abbreviations (pl.)."""
-    return _WORD.sub(
-        lambda m: m[0] if m[1] or m[0].lower() in GRAMMAR_WORDS else classical(m[0]), text or "")
-
-
 def caption(text: str, translation: str) -> str:
     """A picture's caption is Oderian when it comes with a translation."""
     return classical(text) if (translation or "").strip() else text

@@ -3,7 +3,7 @@
 from django.test import TestCase, override_settings
 
 from .models import Entry, Language, Picture
-from .spelling import classical, classical_forms
+from .spelling import classical
 from .tests import SignedInEditor
 
 
@@ -12,9 +12,6 @@ class ClassicalTests(TestCase):
         for typed, stored in [("pátar", "pātar"), ("Pa\u0301tar", "Pātar"), ("fātar", "fātar"), ("-{p,d}ám", "-{p,d}ām"),
                               ("ćhaj", "ćhaj"), ("wadjas", "wadjas"), ("", ""), (None, "")]:
             self.assertEqual(classical(typed), stored)
-
-    def test_irregular_forms(self):
-        self.assertEqual(classical_forms("pl. pátres, past pepar·, i-stem"), "pl. pātres, past pepar·, i-stem")
 
 
 @override_settings(GARINA_REQUIRE_2FA=False)
@@ -29,12 +26,11 @@ class SpellingApiTests(SignedInEditor, TestCase):
 
     def test_oderian_fields(self):
         picture = Picture.objects.create(name="a", width=1, height=1, thumb_width=1, thumb_height=1)
-        e = self.word("pátar", forms=["páter", "fātar"], pos={"inflection_notes": "pl. pátres"}, text="papa, père", gloss={
+        e = self.word("pátar", forms=["páter", "fātar"], text="papa, père", gloss={
             "examples": [{"text": "Pátar esti", "translation": "papa is"}],
             "pictures": [{"id": picture.id, "caption": "**pátar**", "translation": "a papa"}]})
         g = e["parts_of_speech"][0]["glosses"][0]
         self.assertEqual((e["headword"], e["forms"]), ("pātar", ["pāter", "fātar"]))
-        self.assertEqual(e["parts_of_speech"][0]["inflection_notes"], "pl. pātres")
         self.assertEqual((g["text"], g["examples"][0]["text"], g["examples"][0]["translation"]), ("papa, père", "Pātar esti", "papa is"))
         self.assertEqual(g["pictures"][0]["caption"], "**pātar**")
 

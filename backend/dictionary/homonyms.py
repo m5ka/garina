@@ -21,7 +21,7 @@ MAX_PARTS = 20  # parts of speech in one entry, as in schemas.EntryIn
 def _record(entry_id: int, action: str, user) -> Entry:
     fresh = entry_queryset().get(pk=entry_id)
     Revision.objects.create(entry=fresh, headword=fresh.headword, user=user, action=action,
-                            snapshot=_json_safe(serialize_entry(fresh, editor=True)))
+                            snapshot=_json_safe(serialize_entry(fresh, editor=True, tables=False)))
     return fresh
 
 
@@ -148,7 +148,7 @@ def merge_entry(entry_id: int, into_id: int, *, user) -> Entry:
             raise ValidationFailed(f"An entry can have at most {MAX_GLOSSES} meanings.")
 
         Revision.objects.create(entry=None, headword=entry.headword, user=user, action="merged away",
-                                snapshot=_json_safe(serialize_entry(entry_queryset().get(pk=entry.pk), editor=True)))
+                                snapshot=_json_safe(serialize_entry(entry_queryset().get(pk=entry.pk), editor=True, tables=False)))
 
         # meanings without a date of their own were coined with their entry: keep that date
         coined = min((e.date_added for e in (entry, into) if e.date_added), default=None)

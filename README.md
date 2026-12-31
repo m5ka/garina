@@ -26,7 +26,7 @@ Entry            one etymology (homonyms with different origins are separate ent
 ├─ WordGroup     words that belong together, as synonyms or under “See also”: each is linked to all the others
 ├─ Cognate       a related word in another Language (Proto-Celtic *abūl ↳ Welsh afal), linked to Wiktionary
 ├─ date_added    the date the word was coined (from the sheets' “deinas” column)
-└─ PartOfSpeech  aktis, plus gender (nouns…) or transitivity (verbs), stem (qrtus), irregular forms (nsaditis)
+└─ PartOfSpeech  aktis, plus gender (nouns…) or transitivity (verbs), stem (qrtus), irregular stems and forms
    └─ Gloss      one meaning: emoji, text, labels, topics (tags)
       ├─ first_period … last_period   (empty last period = still in use)
       ├─ date_added, note, sense origin
@@ -34,6 +34,32 @@ Entry            one etymology (homonyms with different origins are separate ent
       ├─ Example sentences
       └─ Citations: passages from texts, each with its source, and date, author,
          place in the source, link and note where known
+```
+
+**Declension and conjugation** (`backend/dictionary/inflection.py`, `conjugation.py`): the forms of nouns, adjectives, pronouns and
+determiners are worked out from the word, its gender and its stem type, by the rules on the Grammar page (which is only
+text: changing it changes no rules). Irregular stems and forms, and words that are only plural, are in
+`PartOfSpeech.irregular` and `.number`. A consonant stem that has no stem given gets one automatically (fatār, fatar-).
+The old notes (nsaditis, `.inflection_notes`) are only there for editors to read. A word whose
+entry says too little, or something the rules don't understand, gets no table.
+
+Verbs are conjugated by their infinitive, and as stative verbs only if their transitivity says so. `PartOfSpeech.stative_past`
+marks those with a stative past (saqa); stems of the plural, of that past and of the participles, and single forms, are in `.irregular` too. A verb
+formed from another (by its etymology, and ending in it: awistaitei) has the same irregular stems and forms unless it has its own.
+
+The search finds words by all these forms, if typed in full (`backend/dictionary/form_index.py`): those of the tables, and
+the cases of participles.
+
+Numerals have no cases or numbers, and mostly one form. The few with forms for gender (dwai, dwās, dwā) have them in
+`.irregular`.
+
+The tables are stored with the words (`backend/dictionary/paradigms.py`), and remade when an entry is saved and, if the
+rules have changed, when the server starts.
+
+```sh
+manage.py inflection_report                   # how many words have tables, and which need a look, and why
+manage.py inflection_report --words knais     # a word's tables
+manage.py refresh_inflections --mark-review   # mark those that need a look for review (once, after an import, say); “--mark-review verb”: only verbs
 ```
 
 An entry's period is the earliest period of its glosses. Periods (classical, biblical, mediæval,

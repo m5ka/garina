@@ -18,3 +18,6 @@ export function grammarLines(r) {
   if (!lines.length && r.kind === 'affix') lines.push({ pos: affixType(r.headword), rest: '' })
   return [...new Set(lines.map((l) => [l.pos, l.rest].filter(Boolean).join(' ')))]
 }
+
+/** Which form of a word was searched for (“genitive plural”); of many, the first two. */
+export const formLabels = ({ labels }) => labels.slice(0, 2).join('; ') + (labels.length > 2 ? ` and ${labels.length - 2} more` : '')

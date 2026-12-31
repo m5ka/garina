@@ -27,7 +27,7 @@ from library.services import list_works
 from wiki.models import Article, Section
 from wiki.services import article_counts
 
-from . import daily
+from . import daily, form_index, paradigms
 from . import pictures as picture_files
 from . import recordings
 from . import wiktionary
@@ -36,9 +36,10 @@ from .homonyms import merge_entry, split_entry
 from .roots import fill_status, root_clash, serialize_roots, starred, start_fill
 from .borrowings import LanguageIndex, detect, language_key
 from .cognates import wiktionary_name
+from .inflection import DECLINED
 from .models import Borrowing, Citation, Cognate, Entry, EntryRoot, EtymologyLink, Example, Gloss, Label, Language, PartOfSpeech, Period, Revision, Root, Tag, Variety, VarietyForms, WordGroup
 from .schemas import (
-    DetectedBorrowing, EntryIdCheck, EntryIn, HomeOut, RootIn, RootOut, EntryLink, EntryOut, EntryPage, LabelIn, LabelOut, LanguageIn,
+    DetectedBorrowing, EntryIdCheck, EntryIn, HomeOut, RootIn, RootOut, EntryLink, EntryOut, EntryPage, InflectionPreviewIn, InflectionPreviewOut, LabelIn, LabelOut, LanguageIn,
     CommonsIn, LanguageMergeIn, LanguageOut, MetaOut, PictureDetailsIn, PictureOut, RecordingOut, RevisionOut, TagIn, TagOut, VarietyIn, VarietyOut, VarietyPage,
     WiktionaryPreview, WordDayIn, WordDaysOut, WordsFound,
 )
@@ -92,6 +93,7 @@ def meta(request):
         "stems": choices(PartOfSpeech.Stem),
         "gendered_pos": sorted(PartOfSpeech.GENDERED),
         "stemmed_pos": sorted(PartOfSpeech.STEMMED),
+        "inflected_pos": sorted([*DECLINED, *PartOfSpeech.VERBAL]),
         "verbal_pos": sorted(PartOfSpeech.VERBAL),
         "entry_count": Entry.objects.filter(kind=Entry.Kind.WORD).count(),
         "affix_count": Entry.objects.filter(kind=Entry.Kind.AFFIX).count(),
@@ -375,16 +377,19 @@ def filtered_entries(request, f: EntryFilters):
             is_word |= Q(loose_search_headword=loose(head))
             starts |= Q(loose_search_headword__startswith=loose(head))
             inside |= Q(loose_search_headword__contains=loose(head))
-        qs = qs.filter(found).annotate(
+        # an inflected form, whole: wadanes finds wadar
+        inflected = Q(pk__in=form_index.entries_with_form(f.q))
+        qs = qs.filter(found | inflected).annotate(
             rank=Case(
                 When(is_word, then=Value(0)),
                 # a meaning that is exactly the search term: “sun” → sāwāl before sūnus
                 When(search_text__regex=rf"(^|\| |, ){term}(,|;| \||$)", then=Value(1)),
-                When(starts, then=Value(2)),
+                When(inflected, then=Value(2)),
+                When(starts, then=Value(3)),
                 # whole word inside a meaning: “dog” ranks qān above words glossed “dogma”
-                When(search_text__regex=rf"(^|[^a-z]){term}($|[^a-z])", then=Value(3)),
-                When(inside, then=Value(4)),
-                default=Value(5),
+                When(search_text__regex=rf"(^|[^a-z]){term}($|[^a-z])", then=Value(4)),
+                When(inside, then=Value(5)),
+                default=Value(6),
                 output_field=IntegerField(),
             )
         )
@@ -469,10 +474,14 @@ def list_entries(request, f: Query[EntryFilters]):
     tags = {t.pk: t for t in Tag.objects.all()}
     in_variety = dict(VarietyForms.objects.filter(variety__slug=f.variety, entry__in=ids).values_list("entry_id", "forms")
                       if f.variety else ())
+    inflected = set(form_index.entries_with_form(f.q))
     editor = is_editor(request)
     items = []
     for pk in ids:
         row = serialize_row(entries[pk], numbers, tags, in_variety.get(pk, ()))
+        if pk in inflected:
+            row["inflected"] = [m for p in entries[pk].parts_of_speech.all()
+                                for m in form_index.matches(p, paradigms.table_of(p), f.q)]
         if not editor:
             row["needs_review"] = False
         items.append(row)
@@ -699,6 +708,15 @@ def revisions(request, entry_id: int):
          "created_at": r.created_at}
         for r in Revision.objects.filter(entry_id=entry_id).select_related("user")[:50]
     ]
+
+
+@router.post("/inflection/preview", response=InflectionPreviewOut, auth=editor_auth)
+def preview_inflection(request, data: InflectionPreviewIn):
+    """The tables a word would have, while it is being edited."""
+    return paradigms.preview(
+        kind=data.kind, headword=classical(data.headword).strip(), pos=data.pos, gender=data.gender, stem=data.stem,
+        number=data.number, transitivity=data.transitivity, stative_past=data.stative_past,
+        derived_from=data.derived_from, irregular=data.irregular.stored() if data.irregular else None)
 
 
 class SuggestIn(Schema):

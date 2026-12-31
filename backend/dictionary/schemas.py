@@ -4,6 +4,9 @@ from typing import Annotated, Literal
 from ninja import Schema
 from pydantic import Field
 
+from .conjugation import SECTIONS, STEMS
+from .spelling import classical
+
 # Limits on what a save may contain: far above any real entry (the longest etymology is about 150
 # characters, the most meanings in one part of speech 5), but small enough that a mistaken paste
 # or a misbehaving client cannot make pages slow for everyone.
@@ -193,6 +196,7 @@ class MetaOut(Schema):
     stems: list[Choice]
     gendered_pos: list[str]
     stemmed_pos: list[str]
+    inflected_pos: list[str]  # those that are declined or conjugated
     verbal_pos: list[str]
     entry_count: int
     affix_count: int
@@ -220,6 +224,11 @@ class RowGloss(Schema):
     varieties: list[VarietyRef] = []
 
 
+class InflectedMatch(Schema):
+    form: str
+    labels: list[str]  # genitive plural …
+
+
 class EntryRow(Schema):
     id: int
     kind: str
@@ -235,6 +244,7 @@ class EntryRow(Schema):
     tags: list[int]
     date_added: dt.date | None
     etymology: str
+    inflected: list[InflectedMatch] = []  # the forms of the word that were searched for
     etymology_words: list[str]  # the Oderian ones in it, as spelled there or otherwise
     needs_review: bool
 
@@ -386,13 +396,41 @@ class GlossOut(Schema):
     subsenses: list["GlossOut"]
 
 
+class InflectionTable(Schema):
+    gender: str  # empty for a word without one
+    numbers: dict[str, dict[str, list[str]]]  # singular, plural or both → case → forms
+
+
+class Comparative(Schema):
+    form: str
+    tables: list[InflectionTable]
+
+
+class VerbSection(Schema):
+    name: str  # present, past, intentional …: conjugation.SECTIONS
+    forms: dict[str, list[str]]  # person, or gender of a participle → forms
+
+
+class InflectionOut(Schema):
+    tables: list[InflectionTable]
+    comparatives: list[Comparative] = []
+    genders: dict[str, list[str]] = {}  # of a numeral, which has nothing else
+    sections: list[VerbSection] = []  # of a verb, which has nothing else
+
+
 class PosOut(Schema):
     id: int
     pos: str
     gender: str
     transitivity: str
     stem: str
-    inflection_notes: str
+    inflection_notes: str  # from before there were fields for irregular forms; for editors, and only to read
+    number: str = ""
+    irregular: dict | None = None
+    stative_past: bool = False
+    inflection: InflectionOut | None = None
+    inflection_withheld: str = ""  # why there are no tables, for editors
+    stems: dict[str, str] = {}  # conjugation.STEMS: irregular ones, and those of consonant stems
     glosses: list[GlossOut]
 
 
@@ -499,14 +537,79 @@ class GlossIn(Schema):
     subsenses: list["GlossIn"] = Field(default=[], max_length=50)
 
 
+Forms = Annotated[list[Annotated[str, Field(min_length=1, max_length=120)]], Field(max_length=8)]
+
+
+class IrregularIn(Schema):
+    """Irregular stems and forms, taking the place of regular ones (see inflection.inflect)."""
+
+    stem: Short = ""
+    plural_stem: Short = ""
+    forms: dict[
+        Literal["", "masculine", "feminine", "neuter", "masc/fem"],
+        dict[Literal["singular", "plural", "both"], dict[Literal["nominative", "accusative", "genitive", "dative"], Forms]],
+    ] = {}
+    comparatives: Forms | None = None  # None: the regular one; empty: it has none
+    genders: dict[Literal["masculine", "feminine", "neuter"], Forms] = {}  # numerals
+    # verbs (see conjugation.conjugate)
+    past_stem: Short = ""
+    present_participle_stem: Short = ""
+    past_participle_stem: Short = ""
+    verb_forms: dict[
+        Literal["present", "past", "intentional", "optative", "imperative", "present_participle", "past_participle"],
+        dict[Literal["1sg", "2sg", "3sg", "1pl_incl", "1pl_excl", "2pl", "3pl", "masculine", "feminine", "neuter"], Forms],
+    ] = {}
+
+    def stored(self) -> dict:
+        """Without what is empty, and in the dictionary's spelling."""
+        def spelled(words):
+            return list(dict.fromkeys(w for w in (classical(w).strip() for w in words) if w))
+
+        data = {**{k: classical(getattr(self, k)).strip(" ·-") for k in STEMS},
+                "genders": {g: spelled(f) for g, f in self.genders.items()},
+                "verb_forms": {s: {c: spelled(f) for c, f in cells.items() if c in SECTIONS[s]}
+                               for s, cells in self.verb_forms.items() if set(cells) & set(SECTIONS[s])},
+                "forms": {g: {n: {c: spelled(f) for c, f in cases.items()} for n, cases in numbers.items() if cases}
+                          for g, numbers in self.forms.items() if any(numbers.values())}}
+        data = {k: v for k, v in data.items() if v}
+        if self.comparatives is not None:
+            data["comparatives"] = spelled(self.comparatives)
+        return data
+
+
 class PosIn(Schema):
     id: Id | None = None
     pos: str = Field(default="", max_length=40)
     gender: str = Field(default="", max_length=40)
     transitivity: str = Field(default="", max_length=40)
     stem: str = Field(default="", max_length=40)
-    inflection_notes: str = Field(default="", max_length=2000)
+    # None: a client that doesn't know of these
+    number: Literal["", "plural", "singular"] | None = None
+    irregular: IrregularIn | None = None
+    stative_past: bool | None = None
     glosses: list[GlossIn] = Field(default=[], max_length=200)
+
+
+class InflectionPreviewIn(Schema):
+    kind: Literal["word", "affix"] = "word"
+    headword: Short
+    pos: str = Field(default="", max_length=40)
+    gender: str = Field(default="", max_length=40)
+    stem: str = Field(default="", max_length=40)
+    number: Literal["", "plural", "singular"] = ""
+    irregular: IrregularIn | None = None
+    transitivity: str = Field(default="", max_length=40)
+    stative_past: bool = False
+    derived_from: list[Id] = Field(default=[], max_length=200)  # the entries it is formed from
+
+
+class InflectionPreviewOut(Schema):
+    inflection: InflectionOut | None
+    withheld: str  # why there are no tables
+    regular: InflectionOut | None  # the tables without the single irregular forms
+    automatic: dict[str, str]  # stems that count while none are given: of a consonant stem, of participles
+    warning: str
+    like: str  # the verb it is conjugated like, being formed from it
 
 
 class WordGroupIn(Schema):

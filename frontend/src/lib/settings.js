@@ -1,6 +1,6 @@
 // The visitor's settings, kept in this browser (localStorage).
 import { computed, reactive, watch } from 'vue'
-import { ORTHOGRAPHIES, REFLEXES, respell, respellForms, respellWords } from './oderian.js'
+import { ORTHOGRAPHIES, REFLEXES, respell, respellWords } from './oderian.js'
 import { toRasnas } from './rasnas.js'
 
 const KEY = 'garina-settings'
@@ -33,9 +33,10 @@ export const respelled = computed(() => settings.orthography !== 'classical' || 
 
 /** Oderian text as it is shown. Only for showing: never for what is saved or compared. */
 export const oderian = (text) => respell(text, settings)
-export const oderianForms = (text) => respellForms(text, settings)
+
 /** A caption is Oderian when it comes with a translation. */
 export const oderianCaption = (caption, translation) => (translation?.trim() ? oderian(caption) : caption)
+
 /** For renderMarkdown and renderArticle: what links to entries say. words: { entry id: its spellings } */
 export const linkText = (words) => (text, id) => respellWords(text, words?.[id], settings)
 /** In the Etruscan alphabet, which has no medieval spelling. */

@@ -1,4 +1,5 @@
 import { splitForms } from './format.js'
+import { irregularToForm, irregularToPayload, newIrregular } from './inflection.js'
 import { groupToForm } from './wordGroups.js'
 // Converting between the API's entry shape and the editor's form state.
 
@@ -41,7 +42,7 @@ function citationProblem(c) {
 }
 
 export function newPos(pos = 'noun') {
-  return { _key: key(), id: null, pos, gender: '', transitivity: '', stem: '', inflection_notes: '', glosses: [newGloss()] }
+  return { _key: key(), id: null, pos, gender: '', transitivity: '', stem: '', number: '', stative_past: false, irregular: newIrregular(), inflection_notes: '', glosses: [newGloss()] }
 }
 
 /** What the word is in a variety (dialect), one or more forms separated by commas. */
@@ -111,6 +112,7 @@ export function toForm(entry) {
     review_note: entry.review_note,
     parts_of_speech: entry.parts_of_speech.map((p) => ({
       _key: key(), id: p.id, pos: p.pos, gender: p.gender, transitivity: p.transitivity, stem: p.stem,
+      number: p.number || '', stative_past: !!p.stative_past, irregular: irregularToForm(p.irregular),
       inflection_notes: p.inflection_notes, glosses: p.glosses.map(glossToForm),
     })),
   }
@@ -194,7 +196,8 @@ export function toPayload(form, meta) {
       gender: meta.gendered_pos.includes(p.pos) ? p.gender : '',
       transitivity: meta.verbal_pos.includes(p.pos) ? p.transitivity : '',
       stem: meta.stemmed_pos.includes(p.pos) ? p.stem : '',
-      inflection_notes: p.inflection_notes, glosses: p.glosses.map(glossToPayload),
+      number: meta.stemmed_pos.includes(p.pos) ? p.number : '', stative_past: meta.verbal_pos.includes(p.pos) && p.stative_past, irregular: irregularToPayload(p.irregular),
+      glosses: p.glosses.map(glossToPayload),
     })),
   }
 }

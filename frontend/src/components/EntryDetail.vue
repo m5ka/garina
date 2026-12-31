@@ -10,7 +10,7 @@ import { ApiError, api } from '../lib/api.js'
 import { getEntry } from '../lib/entry.js'
 import { SECTIONS, articleRoute } from '../lib/sections.js'
 import { store, loadMeta, period, toast } from '../lib/store.js'
-import { linkText, oderian, oderianCaption, oderianForms, rasnas } from '../lib/settings.js'
+import { linkText, oderian, oderianCaption, rasnas } from '../lib/settings.js'
 import { affixType, formatDate, formatYear, formsWhat, superscript } from '../lib/format.js'
 import ActionMenu from './ActionMenu.vue'
 import AppIcon from './AppIcon.vue'
@@ -20,6 +20,8 @@ import ChoiceModal from './ChoiceModal.vue'
 import PlayButton from './PlayButton.vue'
 import PeriodTimeline from './PeriodTimeline.vue'
 import GlossItem from './GlossItem.vue'
+import { stemParts } from '../lib/inflection.js'
+import InflectionTables from './InflectionTables.vue'
 import EtymologyText from './EtymologyText.vue'
 import EntryLinkChip from './EntryLinkChip.vue'
 import PictureViewer from './PictureViewer.vue'
@@ -301,7 +303,7 @@ function senseNumbers(pos) {
                 <span class="pos-name">{{ isAffix ? (formsWhat(pos.pos) || affixKind) : (pos.pos || 'word') }}</span>
                 <span v-if="grammarLine(pos)" class="pos-grammar">{{ grammarLine(pos) }}</span>
               </h2>
-              <p v-if="pos.inflection_notes" class="inflection"><span class="k">irregular / stem</span> <span class="mono">{{ oderianForms(pos.inflection_notes) }}</span></p>
+              <p v-if="stemParts(pos.stems).length" class="inflection"><span v-for="s in stemParts(pos.stems, entry.headword)" :key="s.label"><span class="k">{{ s.label }}</span> <span class="word-type">{{ oderian(s.form) }}</span></span></p>
               <ol class="senses">
                 <GlossItem
                   v-for="(g, gi) in pos.glosses"
@@ -312,6 +314,8 @@ function senseNumbers(pos) {
                   :entry-date="entry.date_added"
                 />
               </ol>
+              <InflectionTables v-if="pos.inflection" :inflection="pos.inflection" />
+              <p v-else-if="pos.inflection_withheld && !isAffix && store.meta?.inflected_pos.includes(pos.pos)" class="help">No {{ pos.pos === 'verb' ? 'conjugation' : 'declension' }}: {{ pos.inflection_withheld }}.</p>
               <span v-if="pi < entry.parts_of_speech.length - 1" class="visually-hidden">Next part of speech</span>
             </section>
             <section v-if="notesHtml" class="part">
@@ -586,6 +590,9 @@ function senseNumbers(pos) {
   color: var(--color-ink-soft);
 }
 .inflection {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
   margin-bottom: 0.5rem;
   font-size: 0.875rem;
 }

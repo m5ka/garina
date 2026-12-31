@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { classical, respell, respellForms, respellWords } from './oderian.js'
+import { classical, respell, respellWords } from './oderian.js'
 import { articleHtml } from './article.js'
 
 const medieval = { orthography: 'medieval', reflex: 'f' }
@@ -26,10 +26,6 @@ test('typed words get macrons for acutes, and keep their p', () => {
   assert.equal(classical('Pátar -{p,d}ám'), 'Pātar -{p,d}ām')
   assert.equal(classical('ćhaj'), 'ćhaj')
   assert.equal(classical(respell('fātar', medieval)), 'fātar')
-})
-
-test('irregular forms keep their grammar terms', () => {
-  assert.equal(respellForms('pf. fefar·, feminine fātrā', p), 'pf. pepar·, feminine pātrā')
 })
 
 test('links to entries: only the entry’s own words', () => {

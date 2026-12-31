@@ -92,7 +92,7 @@ def tag_words(tag: Tag, words: list[str], *, apply: bool, user=None, skip=()) ->
             for entry in entry_queryset().filter(pk__in=changed):
                 Revision.objects.create(
                     entry=entry, headword=entry.headword, user=user, action="updated",
-                    snapshot=_json_safe(serialize_entry(entry, editor=True)),
+                    snapshot=_json_safe(serialize_entry(entry, editor=True, tables=False)),
                 )
 
     return {

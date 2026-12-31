@@ -309,6 +309,10 @@ class PartOfSpeech(models.Model):
         U = "u-stem", "u-stem"
         CONSONANT = "cons stem", "consonant stem"
 
+    class Number(models.TextChoices):
+        PLURAL = "plural", "plural only"
+        SINGULAR = "singular", "singular only"
+
     # Which grammatical fields make sense for which part of speech.
     GENDERED = {"noun", "pronoun", "determiner", "numeral"}
     STEMMED = {"noun", "adjective", "pronoun", "determiner", "numeral"}
@@ -321,8 +325,22 @@ class PartOfSpeech(models.Model):
     transitivity = models.CharField(max_length=20, choices=Transitivity.choices, blank=True)
     stem = models.CharField(max_length=20, choices=Stem.choices, blank=True)
     inflection_notes = models.TextField(
-        blank=True, help_text="Irregular stems and forms (nsaditis), e.g. “fatar·”."
+        blank=True, help_text="What was written of irregular forms before there were fields for them. Nothing goes by it any more.",
     )
+    number = models.CharField(
+        max_length=10, choices=Number.choices, blank=True,
+        help_text="For words that are only plural (or singular). The headword is then in that number.",
+    )
+    irregular = models.JSONField(
+        null=True, blank=True,
+        help_text="Irregular stems and forms, as inflection.inflect and conjugation.conjugate take them.",
+    )
+    stative_past = models.BooleanField(
+        default=False, help_text="An active verb with a past tense that has the stative endings (saqa “I said”).",
+    )
+    # The word's tables and what they were worked out from (see paradigms.py, and use its table_of).
+    inflection = models.JSONField(null=True, editable=False)
+    inflection_key = models.CharField(max_length=32, default="", editable=False)
 
     class Meta:
         ordering = ["entry", "order", "id"]
@@ -337,8 +355,32 @@ class PartOfSpeech(models.Model):
             self.gender = ""
         if self.pos not in self.VERBAL:
             self.transitivity = ""
+            self.stative_past = False
         if self.pos not in self.STEMMED:
             self.stem = ""
+            self.number = ""
+
+    def save(self, *args, update_fields=None, **kwargs):
+        from . import form_index, paradigms
+
+        changed = paradigms.update(self)
+        if changed and update_fields is not None:
+            update_fields = {*update_fields, *paradigms.FIELDS}
+        super().save(*args, update_fields=update_fields, **kwargs)
+        if changed:
+            form_index.index([self])
+        if self.pos == self.Pos.VERB:
+            paradigms.update_compounds(self)
+
+
+class InflectedForm(models.Model):
+    """A form of a word other than the headword, to find the word by (see form_index.py)."""
+
+    part_of_speech = models.ForeignKey(PartOfSpeech, on_delete=models.CASCADE, related_name="+")
+    key = models.CharField(max_length=200, db_index=True)
+
+    def __str__(self):
+        return self.key
 
 
 class Gloss(models.Model):

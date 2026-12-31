@@ -29,6 +29,7 @@ import LoadError from '../components/LoadError.vue'
 import RecordingField from '../components/RecordingField.vue'
 import VarietyPicker from '../components/VarietyPicker.vue'
 import GlossEditor from '../components/GlossEditor.vue'
+import InflectionFields from '../components/InflectionFields.vue'
 import PeriodTimeline from '../components/PeriodTimeline.vue'
 import WordGroupsField from '../components/WordGroupsField.vue'
 
@@ -142,6 +143,14 @@ const meta = computed(() => store.meta)
 const hasGender = (p) => meta.value.gendered_pos.includes(p.pos)
 const hasValency = (p) => meta.value.verbal_pos.includes(p.pos)
 const hasStem = (p) => meta.value.stemmed_pos.includes(p.pos)
+// what has stems or irregular forms to fill in, or an old note on them to read
+const inflects = (p) => (form.value.kind === 'affix' ? hasStem(p) && p.pos !== 'numeral' : p.pos === 'numeral' || meta.value.inflected_pos.includes(p.pos))
+const inflected = computed(() => form.value.parts_of_speech.filter((p) => inflects(p) || p.inflection_notes))
+const inflectionTitle = computed(() => {
+  const verbs = inflected.value.filter(hasValency).length
+  return !verbs ? 'Declension' : verbs === inflected.value.length ? 'Conjugation' : 'Inflection'
+})
+const derivedFrom = computed(() => form.value.etymology_links.filter((l) => l.derived).map((l) => l.id))
 
 // The word's own period follows from its earliest sense.
 const span = computed(() => {
@@ -165,6 +174,7 @@ const sections = computed(() => {
   return [
     { id: 'word', label: 'Word' },
     { id: 'meanings', label: 'Meanings', count: allGlosses(f).filter((g) => g.text.trim()).length },
+    ...(inflected.value.length ? [{ id: 'inflection', label: inflectionTitle.value }] : []),
     { id: 'etymology', label: 'Etymology', count: origins },
     { id: 'related', label: 'Related', count: related },
     { id: 'notes', label: 'Notes' },
@@ -716,15 +726,16 @@ defineExpose({ cancel }) // for Esc in the dialog
           <AppDropdown v-if="hasGender(p)" :id="`p-g-${p._key}`" v-model="p.gender" label="Gender" title="bugatis" :options="[{ value: '', label: '—' }, ...meta.genders]" />
           <AppDropdown v-if="hasValency(p)" :id="`p-t-${p._key}`" v-model="p.transitivity" label="Transitivity" title="bugatis" :options="[{ value: '', label: '—' }, ...meta.transitivities]" />
           <AppDropdown v-if="hasStem(p)" :id="`p-s-${p._key}`" v-model="p.stem" label="Stem" title="qrtus" :options="[{ value: '', label: '—' }, ...meta.stems]" />
-          <div>
-            <label class="label" :for="`p-i-${p._key}`">Irregular stem / forms</label>
-            <input :id="`p-i-${p._key}`" v-model="p.inflection_notes" class="input mono" title="nsaditis" placeholder="e.g. fatar·" />
-          </div>
           <ActionMenu v-if="form.parts_of_speech.length > 1" class="pos-menu" :items="posActions(pi)" :label="`Actions for ${p.pos || 'this part of speech'}`" />
         </div>
         <GlossEditor :glosses="p.glosses" />
         <button type="button" class="text-button add-gloss" @click="addGloss(p)">+ Add meaning</button>
       </div>
+    </section>
+
+    <section v-if="inflected.length" class="card inflected" data-section="inflection">
+      <h2 class="title-3">{{ inflectionTitle }}</h2>
+      <InflectionFields v-for="p in inflected" :key="p._key" :p="p" :kind="form.kind" :headword="form.headword" :derived-from="derivedFrom" :inflects="inflects(p)" :named="form.parts_of_speech.length > 1" />
     </section>
 
     <section class="card" data-section="etymology">
@@ -1116,6 +1127,9 @@ defineExpose({ cancel }) // for Esc in the dialog
   gap: 0.75rem 1rem;
   > * { flex: 1 1 9rem; min-width: 0; }
   > .pos-menu { flex: 0 0 auto; height: 2.5rem; margin-left: -0.5rem; }
+}
+.inflected {
+  gap: 0.5rem;
 }
 .add-gloss {
   align-self: flex-start;

@@ -6,6 +6,7 @@ from .models import Citation, Entry, EtymologyLink, Example, Gloss, Label, PartO
 class PartOfSpeechInline(admin.TabularInline):
     model = PartOfSpeech
     extra = 0
+    readonly_fields = ("inflection_notes",)
 
 
 class EtymologyLinkInline(admin.TabularInline):

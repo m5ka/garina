@@ -162,6 +162,7 @@ def row(entry: dict) -> dict:
     return compact(
         id=entry["id"], url=page_url(f"/entry/{entry['id']}"), headword=entry["headword"],
         homonym=entry["homonym"], other_forms=entry["forms"], forms_in_variety=entry["variety_forms"],
+        found_by_form={m["form"]: m["labels"] for m in entry.get("inflected", [])},
         only_in_varieties=names(entry["varieties"]),
         grammar=[g for g in map(grammar, entry["parts_of_speech"]) if g],
         meanings=[
@@ -187,6 +188,15 @@ def meaning(gloss: dict, meta: dict) -> dict:
     )
 
 
+def stems(pos: dict) -> dict:
+    """The stems that the word itself doesn't show: {"singular": "wadar-", "plural": "wadan-"}."""
+    found = pos.get("stems", {})
+    return compact(**{name: f"{found[key]}-" for key, name in (("stem", "singular"), ("plural_stem", "plural"), ("past_stem", "stative_past"),
+                                                        ("present_participle_stem", "present_participle"),
+                                                        ("past_participle_stem", "past_participle"))
+                      if found.get(key)})
+
+
 def full_entry(entry: dict, meta: dict) -> dict:
     derived_from = [e for e in entry["etymology_links"] if e["derived"] is not False]
     compared = [e for e in entry["etymology_links"] if e["derived"] is False]
@@ -196,7 +206,7 @@ def full_entry(entry: dict, meta: dict) -> dict:
         forms_in_varieties={v["variety"]: v["forms"] for v in entry["variety_forms"]},
         only_in_varieties=names(entry["varieties"]),
         parts_of_speech=[
-            compact(grammar=grammar(p), irregular_forms=p["inflection_notes"],
+            compact(grammar=grammar(p), irregular_stems=stems(p),
                     meanings=[meaning(g, meta) for g in p["glosses"]])
             for p in entry["parts_of_speech"]
         ],
@@ -256,7 +266,7 @@ EntryId = Annotated[int, Field(ge=1, le=2_000_000_000)]
 
 @mcp.tool(title="Search words", annotations=READ_ONLY, structured_output=False)
 async def search_words(
-    query: Annotated[Query, Field(description="An Oderian word or part of one, or an English meaning. "
+    query: Annotated[Query, Field(description="An Oderian word or part of one, an inflected form, or an English meaning. "
                                               "Empty: all words, alphabetically")] = "",
     kind: Annotated[Literal["word", "affix", "all"], Field(description="Words, or prefixes and suffixes")] = "all",
     part_of_speech: Annotated[
@@ -274,6 +284,7 @@ async def search_words(
 ) -> str:
     """Search the Oderian dictionary in either direction: by Oderian word or by English meaning.
 
+    An inflected form finds its word too (wadanes: wadar), if given in full; found_by_form says which form it is.
     The best matches come first, each with its main meanings. Use get_entry for etymology, examples, citations and the rest.
     """
     params = {"q": query.strip(), "kind": kind, "limit": limit, "offset": offset}

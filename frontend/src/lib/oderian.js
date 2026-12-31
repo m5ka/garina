@@ -23,20 +23,6 @@ export function classical(text) {
 
 const LETTERS = /[\p{L}\p{M}]+/gu
 
-// English in the notes on irregular forms. Keep in step with backend/dictionary/spelling.py.
-const GRAMMAR_WORDS = new Set(`
-  affix comparative deponent feminine first for form formed forms frequentative from future if
-  imperative imperfect infinitive infix of optative participle passive past perfect person plural
-  pluperfect possessive prefix preposition present preterite pronoun suffix superlative supine
-  weak with without word words
-`.trim().split(/\s+/))
-
-/** Notes on irregular forms (“pl. fatres”): Oderian, but for grammar terms and abbreviations. */
-export function respellForms(text, spelling) {
-  return String(text ?? '').replace(LETTERS, (w, at, all) =>
-    (all[at + w.length] === '.' || GRAMMAR_WORDS.has(w.toLowerCase()) ? w : respell(w, spelling)))
-}
-
 /** What a link to an entry says, which may be English: only the entry's own words (its
  * `spellings`, with or without a capital) are respelled. */
 export function respellWords(text, spellings, spelling) {

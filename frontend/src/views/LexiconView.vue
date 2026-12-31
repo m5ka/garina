@@ -6,7 +6,7 @@ import { api } from '../lib/api.js'
 import { store, toast, tagById, labelKind, period } from '../lib/store.js'
 import { oderian, respelled, settings } from '../lib/settings.js'
 import { affixType, superscript } from '../lib/format.js'
-import { grammarLines, moreForms, shownWord, standardWord } from '../lib/rows.js'
+import { formLabels, grammarLines, moreForms, shownWord, standardWord } from '../lib/rows.js'
 import { fetchAhead } from '../lib/entry.js'
 import { canMorph, morph as morphInto } from '../lib/morph.js'
 import { glide } from '../lib/glide.js'
@@ -567,6 +567,7 @@ watch([selectedId, listTitle], () => {
                 <span :id="`w-${r.id}`" class="top">
                   <span class="word word-type" :title="standardWord(r)">{{ oderian(shownWord(r)) }}<sup v-if="r.homonym && !r.variety_forms.length">{{ superscript(r.homonym) }}</sup></span>
                   <span v-if="moreForms(r)" class="also">also <span class="word-type">{{ moreForms(r) }}</span></span>
+                  <span v-for="m in r.inflected" :key="m.form" class="also inflected" :title="m.labels.join('; ')"><span class="word-type">{{ oderian(m.form) }}</span>: {{ formLabels(m) }}</span>
                   <span v-if="r.kind === 'affix' && !affixSheet" class="tag">{{ affixType(r.headword) }}</span>
                   <span v-for="v in r.varieties" :key="v.id" class="tag" :title="`Belongs to ${v.name}, a variety of Oderian`">{{ v.name }}</span>
                   <AppIcon v-if="r.needs_review" name="WarningAlt" class="review-icon" label="Needs review" />
@@ -899,6 +900,9 @@ watch([selectedId, listTitle], () => {
 .also {
   color: var(--color-ink-faint);
   .word-type { font-size: 1.0625rem; }
+}
+.inflected {
+  color: var(--color-ink-soft);
 }
 .meanings {
   grid-area: meanings;

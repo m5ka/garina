@@ -7,7 +7,9 @@ import { store, toast, tagById, labelKind, period } from '../lib/store.js'
 import { oderian, respelled, settings } from '../lib/settings.js'
 import { affixType, superscript } from '../lib/format.js'
 import { formLabels, grammarLines, moreForms, shownWord, standardWord } from '../lib/rows.js'
-import { fetchAhead } from '../lib/entry.js'
+import { entryOptions, fetchAhead } from '../lib/entry.js'
+import { useFloatingMenu } from '../lib/floating.js'
+import { searchedText, shorthands, suggestions, typedFilter, withoutTyped } from '../lib/shorthand.js'
 import { canMorph, morph as morphInto } from '../lib/morph.js'
 import { glide } from '../lib/glide.js'
 import AppIcon from '../components/AppIcon.vue'
@@ -24,6 +26,7 @@ import LetterPicker from '../components/LetterPicker.vue'
 import SortControl from '../components/SortControl.vue'
 import WordSheet from '../components/WordSheet.vue'
 import FilterPanel from '../components/FilterPanel.vue'
+import OptionList from '../components/OptionList.vue'
 import {
   BOOLEAN_PARAMS, DEFAULT_SORT, FILTER_PARAMS, describeFilter, filterGroups, sortOptions,
 } from '../lib/columns.js'
@@ -58,6 +61,7 @@ let requestSeq = 0
 // Filters and sort live in the URL so that views can be shared and survive reloads.
 const filters = reactive({ q: '', sort: '', kind: '' })
 const searchText = ref('')
+const typed = ref(null) // the filter being typed in it, “topic:ani” (see lib/shorthand.js)
 
 function readQuery() {
   const q = route.query
@@ -67,7 +71,10 @@ function readQuery() {
   filters.sort = q.sort && (q.sort !== DEFAULT_SORT || q.q) ? String(q.sort) : ''
   for (const k of FILTER_PARAMS) filters[k] = q[k] ? String(q[k]) : ''
   if (!filters.variety) filters.variety_only = ''
-  searchText.value = filters.q
+  if (searchedFor() !== filters.q) { // (a filter being typed stays)
+    typed.value = null
+    searchText.value = filters.q
+  }
 }
 
 function writeQuery(patch) {
@@ -137,6 +144,8 @@ watch(() => store.listVersion, refresh)
 
 function clearSearch() {
   clearTimeout(debounce)
+  typed.value = null
+  hideSuggested()
   searchText.value = ''
   writeQuery({ q: '' })
   searchInput.value?.focus()
@@ -150,12 +159,92 @@ function onSearchEscape(e) {
 }
 
 let debounce
-watch(searchText, (v) => {
+watch(searchText, () => {
   clearTimeout(debounce)
   debounce = setTimeout(() => {
-    if (v !== filters.q) writeQuery({ q: v })
+    const q = searchedFor()
+    if (q !== filters.q) writeQuery({ q })
   }, 220)
 })
+
+// --- filters typed into the search: “topic:ani” suggests topics, and the one picked becomes a filter
+function searchedFor() {
+  return typed.value ? searchedText(searchText.value, typed.value, SHORTHANDS.value) : searchText.value
+}
+const searchBox = ref(null)
+const suggestedList = ref(null)
+const suggestedAt = ref(0)
+const suggestedEntries = ref([])
+const { open: suggesting, style: suggestedStyle, show: showSuggested, hide: hideSuggested } = useFloatingMenu(searchBox, computed(() => suggestedList.value?.el))
+const suggested = computed(() => (typed.value
+  ? suggestions(typed.value, { known: SHORTHANDS.value, groups: GROUPS.value, query: filters, entries: suggestedEntries.value })
+  : []))
+const noneSuggested = computed(() => {
+  const section = typed.value?.of?.section
+  return section?.placeholder && !typed.value.value ? `${section.label}: ${section.placeholder}` : 'Nothing matches.'
+})
+function suggest(filter) {
+  typed.value = filter
+  suggestedAt.value = 0
+  if (filter) showSuggested()
+  else hideSuggested()
+}
+function onSearchInput(e) {
+  suggest(typedFilter(e.target.value, e.target.selectionStart, SHORTHANDS.value))
+}
+let entriesDebounce
+watch(() => (typed.value?.of?.section?.type === 'entry' ? typed.value.value : ''), (q) => {
+  clearTimeout(entriesDebounce)
+  suggestedEntries.value = []
+  if (!q) return
+  entriesDebounce = setTimeout(async () => {
+    const found = await entryOptions(q).catch(() => [])
+    if (typed.value?.of?.section?.type === 'entry' && typed.value.value === q) suggestedEntries.value = found
+  }, 160)
+})
+async function pickSuggested(o) {
+  const { start, end } = typed.value
+  const text = searchText.value
+  let caret
+  if (o.insert) {
+    searchText.value = text.slice(0, start) + o.insert + text.slice(end)
+    caret = start + o.insert.length
+  } else {
+    searchText.value = withoutTyped(text, typed.value)
+    caret = text.slice(0, start).trimEnd().length
+  }
+  // the filter whose name was picked, or one typed before this and not picked yet
+  suggest(typedFilter(searchText.value, caret, SHORTHANDS.value))
+  if (o.patch) {
+    clearTimeout(debounce)
+    if (o.headword) entryNames[o.value] = o.headword
+    writeQuery({ ...o.patch, q: searchedFor() })
+  }
+  await nextTick()
+  searchInput.value?.focus()
+  searchInput.value?.setSelectionRange(caret, caret)
+}
+function onSearchKeydown(e) {
+  if (e.isComposing) return
+  const n = suggested.value.length
+  if (suggesting.value) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      if (!n) return
+      suggestedAt.value = (suggestedAt.value + (e.key === 'ArrowDown' ? 1 : n - 1)) % n
+      suggestedList.value?.scrollToActive()
+    } else if (e.key === 'Enter' && n) {
+      e.preventDefault()
+      pickSuggested(suggested.value[suggestedAt.value])
+    } else if (e.key === 'Escape') {
+      e.preventDefault()
+      hideSuggested()
+    }
+  } else if (typed.value && e.key === 'ArrowDown') {
+    e.preventDefault()
+    showSuggested()
+  } else if (e.key === 'Escape') onSearchEscape(e)
+}
 
 // Infinite scroll
 let observer
@@ -429,6 +518,7 @@ const sortedValue = (r) => ({ id: `#${r.id}`, date: r.date_added || '' })[effect
 const affixSheet = computed(() => filters.kind === 'affix')
 const listOptions = computed(() => ({ affixes: affixSheet.value, editor: store.session.editor }))
 const GROUPS = computed(() => filterGroups(store.meta, listOptions.value))
+const SHORTHANDS = computed(() => shorthands(GROUPS.value, filters))
 const SORTS = computed(() => sortOptions(listOptions.value))
 // '' while searching means “by relevance”
 const effectiveSort = computed(() => filters.sort || (filters.q ? '' : DEFAULT_SORT))
@@ -504,7 +594,7 @@ watch([selectedId, listTitle], () => {
     <section class="column" aria-label="Word list">
       <div ref="heading" class="heading">
       <div class="search-row">
-        <div class="search">
+        <div ref="searchBox" class="search">
           <AppIcon name="Search" :size="20" class="search-icon" />
           <label for="search" class="visually-hidden">Search the dictionary</label>
           <input
@@ -515,8 +605,29 @@ watch([selectedId, listTitle], () => {
             autocomplete="off"
             spellcheck="false"
             placeholder="Look up a word or a meaning"
-            title="Press / to search"
-            @keydown.esc="onSearchEscape"
+            title="Press / to search; type : to filter"
+            role="combobox"
+            aria-autocomplete="list"
+            :aria-expanded="suggesting"
+            aria-controls="search-filters"
+            :aria-activedescendant="suggesting && suggested.length ? `search-filters-opt-${suggestedAt}` : undefined"
+            @input="onSearchInput"
+            @focus="typed && showSuggested()"
+            @blur="hideSuggested"
+            @keydown="onSearchKeydown"
+          />
+          <OptionList
+            v-if="suggesting"
+            id="search-filters"
+            ref="suggestedList"
+            :options="suggested"
+            :active="suggestedAt"
+            :is-selected="(o) => !!o.on"
+            :menu-style="suggestedStyle"
+            label="Filters"
+            :empty-text="noneSuggested"
+            @choose="pickSuggested"
+            @hover="(i) => (suggestedAt = i)"
           />
           <button v-if="searchText" type="button" class="btn btn-icon btn-sm" aria-label="Clear search" title="Clear search" @click="clearSearch"><AppIcon name="Close" /></button>
         </div>

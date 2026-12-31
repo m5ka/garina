@@ -2,9 +2,8 @@
 // The fields of a list of filter sections (see lib/columns.js), shared by the column menus and
 // the Filters panel. Every change is emitted at once as a query patch; text after a short pause.
 import { computed, onBeforeUnmount, reactive, watch } from 'vue'
-import { api } from '../lib/api.js'
-import { superscript } from '../lib/format.js'
-import { oderian, respelled } from '../lib/settings.js'
+import { entryOptions } from '../lib/entry.js'
+import { oderian } from '../lib/settings.js'
 import { splitList } from '../lib/columns.js'
 import AppIcon from './AppIcon.vue'
 
@@ -63,10 +62,6 @@ function visibleOptions(s) {
 }
 
 // “Formed with”: pick an entry by typing its spelling
-async function findEntries(q) {
-  const found = await api.get('/lookup', { q, limit: 8, respelled: respelled.value })
-  return found.map((e) => ({ value: e.id, label: oderian(e.headword) + superscript(e.homonym), headword: e.headword, hint: e.gloss, serif: true }))
-}
 function pickEntry(s, o) {
   props.names[o.value] = o.headword
   emit('update', { [s.param]: String(o.value) })
@@ -166,7 +161,7 @@ function pickEntry(s, o) {
         <AppCombobox
           v-else
           :id="`${idPrefix}-${s.param}`"
-          :search="findEntries"
+          :search="entryOptions"
           clear-on-pick
           :placeholder="s.placeholder"
           :aria-label="s.label"

@@ -1,5 +1,6 @@
-// Example sentences, citations and their translations: plain text, but for **bold** and *italics*,
-// normally to point out the entry's word in them.
+// Meanings, example sentences, citations and their translations: plain text, but for **bold** and *italics*,
+// normally to point out the entry's word in them, or in a meaning what is said about the word rather
+// than what it means: *forms the past tense*.
 import { Marked } from 'marked'
 
 // Everything else Markdown knows is left as typed: an inscription may have <a>bc or [ab](c) in it,
@@ -12,6 +13,21 @@ const sentences = new Marked({
 })
 /** → HTML; to show it, use renderSentence in markdown.js */
 export const sentenceHtml = (text) => (text ? sentences.parseInline(text) : '')
+
+/** → [{ text, strong, em }]: the same, for text that is shown piece by piece */
+export function sentenceParts(text) {
+  const parts = []
+  const walk = (tokens, marks) => {
+    for (const t of tokens) {
+      if (t.type === 'strong' || t.type === 'em') walk(t.tokens, { ...marks, [t.type]: true })
+      else parts.push({ text: t.text, ...marks })
+    }
+  }
+  if (text) walk(sentences.Lexer.lexInline(text, sentences.defaults), { strong: false, em: false })
+  return parts
+}
+/** The text without its marks, where they can't be shown: titles, comparisons. */
+export const sentenceText = (text) => sentenceParts(text).map((p) => p.text).join('')
 
 const WORD = /[\p{L}\p{M}\p{N}'’-]/u
 

@@ -21,6 +21,7 @@ from django.db.models import Count
 from django.utils import timezone
 
 from .models import Entry, Gloss, WordGroup
+from .text import without_marks
 
 MAX_GROUP = 200  # words in one group
 # where the pairs of each relation are
@@ -28,7 +29,7 @@ PAIRS = {WordGroup.Relation.SYNONYM: "synonyms", WordGroup.Relation.SEE_ALSO: "s
 
 
 def gloss_key(text: str) -> str:
-    text = unicodedata.normalize("NFC", text or "").lower()
+    text = unicodedata.normalize("NFC", without_marks(text)).lower()
     text = re.sub(r"\s*,\s*", ", ", re.sub(r"\s+", " ", text))
     return text.strip().rstrip(".;").strip()
 

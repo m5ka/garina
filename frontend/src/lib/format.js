@@ -1,3 +1,5 @@
+import { sentenceParts } from './sentence.js'
+
 const POS_ABBR = {
   noun: 'n.', adjective: 'adj.', verb: 'v.', adverb: 'adv.', pronoun: 'pron.', determiner: 'det.',
   numeral: 'num.', preposition: 'prep.', postposition: 'postp.', circumposition: 'circump.',
@@ -29,10 +31,31 @@ export const superscript = (n) => (n ? String(n).split('').map((d) => SUPERSCRIP
 const ABBREVIATION = /(?<![\p{L}\p{N}])(\d?\p{Lu}{2,}(?:\.\p{Lu}+)*)(?![\p{L}\p{N}])/u
 
 /**
- * Split a gloss text into plain text and the grammar abbreviations in its [brackets], for styling:
- * words all in capitals, as in [kam +DAT] or [+GEN.PL]. Whatever else brackets hold is plain text.
+ * Split a gloss text for styling: its **bold** and *italics*, and the grammar abbreviations in its
+ * [brackets], words all in capitals, as in [kam +DAT] or [+GEN.PL]. Whatever else brackets hold is
+ * plain text. → [{ text, grammar, strong, em }]
  */
 export function glossParts(text) {
+  const marked = sentenceParts(text)
+  const parts = []
+  let m = 0 // the marked piece we are in, and how much of it is done
+  let done = 0
+  // the brackets are looked for in the whole text, as marks may stand inside them or around them
+  for (const piece of grammarParts(marked.map((p) => p.text).join(''))) {
+    let rest = piece.text
+    while (rest) {
+      const { text: whole, strong, em } = marked[m]
+      const t = whole.slice(done, done + rest.length)
+      if (t) parts.push({ text: t, grammar: piece.grammar, strong, em })
+      rest = rest.slice(t.length)
+      done += t.length
+      if (done === whole.length) [m, done] = [m + 1, 0]
+    }
+  }
+  return parts
+}
+
+function grammarParts(text) {
   const parts = []
   const add = (t, grammar) => {
     if (!t) return
@@ -40,7 +63,7 @@ export function glossParts(text) {
     if (last && !last.grammar && !grammar) last.text += t
     else parts.push({ text: t, grammar })
   }
-  for (const piece of (text || '').split(/(\[[^\]]*\])/)) {
+  for (const piece of text.split(/(\[[^\]]*\])/)) {
     if (piece.startsWith('[') && piece.endsWith(']')) piece.split(ABBREVIATION).forEach((t, i) => add(t, i % 2 === 1))
     else add(piece, false)
   }

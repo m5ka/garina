@@ -8,6 +8,7 @@ import { DUSK_HOUR, nightAt, nightDate, nightOf } from '../lib/night.js'
 import { toast } from '../lib/store.js'
 import { oderian, respelled } from '../lib/settings.js'
 import { superscript } from '../lib/format.js'
+import GlossText from '../components/GlossText.vue'
 import LoadError from '../components/LoadError.vue'
 
 const days = ref(null)
@@ -81,7 +82,7 @@ const remove = (d) => change(() => api.delete(`/word-of-the-day/${d.date}?night=
         <div class="field-row">
           <div class="wide">
             <label class="label" for="day-word">Word</label>
-            <p v-if="chosen" class="picked"><span class="word-type">{{ wordOf(chosen) }}</span> {{ chosen.gloss }} <button type="button" class="btn-link" @click="chosen = null">Change</button></p>
+            <p v-if="chosen" class="picked"><span class="word-type">{{ wordOf(chosen) }}</span> <GlossText :text="chosen.gloss" /> <button type="button" class="btn-link" @click="chosen = null">Change</button></p>
             <AppCombobox v-else id="day-word" :search="findWords" clear-on-pick placeholder="Type an Oderian word" @pick="(o) => (chosen = o.entry)" />
           </div>
           <div>
@@ -100,7 +101,7 @@ const remove = (d) => change(() => api.delete(`/word-of-the-day/${d.date}?night=
             <tbody>
               <tr v-for="d in part.rows" :key="d.date">
                 <td class="date"><span class="mono">{{ dateOf(d.date) }}</span><br><span class="word-type">{{ oderianOf(d.date) }}</span></td>
-                <td><RouterLink :to="{ name: 'entry', params: { id: d.word.id } }" class="word-type">{{ wordOf(d.word) }}</RouterLink> <span class="gloss">{{ d.word.gloss }}</span></td>
+                <td><RouterLink :to="{ name: 'entry', params: { id: d.word.id } }" class="word-type">{{ wordOf(d.word) }}</RouterLink> <span class="gloss"><GlossText :text="d.word.gloss" /></span></td>
                 <td class="how">{{ d.queued ? 'queued' : '' }}</td>
                 <td v-if="part.open" class="act"><button type="button" class="btn btn-sm" :disabled="busy" @click="remove(d)">{{ d.date === days.today ? 'Another word' : 'Remove' }}</button></td>
               </tr>

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { sentenceHtml, toggleMark } from './sentence.js'
+import { sentenceHtml, sentenceText, toggleMark } from './sentence.js'
 
 test('bold and italics', () => {
   assert.equal(sentenceHtml('raudas **abāl** *esti*'), 'raudas <strong>abāl</strong> <em>esti</em>')
@@ -15,6 +15,12 @@ test('anything else stays as typed', () => {
   assert.equal(sentenceHtml('<a>bc <img src=x onerror=y>'), '&lt;a&gt;bc &lt;img src=x onerror=y&gt;')
   assert.equal(sentenceHtml('<b>**a**</b>'), '&lt;b&gt;<strong>a</strong>&lt;/b&gt;')
   assert.equal(sentenceHtml('\\*a\\*'), '*a*')
+})
+
+test('without the marks', () => {
+  assert.equal(sentenceText('[+PST.PTC] *forms the **past** tense*'), '[+PST.PTC] forms the past tense')
+  assert.equal(sentenceText('*éowine <b> & \\*a\\*'), '*éowine <b> & *a*')
+  assert.equal(sentenceText(undefined), '')
 })
 
 test('marking words', () => {

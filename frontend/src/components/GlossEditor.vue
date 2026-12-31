@@ -6,11 +6,12 @@ import { askConfirm } from '../lib/confirm.js'
 import { store, tagById, toast } from '../lib/store.js'
 import { captionOf, imageFiles, uploadPicture } from '../lib/pictures.js'
 import { classical } from '../lib/oderian.js'
-import { markKeys } from '../lib/sentence.js'
+import { markKeys, sentenceText } from '../lib/sentence.js'
 import ActionMenu from './ActionMenu.vue'
 import AddPicker from './AddPicker.vue'
 import AppIcon from './AppIcon.vue'
 import EditChip from './EditChip.vue'
+import GlossText from './GlossText.vue'
 import PictureCredit from './PictureCredit.vue'
 import PicturePicker from './PicturePicker.vue'
 import EmojiPicker from './EmojiPicker.vue'
@@ -29,6 +30,7 @@ const emit = defineEmits(['outdent'])
 
 // in examples, citations and their translations
 const MARKS = '**bold** (Ctrl+B), *italics* (Ctrl+I), e.g. to highlight the word'
+const GLOSS_MARKS = '**bold** (Ctrl+B), *italics* (Ctrl+I), e.g. *forms the past tense*'
 
 // Sub-senses go at most MAX_DEPTH levels deep (1a, 1a.i …).
 const MAX_DEPTH = 3
@@ -195,7 +197,7 @@ function onDrop(g, e) {
           <span v-if="g.emoji">{{ g.emoji }}</span>
           <span class="what">
             <span v-if="g.varieties.length" class="in-variety">{{ g.varieties.map((v) => v.name).join(', ') }}</span>
-            <template v-if="g.text.trim()">{{ g.text }}</template><em v-else class="missing">no meaning yet</em>
+            <GlossText v-if="g.text.trim()" :text="g.text" /><em v-else class="missing">no meaning yet</em>
             <em v-if="g.labelsText" class="quiet">{{ g.labelsText }}</em>
           </span>
           <span class="aside"><span v-if="extras(g)">{{ extras(g) }}</span><span>{{ spanText(g.first_period, g.last_period, store.meta.periods) }}</span></span>
@@ -210,7 +212,7 @@ function onDrop(g, e) {
             <span class="num mono">{{ number(i) }}</span>
           </button>
           <EmojiPicker v-model="g.emoji" class="emoji" :meaning="g.text" />
-          <input v-model="g.text" class="input text" aria-label="Meaning" placeholder="meaning, e.g. sun, daylight" required />
+          <input v-model="g.text" class="input text" aria-label="Meaning" placeholder="meaning, e.g. sun, daylight" :title="GLOSS_MARKS" required @keydown="markKeys" />
           <ActionMenu :items="actions(g, i)" :label="`Actions for meaning ${number(i)}`" />
         </div>
 
@@ -317,7 +319,7 @@ function onDrop(g, e) {
       <GlossEditor v-if="g.subsenses.length" class="nested" :glosses="g.subsenses" :depth="depth + 1" :prefix="number(i)" @outdent="(si) => outdentFrom(i, si)" />
     </div>
     <PictureViewer v-if="viewing" :pictures="viewing.pictures" :start="viewing.start" :thumb="(i) => viewing.thumbs.querySelectorAll('.picture-thumb')[i]" @close="viewing = null" />
-    <PicturePicker v-if="picking" :taken="picking.pictures.map((p) => p.id)" :suggest="picking.text.split(/[,;(]/)[0].trim()" @pick="(p) => attach(picking, p)" @close="picking = null" />
+    <PicturePicker v-if="picking" :taken="picking.pictures.map((p) => p.id)" :suggest="sentenceText(picking.text).split(/[,;(]/)[0].trim()" @pick="(p) => attach(picking, p)" @close="picking = null" />
   </div>
 </template>
 

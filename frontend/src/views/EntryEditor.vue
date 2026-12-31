@@ -25,6 +25,7 @@ import AddPicker from '../components/AddPicker.vue'
 import AppIcon from '../components/AppIcon.vue'
 import AppModal from '../components/AppModal.vue'
 import EditChip from '../components/EditChip.vue'
+import GlossText from '../components/GlossText.vue'
 import LoadError from '../components/LoadError.vue'
 import RecordingField from '../components/RecordingField.vue'
 import VarietyPicker from '../components/VarietyPicker.vue'
@@ -763,7 +764,7 @@ defineExpose({ cancel }) // for Esc in the dialog
         <div v-for="k in linkKinds" :key="k.label" class="row" :class="{ empty: !form.etymology_links.some((l) => l.derived === k.derived) }">
           <span class="row-label" :title="k.title">{{ k.label }}</span>
           <div class="chips">
-            <EditChip v-for="l in form.etymology_links.filter((x) => x.derived === k.derived)" :key="l.id" :name="l.headword" :items="linkActions(l)" @remove="without(form.etymology_links, l)"><strong>{{ l.headword }}{{ superscript(l.homonym) }}</strong> {{ l.gloss }}</EditChip>
+            <EditChip v-for="l in form.etymology_links.filter((x) => x.derived === k.derived)" :key="l.id" :name="l.headword" :items="linkActions(l)" @remove="without(form.etymology_links, l)"><strong>{{ l.headword }}{{ superscript(l.homonym) }}</strong> <GlossText :text="l.gloss" /></EditChip>
             <AddPicker :label="form.etymology_links.some((l) => l.derived === k.derived) ? 'Word' : k.label" :name="k.name" placeholder="type its spelling" :search="findEntries" @pick="(o) => addLink({ ...o.entry, derived: k.derived })" />
           </div>
         </div>

@@ -4,6 +4,7 @@ import { setTitle } from '../lib/title.js'
 import { computed, ref, watch } from 'vue'
 import { renderInline, renderMarkdown } from '../lib/markdown.js'
 import { captionOf } from '../lib/pictures.js'
+import { sentenceText } from '../lib/sentence.js'
 import { withoutMarks } from '../lib/scripts.js'
 import { useRoute, useRouter } from 'vue-router'
 import { ApiError, api } from '../lib/api.js'
@@ -88,7 +89,7 @@ const pictures = computed(() => {
       const walk = (gloss, label) => {
         for (const p of gloss.pictures || []) {
           const c = captionOf(p)
-          out.push({ ...p, ...c, caption: oderianCaption(c.caption, c.translation), sense: meanings > 1 || label.includes('.') ? `${prefix}${label}` : '', meaning: gloss.text })
+          out.push({ ...p, ...c, caption: oderianCaption(c.caption, c.translation), sense: meanings > 1 || label.includes('.') ? `${prefix}${label}` : '', meaning: sentenceText(gloss.text) })
         }
         gloss.subsenses.forEach((s, si) => walk(s, `${label}.${si + 1}`))
       }

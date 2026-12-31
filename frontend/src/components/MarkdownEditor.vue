@@ -16,6 +16,7 @@ import { superscript } from '../lib/format.js'
 import { findInfoboxes } from '../lib/infobox.js'
 import { linkAt, linkMarkdown, linkTarget, pictureId, pictureMarkdown, plainLinkText } from '../lib/mdlink.js'
 import { imageFiles, uploadPicture } from '../lib/pictures.js'
+import { sentenceText } from '../lib/sentence.js'
 import { findTables } from '../lib/tableGrid.js'
 import AppIcon from './AppIcon.vue'
 import InfoboxEditor from './InfoboxEditor.vue'
@@ -229,7 +230,7 @@ async function nameOf(href) {
     if (target.kind === 'entry') {
       const e = await api.get(`/entries/${target.id}`)
       const gloss = e.parts_of_speech[0]?.glosses[0]
-      names[href] = `${e.headword}${superscript(e.homonym)}${gloss ? ` ‘${gloss.text}’` : ''}`
+      names[href] = `${e.headword}${superscript(e.homonym)}${gloss ? ` ‘${sentenceText(gloss.text)}’` : ''}`
     } else {
       names[href] = (await api.get(`/${target.section}/articles/${target.slug}`)).title
     }

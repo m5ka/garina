@@ -10,6 +10,7 @@ import { superscript } from '../lib/format.js'
 import { addToGroup, addWord, convertGroup, joinGroup, leaveGroup, makeGroup, otherRelation, RELATIONS, removeFromGroup, sharedMeaning, wordOptions } from '../lib/wordGroups.js'
 import AddPicker from './AddPicker.vue'
 import EditChip from './EditChip.vue'
+import GlossText from './GlossText.vue'
 
 const props = defineProps({
   form: { type: Object, required: true }, // the editor's form: its words and groups of this relation are changed
@@ -91,7 +92,7 @@ async function convert(group) {
       <legend class="visually-hidden">New {{ t.group }}</legend>
       <p class="about">{{ t.about }} {{ ownName }}?</p>
       <div class="chips">
-        <label v-for="l in words" :key="l.id" class="choice"><input v-model="making.ids" type="checkbox" :value="l.id" /><strong>{{ name(l) }}</strong> <span class="quiet">{{ l.gloss }}</span></label>
+        <label v-for="l in words" :key="l.id" class="choice"><input v-model="making.ids" type="checkbox" :value="l.id" /><strong>{{ name(l) }}</strong> <span class="quiet"><GlossText :text="l.gloss" /></span></label>
       </div>
       <div class="chips">
         <input v-model="making.meaning" class="input input-sm meaning" maxlength="200" :aria-label="t.sharedTitle" :placeholder="`${t.shared}, e.g. ${t.example}`" autocomplete="off" @keydown.enter.prevent="finishGroup" @keydown.esc.stop.prevent="stopGroup" />
@@ -101,7 +102,7 @@ async function convert(group) {
     </fieldset>
 
     <div v-else class="chips">
-      <EditChip v-for="l in words" :key="l.id" :name="l.headword" @remove="removeWord(l)"><strong>{{ name(l) }}</strong> {{ l.gloss }}</EditChip>
+      <EditChip v-for="l in words" :key="l.id" :name="l.headword" @remove="removeWord(l)"><strong>{{ name(l) }}</strong> <GlossText :text="l.gloss" /></EditChip>
       <AddPicker :label="t.add" :name="t.addName" placeholder="spelling or meaning" :search="find" :kinds="kinds" @pick="pick" />
       <button v-if="words.length" type="button" class="add-chip start-group" :title="t.makeTitle" @click="startGroup">Make a group…</button>
     </div>
@@ -115,7 +116,7 @@ async function convert(group) {
         </div>
       </div>
       <div class="chips">
-        <EditChip v-for="l in g.entries" :key="l.id" :name="l.headword" :removable="g.added.includes(l.id)" @remove="removeFromGroup(form, relation, g, l)"><strong>{{ name(l) }}</strong> {{ l.gloss }}</EditChip>
+        <EditChip v-for="l in g.entries" :key="l.id" :name="l.headword" :removable="g.added.includes(l.id)" @remove="removeFromGroup(form, relation, g, l)"><strong>{{ name(l) }}</strong> <GlossText :text="l.gloss" /></EditChip>
         <AddPicker label="Word" name="Add a word to this group" placeholder="spelling or meaning" :search="findFor(g)" @pick="(o) => addToGroup(form, relation, g, o.entry)" />
       </div>
     </div>

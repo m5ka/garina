@@ -425,8 +425,9 @@ What the importer does:
   file in a picture's place everywhere it is used, keeping its title, captions and credit (the old file is deleted). Files live in `pictures/`
   beside the database (the data volume in Docker; `GARINA_PICTURES_DIR` to move them) and are
   not in the database backups: back up the volume, or that folder, to keep them.
-- **Example sentences and citations**, and their translations, take **bold** and *italics*, e.g. to
-  highlight the word: “raudas **abāl**” / “red **apple**”. Ctrl+B and Ctrl+I mark the selection, or
+- **Meanings, example sentences and citations**, and their translations, take **bold** and *italics*,
+  e.g. to highlight the word: “raudas **abāl**” / “red **apple**”, or in a meaning to describe the
+  word's grammar rather than translate it: “[+PST.PTC] *forms the past tense*” (searches ignore the marks). Ctrl+B and Ctrl+I mark the selection, or
   the word at the cursor. Anything else is shown as typed; `\*` is an asterisk
   (`frontend/src/lib/sentence.js`).
 - **Recordings**: a headword, an example sentence and a citation's passage can each be spoken by an

@@ -11,6 +11,7 @@ import ActionMenu from '../components/ActionMenu.vue'
 import AppIcon from '../components/AppIcon.vue'
 import AppModal from '../components/AppModal.vue'
 import EmojiPicker from '../components/EmojiPicker.vue'
+import GlossText from '../components/GlossText.vue'
 
 const route = useRoute()
 const onLabels = computed(() => route.query.tab === 'labels')
@@ -281,7 +282,7 @@ async function setKind(l, to) {
               </div>
               <label v-for="m in row.meanings" :key="m.id">
                 <input type="checkbox" :checked="m.tagged || !unticked.has(m.id)" :disabled="m.tagged" @change="toggleMeaning(m.id, $event.target.checked)" />
-                <span>{{ m.text }}<span v-if="m.tagged" class="soft"> (already has it)</span></span>
+                <span><GlossText :text="m.text" /><span v-if="m.tagged" class="soft"> (already has it)</span></span>
               </label>
             </li>
           </ul>

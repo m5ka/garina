@@ -15,7 +15,7 @@ An entry's own period is simply the earliest period of any of its glosses.
 from django.conf import settings
 from django.db import models
 
-from .text import headword_search_text, headword_sort_key, meaning_sort_key, normalise
+from .text import headword_search_text, headword_sort_key, meaning_sort_key, normalise, without_marks
 
 
 class Period(models.Model):
@@ -144,7 +144,7 @@ class Entry(models.Model):
         self.search_headword = headword_sort_key(self.headword)
         in_varieties = [f for forms in self.variety_forms.values_list("forms", flat=True) for f in forms]
         self.search_text = " | ".join(
-            [headword_search_text(self.headword, [*self.forms, *in_varieties])] + [normalise(f"{t} {n}") for t, n, _, _ in senses]
+            [headword_search_text(self.headword, [*self.forms, *in_varieties])] + [normalise(f"{without_marks(t)} {n}") for t, n, _, _ in senses]
         )
         self.period_order = min((o for *_, o in senses), default=None)
         first = next((t for t, _, parent, _ in senses if parent is None), "")

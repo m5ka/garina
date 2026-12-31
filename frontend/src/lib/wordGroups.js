@@ -2,6 +2,8 @@
 // linked one by one, others by groups of words that are all linked to each other, this entry among
 // them. A word in one of its groups needs no link of its own. A group can be turned from the one
 // into the other.
+import { sentenceText } from './sentence.js'
+
 let seq = 0
 
 /** Where the form has the words and the groups of each relation. */
@@ -12,7 +14,7 @@ export const RELATIONS = {
 export const otherRelation = (relation) => (relation === 'synonym' ? 'see_also' : 'synonym')
 
 /** A gloss without what doesn't count when comparing: case, spacing, a final full stop (as on the server). */
-export const glossKey = (text) => (text || '').normalize('NFC').toLowerCase()
+export const glossKey = (text) => sentenceText(text).normalize('NFC').toLowerCase()
   .replace(/\s+/g, ' ').replace(/\s*,\s*/g, ', ').trim().replace(/[.;]+$/, '').trim()
 
 /** A group in the form. `added`: ids of the words added here, which can be taken out again;
@@ -108,7 +110,7 @@ export function sharedMeaning(links, texts) {
     const n = key ? links.filter((l) => glossKey(l.gloss) === key || glossKey(l.gloss).endsWith(` ${key}`)).length : 0
     if (n > most) [best, most] = [text, n]
   }
-  return best.trim().replace(/[.;]+$/, '').slice(0, 200)
+  return sentenceText(best).trim().replace(/[.;]+$/, '').slice(0, 200)
 }
 
 /** Search results as options: the groups, then (`divided` from them) the words. A group's label

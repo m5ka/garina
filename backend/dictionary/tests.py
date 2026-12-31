@@ -8,10 +8,18 @@ from django_otp.plugins.otp_totp.models import TOTPDevice
 from accounts.tests import current_code
 from dictionary.models import Entry, Example, Gloss, PartOfSpeech, Period, Revision, Tag, VarietyForms
 from dictionary.services import refresh_all_search, relink_etymologies
-from dictionary.text import expand_form, headword_sort_key, normalise, parse_gloss_cell, split_forms
+from dictionary.synonyms import gloss_key
+from dictionary.text import expand_form, headword_sort_key, normalise, parse_gloss_cell, split_forms, without_marks
 
 
 class ParsingTests(TestCase):
+    def test_without_marks(self):
+        for text, bare in [("[+PST.PTC] *forms the **past** tense*", "[+PST.PTC] forms the past tense"),
+                           ("***a*** **b**c _d_ e_f_g", "a bc d e_f_g"), ("eqwenis, *éowine", "eqwenis, *éowine"),
+                           ("*a, *b", "*a, *b"), ("1 * 2 * 3", "1 * 2 * 3"), (r"\*a\*", "*a*"), ("", ""), (None, "")]:
+            with self.subTest(text):
+                self.assertEqual(without_marks(text), bare)
+
     def test_labels_periods_and_topics(self):
         [a, b] = parse_gloss_cell("📜 certificate, documentation\n📄 (neo) certificate (cryptography)")
         self.assertEqual((a.emoji, a.text, a.period), ("📜", "certificate, documentation", None))
@@ -817,6 +825,16 @@ class SynonymTests(SignedInEditor, TestCase):
 
     def get(self, e):
         return self.client.get(f"/api/entries/{e['id']}").json()
+
+    def test_bold_and_italics_do_not_count(self):
+        a = self.entry("butei", "*forms the **past** tense*")
+        self.assertEqual(a["parts_of_speech"][0]["glosses"][0]["text"], "*forms the **past** tense*")  # kept
+        entry = Entry.objects.get(pk=a["id"])
+        self.assertEqual((entry.search_text, entry.sort_meaning), ("butei | forms the past tense", "forms the past tense"))
+        refresh_all_search()
+        entry.refresh_from_db()
+        self.assertEqual((entry.search_text, entry.sort_meaning), ("butei | forms the past tense", "forms the past tense"))
+        self.assertEqual(gloss_key("**Window.**"), gloss_key("window"))
 
     def test_linked_both_ways_and_kept_when_not_sent(self):
         a = self.entry("aqnā", "window")

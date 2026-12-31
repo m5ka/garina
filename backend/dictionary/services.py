@@ -17,7 +17,7 @@ from .spelling import caption, classical, classical_etymology, classical_links, 
 from .synonyms import MAX_GROUP, PAIRS, delete_small_groups, drop_covered_pairs, members, touch
 from .text import (
     etymology_mentions, expand_form, gloss_key, headword_search_text, headword_sort_key, meaning_sort_key,
-    normalise,
+    normalise, without_marks,
 )
 
 
@@ -233,7 +233,7 @@ def refresh_all_search():
         "part_of_speech__entry_id", "text", "note", "parent_id", "first_period__order"
     )
     for entry_id, text, note, parent_id, order in rows:
-        texts[entry_id].append(normalise(f"{text} {note}"))
+        texts[entry_id].append(normalise(f"{without_marks(text)} {note}"))
         if parent_id is None and entry_id not in first_meaning:
             first_meaning[entry_id] = text
         orders[entry_id] = min(order, orders.get(entry_id, order))

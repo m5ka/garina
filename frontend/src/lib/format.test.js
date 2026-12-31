@@ -19,3 +19,14 @@ test('anything else is plain text', () => {
   }
   assert.deepEqual(glossParts(undefined), [])
 })
+
+test('bold and italics', () => {
+  const html = (text) => glossParts(text).map((p) => {
+    const t = p.grammar ? `|${p.text}|` : p.text
+    return p.strong ? `<b>${p.em ? `<i>${t}</i>` : t}</b>` : p.em ? `<i>${t}</i>` : t
+  }).join('')
+  assert.equal(html('[+PST.PTC] *forms the past tense*'), '[+|PST.PTC|] <i>forms the past tense</i>')
+  assert.equal(html('**a** ***b*** *c [+DAT]*'), '<b>a</b> <b><i>b</i></b> <i>c [+</i><i>|DAT|</i><i>]</i>')
+  assert.equal(html('[*kam* +DAT]'), '[<i>kam</i> +|DAT|]')
+  for (const text of ['eqwenis, *éowine', '[a](b) `c` ~~d~~ <b>e</b> & f', '# a']) assert.equal(html(text), text)
+})

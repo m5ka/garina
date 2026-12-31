@@ -5,6 +5,7 @@
 // a field know a click in it is not a click outside them.
 import { inject, nextTick, ref } from 'vue'
 import AppIcon from './AppIcon.vue'
+import GlossText from './GlossText.vue'
 
 const props = defineProps({
   id: { type: String, required: true }, // id of the listbox; options get `${id}-opt-${i}`
@@ -47,7 +48,7 @@ defineExpose({ el, optionId, scrollToActive })
             @click="!o.disabled && emit('choose', o)"
           >
             <span class="dd-option-label" :class="{ serif: o.serif }">{{ o.label }}</span>
-            <span v-if="o.hint" class="dd-hint">{{ o.hint }}</span>
+            <span v-if="o.hint" class="dd-hint"><GlossText :text="o.hint" /></span>
             <AppIcon v-if="isSelected(o)" name="Checkmark" class="dd-check" />
           </li>
         </template>

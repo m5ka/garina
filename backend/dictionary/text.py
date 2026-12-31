@@ -15,6 +15,19 @@ def normalise(value: str) -> str:
     return re.sub(r"\s+", " ", stripped).strip().lower()
 
 
+# In step with what frontend/src/lib/sentence.js shows as bold and italics. Only pairs right beside
+# the words count: the asterisk of a reconstruction (*éowine) stays.
+_MARKS = re.compile(r"(?<!\\)(\*{1,3})(?=[^\s*])([^*]*[^\s*\\])\1|(?<![\w\\])(_{1,3})(?=[^\s_])([^_]*[^\s_\\])\3(?!\w)")
+
+
+def without_marks(text: str) -> str:
+    """A meaning without the marks of its **bold** and *italics*, for searching and comparing."""
+    text = text or ""
+    while (bare := _MARKS.sub(lambda m: m[2] or m[4], text)) != text:  # one may stand in the other
+        text = bare
+    return re.sub(r"\\([*_])", r"\1", text)
+
+
 # ---------------------------------------------------------------------------
 # Headword forms (affix notation)
 # ---------------------------------------------------------------------------
@@ -256,7 +269,7 @@ def flatten(glosses: list[ParsedGloss]):
 
 def meaning_sort_key(text: str) -> str:
     """“(egg) yolk” sorts under y, ignoring leading brackets, symbols and accents."""
-    key = normalise(text)
+    key = normalise(without_marks(text))
     key = re.sub(r"^(\([^)]*\)\s*)+", "", key)
     key = re.sub(r"^[^a-z0-9]+", "", key)
     return key[:120]
@@ -264,7 +277,7 @@ def meaning_sort_key(text: str) -> str:
 
 def gloss_key(text: str) -> str:
     """Comparison key used to detect a gloss repeated in both sheets."""
-    return re.sub(r"[^\w]+", " ", normalise(text)).strip()
+    return re.sub(r"[^\w]+", " ", normalise(without_marks(text))).strip()
 
 
 # ---------------------------------------------------------------------------

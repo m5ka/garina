@@ -5,6 +5,7 @@
 // “more”, below it.
 import { computed, ref } from 'vue'
 import AppModal from './AppModal.vue'
+import GlossText from './GlossText.vue'
 
 const props = defineProps({
   label: { type: String, default: '' }, // small, above the title
@@ -26,7 +27,7 @@ const hint = computed(() => props.options.find((o) => o.value === chosen.value)?
     <AppModal open :label="label" :title="title" sticky @close="emit('close')">
       <p class="what"><slot :chosen="chosen"></slot></p>
       <AppDropdown v-model="chosen" :label="field" :options="options" />
-      <p v-if="hint" class="help hint">{{ hint }}</p>
+      <p v-if="hint" class="help hint"><GlossText :text="hint" /></p>
       <div v-if="$slots.more" class="more"><slot name="more"></slot></div>
       <template #footer="{ close }">
         <button type="button" class="btn btn-secondary" @click="close">Cancel</button>

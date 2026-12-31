@@ -149,6 +149,7 @@ def preview(*, kind: str, headword: str, irregular: dict | None, derived_from=()
     regular = _work_out(p, bases)
     return {
         "inflection": None if "withheld" in table else table, "withheld": table.get("withheld", ""),
+        "review": table.get("review", False),
         "regular": None if "withheld" in regular else regular, "automatic": automatic,
         "warning": inflection.stem_warning(headword, p.stem, p.number, irregular),
         "like": like.entry.headword if like else "",

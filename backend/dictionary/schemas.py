@@ -623,6 +623,7 @@ class InflectionPreviewIn(Schema):
 class InflectionPreviewOut(Schema):
     inflection: InflectionOut | None
     withheld: str  # why there are no tables
+    review: bool  # that is because something looks wrong, not because too little is said
     regular: InflectionOut | None  # the tables without the single irregular forms
     automatic: dict[str, str]  # stems that count while none are given: of a consonant stem, of participles
     warning: str

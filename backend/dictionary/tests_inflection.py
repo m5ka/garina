@@ -218,6 +218,13 @@ class IrregularTests(SimpleTestCase):
         cells = self.cells("wadar", "noun", "neuter", "cons stem", irregular={"stem": "wadar", "plural_stem": "wadan"})
         self.assertEqual(cells["plural"]["dative"], ["wadani"])
 
+    def test_a_stem_for_a_word_with_only_its_nominative_irregular(self):
+        with self.assertRaises(Withheld):
+            inflect("qi", "pronoun", "variable", "i-stem")
+        cells = self.cells("qi", "pronoun", "variable", "i-stem", irregular={"stem": "q"})
+        self.assertEqual({n: " ".join(f for forms in c.values() for f in forms) for n, c in cells.items()}, {
+            "singular": "qi qim qeis qei", "plural": "qī qims qjām qimas"})
+
     def test_single_forms(self):
         cells = self.cells("weidas", "noun", "masculine", "a-stem", irregular={
             "forms": {"masculine": {"singular": {"genitive": ["weides", "weidas"], "dative": []}}}})
@@ -415,6 +422,12 @@ class InflectionApiTests(SignedInEditor, TestCase):
         genitive = [found[k]["tables"][0]["numbers"]["singular"]["genitive"] for k in ("inflection", "regular")]
         self.assertEqual(genitive, [["fatrēs"], ["fatares"]])
         self.assertEqual(Entry.objects.count(), 0)
+
+    def test_preview_tells_a_strange_word_from_an_incomplete_entry(self):
+        for fields, review in [({}, True), ({"irregular": {"stem": "q"}}, False), ({"gender": ""}, False)]:
+            with self.subTest(fields=fields):
+                found = self.preview(**{"headword": "qi", "pos": "pronoun", "gender": "variable", "stem": "i-stem", **fields})
+                self.assertEqual(found["review"], review)
 
     def test_preview_is_for_editors(self):
         self.client.logout()

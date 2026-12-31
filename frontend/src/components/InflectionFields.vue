@@ -68,7 +68,12 @@ const parts = computed(() => {
   const special = stemParts(stems.value, props.headword, inflection || {}, irregularToPayload(props.p.irregular))
   return [...special.map((s) => ({ ...s, inFields: isVerb.value && !!inflection })), ...(inflection ? principalParts(inflection) : []).filter((f) => f.label !== 'part.' || isOpen.value || !special.some((s) => s.label === 'past participle'))]
 })
-const showStems = computed(() => isAffix.value || props.p.stem === 'cons stem' || editing.value || !!values.value.stem || !!values.value.plural_stem)
+// A word that doesn't look like its stem type (qi, an i-stem) can be declined if its stem is given. Once
+// asked for, the field stays, so that it doesn't go away while one types in it.
+const lacksTable = computed(() => !isVerb.value && !isNumeral.value && !!preview.value?.review)
+const stemAsked = ref(false)
+watch(lacksTable, (lacks) => { if (lacks) stemAsked.value = true })
+const showStems = computed(() => isAffix.value || stemAsked.value || props.p.stem === 'cons stem' || editing.value || !!values.value.stem || !!values.value.plural_stem)
 const tables = computed(() => editableTables(preview.value?.regular, values.value, props.p, split.value))
 const verbTables = computed(() => (isVerb.value ? verbGroups(editableSections(preview.value?.regular, props.p)) : []))
 function setCell(gender, number, c, text) {
@@ -155,6 +160,7 @@ const id = (name) => `p-${name}-${props.p._key}`
           <input :id="id('comparative')" v-model="values.comparatives" class="input word-type" :placeholder="regularComparative" />
         </div>
       </div>
+      <p v-if="lacksTable && !values.stem.trim()" class="help">If only the word itself is irregular, give its stem, without the ending: <span class="word-type">q</span> for the i-stem <span class="word-type">qi</span>. The other forms are made from that.</p>
       <div v-if="showOthers" class="groups">
         <fieldset v-for="g in others" :key="g" class="own">
           <legend>{{ g[0].toUpperCase() + g.slice(1) }}</legend>

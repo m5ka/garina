@@ -194,7 +194,7 @@ function onDrop(g, e) {
         <button type="button" class="summary" aria-expanded="false" @click="open(g)">
           <AppIcon name="ChevronRight" class="chevron" />
           <span class="num mono">{{ number(i) }}</span>
-          <span v-if="g.emoji">{{ g.emoji }}</span>
+          <span v-if="g.emoji" class="sign">{{ g.emoji }}</span>
           <span class="what">
             <span v-if="g.varieties.length" class="in-variety">{{ g.varieties.map((v) => v.name).join(', ') }}</span>
             <GlossText v-if="g.text.trim()" :text="g.text" /><em v-else class="missing">no meaning yet</em>
@@ -213,7 +213,7 @@ function onDrop(g, e) {
           </button>
           <EmojiPicker v-model="g.emoji" class="emoji" :meaning="g.text" />
           <input v-model="g.text" class="input text" aria-label="Meaning" placeholder="meaning, e.g. sun, daylight" :title="GLOSS_MARKS" required @keydown="markKeys" />
-          <ActionMenu :items="actions(g, i)" :label="`Actions for meaning ${number(i)}`" />
+          <ActionMenu class="main-menu" :items="actions(g, i)" :label="`Actions for meaning ${number(i)}`" />
         </div>
 
         <div class="fields">
@@ -510,14 +510,46 @@ function onDrop(g, e) {
 /* follows the editor's width (it is in a dialog), not the window's */
 @container editor (max-width: 40rem) {
   .nested { margin-left: 0.75rem; }
-  .fields { padding-left: 1rem; }
-  .basics { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 0.25rem; }
+  .line { gap: 0.25rem; padding-right: 0; }
+  /* closed: the meaning has the width, and the rest is a line below it */
+  .line:not(.main) { align-items: flex-start; }
+  .summary {
+    display: grid;
+    grid-template-columns: auto auto auto minmax(0, 1fr);
+    align-items: start;
+    gap: 0;
+    padding: 0.5rem 0;
+    .chevron { height: 1.45em; }
+    .num { margin-left: 0.25rem; }
+    .sign { margin-left: 0.375rem; }
+    .what,
+    .aside { grid-column: 4; margin-left: 0.5rem; }
+  }
+  .aside { flex-wrap: wrap; gap: 0 0.75rem; }
+  /* open: the meaning on a line of its own, below its number, emoji and menu */
+  .main {
+    flex-wrap: wrap;
+    padding: 0.5rem 0.75rem 0;
+    .text { order: 1; flex: 1 0 100%; margin-top: 0.25rem; }
+  }
+  .main-menu { margin-left: auto; }
+  .fields { padding: 0.75rem; }
+  .basics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem 0.375rem; }
   .basics .labels { grid-column: 1 / -1; }
-  .aside { flex-direction: column; align-items: flex-end; gap: 0; }
+  .basics :deep(.dd-field) { gap: 0.25rem; padding-inline: 0.75rem 0.5rem; }
   .example { grid-template-columns: minmax(0, 1fr) auto; }
   .example > :nth-child(2) { grid-column: 1; grid-row: 2; }
   .ex-note,
   .ex-recording { grid-column: 1; }
-  .citation-fields { grid-template-columns: minmax(0, 1fr); }
+  .ex-note { height: 2.5rem; }
+  .example + .example,
+  .citation + .citation { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--color-line); }
+  .citation { gap: 0.25rem; }
+  .citation-fields > * { grid-column: 1 / -1; }
+  .citation-fields > :nth-child(4) { grid-column: 1; } /* author and date */
+  .citation-fields > :nth-child(5) { grid-column: 2; }
+  .picture-row { grid-template-columns: 4rem minmax(0, 1fr) auto; gap: 0.375rem; }
+  .picture-thumb { width: 4rem; height: 4rem; }
+  .picture-thumb img { max-width: 4rem; max-height: 4rem; }
 }
 </style>

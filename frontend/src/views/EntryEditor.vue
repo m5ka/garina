@@ -195,6 +195,16 @@ function markSection(e) {
   const atEnd = pane.scrollTop > 0 && pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 2
   current.value = atEnd ? ids.at(-1) : ids.findLast((id) => sectionEl(id).getBoundingClientRect().top <= line) || ids[0]
 }
+// on a phone the links scroll sideways: the marked one is kept in view
+const nav = ref(null)
+watch(current, () => {
+  const link = nav.value?.querySelector('.on')
+  if (!link || nav.value.scrollWidth <= nav.value.clientWidth) return
+  nav.value.scrollTo({
+    left: link.offsetLeft - nav.value.offsetLeft - (nav.value.clientWidth - link.offsetWidth) / 2,
+    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+  })
+}, { flush: 'post' })
 /** Once drawn, focus something in the form. */
 function focusOn(selector) {
   nextTick(() => editor.value?.querySelector(selector)?.focus())
@@ -631,7 +641,7 @@ defineExpose({ cancel }) // for Esc in the dialog
           <button class="btn btn-primary" type="button" :disabled="saving" title="Save (Ctrl+S)" @click="save">{{ saving ? 'Saving…' : 'Save' }}</button>
         </div>
       </div>
-      <nav class="sections" @focusin="$event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' })" aria-label="Parts of the form">
+      <nav ref="nav" class="sections" @focusin="$event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' })" aria-label="Parts of the form">
         <button v-for="s in sections" :key="s.id" type="button" :class="{ on: current === s.id }" :aria-current="current === s.id || undefined" @click="goTo(s.id)">{{ s.label }} <span v-if="s.count" class="count">{{ s.count }}</span></button>
       </nav>
     </header>
@@ -899,6 +909,7 @@ defineExpose({ cancel }) // for Esc in the dialog
   /* it is in a dialog: its layout follows the dialog's width, not the window's */
   container: editor / inline-size;
   padding: 0 2rem 3rem;
+  @media (max-width: 640px) { padding-inline: 1.25rem; } /* (a container can't ask for its own width) */
 }
 .editor-head {
   position: sticky;
@@ -1311,12 +1322,46 @@ a.wiki-form:hover {
   place-items: center;
   height: 60dvh;
 }
+/* on a phone: the width goes to the fields, and what is tapped is big enough for a finger */
 @container editor (max-width: 40rem) {
+  .editor-head { margin-inline: -1.25rem; padding-inline: 1.25rem; }
   .title-row h1 { flex: 1; }
   .facts { order: 1; flex-basis: 100%; }
-  .card { padding: 1rem; }
+  .sections {
+    margin-inline: -1.25rem;
+    padding-inline: 0.5rem;
+    scrollbar-width: none;
+    button { flex: none; min-height: 2.25rem; }
+  }
+  .card { margin-inline: -0.75rem; padding: 1rem; }
+  .text-button { min-height: 2.25rem; white-space: nowrap; }
+  .facts .text-button { min-height: 0; }
+  .kind,
+  .coined { flex: 1 1 100%; }
+  .variety {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.25rem 0.375rem;
+    label { grid-column: 1 / -1; }
+  }
+  .pos-fields {
+    gap: 0.75rem 0.5rem;
+    > * { flex-basis: 6.5rem; }
+    > .pos-menu { margin-left: 0; }
+  }
   .row { grid-template-columns: minmax(0, 1fr); }
   .line-fields,
   .line-fields.two { grid-template-columns: minmax(0, 1fr); }
+  .summary { min-height: 2.5rem; }
+
+  /* the parts the form is made of, here and in the components in it */
+  .card :deep(.input),
+  .card :deep(.dd-field) { font-size: 0.9375rem; } /* below 16px, iPhones zoom in on a field */
+  .card :deep(.headword-input) { font-size: 1.5rem; }
+  .card :deep(.input-sm),
+  .card :deep(.size-sm .dd-field) { height: 2.5rem; }
+  .card :deep(.add-chip) { min-height: 2.25rem; padding-inline: 0.875rem; font-size: 0.875rem; }
+  .card :deep(.edit-chip) { min-height: 2.25rem; border-radius: 1.125rem; font-size: 0.875rem; }
+  .card :deep(.chip-remove) { width: 2.25rem; }
+  .card :deep(.dots) { width: 2.5rem; height: 2.5rem; }
 }
 </style>

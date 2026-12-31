@@ -160,6 +160,9 @@ defineExpose({ el, optionId, scrollToActive })
   font: inherit;
   font-size: 0.875rem;
 }
+@media (max-width: 640px) {
+  :slotted(.dd-search) { font-size: 0.9375rem; } /* below 16px, iPhones zoom in on it */
+}
 :slotted(.dd-search:focus) {
   outline: 2px solid var(--color-focus);
   outline-offset: -1px;

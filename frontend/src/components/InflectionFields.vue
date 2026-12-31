@@ -389,4 +389,15 @@ tbody th {
   flex-wrap: wrap;
   gap: 0.375rem;
 }
+@container editor (max-width: 40rem) {
+  summary { min-height: 2.5rem; align-items: center; }
+  .fields { gap: 0.75rem 0.5rem; }
+  .fields > * { flex-basis: 7rem; max-width: none; }
+  .own { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+  .own > .app-dropdown { grid-column: 1 / -1; }
+  table { max-width: none; }
+  /* the tables of verbs fit without scrolling sideways */
+  .tables section table { min-width: 0; }
+  .tables section .input { padding-inline: 0.5rem; }
+}
 </style>

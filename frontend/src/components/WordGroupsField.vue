@@ -173,4 +173,8 @@ async function convert(group) {
   cursor: pointer;
   strong { font-family: var(--font-word); font-weight: 600; }
 }
+@container editor (max-width: 40rem) {
+  .meaning { flex: 1 1 100%; }
+  .choice { min-height: 2.25rem; }
+}
 </style>

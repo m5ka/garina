@@ -39,7 +39,9 @@ Entry            one etymology (homonyms with different origins are separate ent
 **Declension and conjugation** (`backend/dictionary/inflection.py`, `conjugation.py`): the forms of nouns, adjectives, pronouns and
 determiners are worked out from the word, its gender and its stem type, by the rules on the Grammar page (which is only
 text: changing it changes no rules). Irregular stems and forms, and words that are only plural, are in
-`PartOfSpeech.irregular` and `.number`. A consonant stem that has no stem given gets one automatically (fatār, fatar-).
+`PartOfSpeech.irregular` and `.number`. Adjectives, determiners without a gender (or “variable”) and “variable” pronouns have
+forms for all three genders. The feminine and neuter can have endings and stems of their own, in `.irregular["by_gender"]`: faus, faw-, but
+feminine fawā. Adjectives in -nts have feminines in -ntī without that. A consonant stem that has no stem given gets one automatically (fatār, fatar-).
 The old notes (nsaditis, `.inflection_notes`) are only there for editors to read. A word whose
 entry says too little, or something the rules don't understand, gets no table.
 

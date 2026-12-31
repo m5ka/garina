@@ -117,10 +117,16 @@ def _table(gender: str, paradigm, stem: str, plural_stem: str = "", number: str 
     return {"gender": gender, "numbers": numbers}
 
 
+def _like_adjective(pos: str, gender: str) -> bool:
+    """Whether the word has no gender of its own, but forms for all three. A determiner needs no gender
+    noted for that; a pronoun does, as those without one (mī) have no forms for gender at all."""
+    return pos == "adjective" or (gender == VARIABLE and pos != "noun") or (pos == "determiner" and not gender)
+
+
 def _paradigms(headword: str, pos: str, gender: str, stem_type: str, number: str) -> list[tuple[str, tuple]]:
     """The genders to show, each with its paradigm. The first is the headword's."""
     both = [MASCULINE, FEMININE] if stem_type == A else [COMMON]  # only a-stems tell them apart
-    if pos == "adjective" or (gender == VARIABLE and pos != "noun"):
+    if _like_adjective(pos, gender):
         genders = [*both, NEUTER]
     elif gender in (COMMON, VARIABLE):
         genders = both
@@ -138,6 +144,22 @@ def _paradigms(headword: str, pos: str, gender: str, stem_type: str, number: str
             kind = COMMON
         found.append((g, (stem_type, kind)))
     return found
+
+
+def _gender_table(gender: str, own: dict, stem_type: str, paradigm, stem: str, plural_stem: str, number: str) -> dict:
+    """The table of a gender declined in its own way: own is what ``irregular["by_gender"]`` has for it,
+    the rest is what the word has otherwise. If the endings are given, those of a feminine in -i- or -u-
+    are the ones only feminines have (-ī, -ū)."""
+    if own.get("stem_type"):
+        stem_type = own["stem_type"]
+        paradigm = (stem_type, COMMON if gender == FEMININE and stem_type == CONSONANT else gender)
+    if own.get("stem"):
+        stem, plural_stem = own["stem"], ""
+    plural_stem = own.get("plural_stem") or plural_stem
+    for s in (stem, plural_stem):
+        if s[-1:] in tuple("aeāē") and (stem_type in (A, CONSONANT) or (stem_type == U and s[-1] in "eē")):
+            raise Withheld(f"the {gender} stem {s}- ends in a vowel", review=True)
+    return _table(gender, paradigm, stem, plural_stem, number)
 
 
 def _vowel_stem(headword: str, paradigm, number: str, given: str) -> str:
@@ -208,7 +230,7 @@ def decline(headword: str, pos: str, gender: str, stem_type: str, number: str = 
         raise Withheld("not a single word")
     if stem_type not in STEMS:
         raise Withheld("the stem type is not recorded")
-    if not gender and pos != "adjective":
+    if not gender and not _like_adjective(pos, gender):
         raise Withheld("the gender is not recorded")
 
     given, plural_stem = ((irregular or {}).get(k, "") for k in ("stem", "plural_stem"))
@@ -218,20 +240,30 @@ def decline(headword: str, pos: str, gender: str, stem_type: str, number: str = 
     if stem_type == CONSONANT and not given:
         plural_stem = plural_stem or automatic_stems(headword, gender, number)[1]
 
+    # What genders other than the headword's have of their own. Participles have feminines in -ntī.
+    by_gender = {g: dict(own) for g, own in ((irregular or {}).get("by_gender") or {}).items() if any(own.values())}
+    if pos == "adjective" and stem_type == CONSONANT and headword.endswith("nts"):
+        feminine = by_gender.setdefault(FEMININE, {})
+        feminine["stem_type"] = feminine.get("stem_type") or I
+    if FEMININE in by_gender and paradigms[0][0] == COMMON:
+        common = paradigms[0][1]
+        paradigms[:1] = [(MASCULINE, common), (FEMININE, common)]
+
     tables = []
     for i, (g, paradigm) in enumerate(paradigms):
+        if i and g in by_gender:
+            tables.append(_gender_table(g, by_gender[g], stem_type, paradigm, stem, plural_stem, number))
+            continue
         nominative = headword if i == 0 else ""
         tables.append(_table(g, paradigm, stem, plural_stem, number, nominative))
     if stem_type == I and given == stem + "j":
         # A j given after the vowel (knais, knaj-) keeps it and an e- apart: knajeis, not knais.
-        for table, (_, paradigm) in zip(tables, paradigms):
+        for i, (table, (g, paradigm)) in enumerate(zip(tables, paradigms)):
+            if i and g in by_gender:
+                continue
             for n, endings in zip((SINGULAR, PLURAL), ENDINGS[paradigm]):
                 table["numbers"].get(n, {}).update(
                     {case: join(given, e) for case, e in zip(CASES, endings) if e.startswith("e")})
-    if pos == "adjective" and stem_type == CONSONANT and headword.endswith("nts"):
-        # Participles have feminines of their own: -ntī.
-        tables[0]["gender"] = MASCULINE
-        tables.insert(1, _table(FEMININE, (I, FEMININE), stem, number=number))
 
     result = {"tables": tables}
     if pos == "adjective":
@@ -261,6 +293,8 @@ def _put(tables: list[dict], forms: dict) -> None:
     """Put irregular forms, {gender: {number: {case: [forms]}}}, in the tables."""
     for gender, by_number in forms.items():
         table = next((t for t in tables if t["gender"] == gender), None)
+        if table is None and gender == COMMON:  # the feminine has been given a declension of its own
+            table = next((t for t in tables if t["gender"] == MASCULINE), None)
         if table is None:
             table = {"gender": gender, "numbers": {}}
             tables.append(table)
@@ -290,6 +324,9 @@ def inflect(headword: str, pos: str, gender: str, stem_type: str, number: str = 
     irregular, all of it optional:
 
         {"stem": "wadar", "plural_stem": "wadan",
+         # a feminine or neuter with endings or stems of its own: faus, faw-, but feminine fawā.
+         # What is left out is as in the rest of the word. Only for words with forms for several genders
+         "by_gender": {"feminine": {"stem_type": "a-stem", "stem": "…", "plural_stem": "…"}},
          "forms": {"neuter": {"plural": {"nominative": ["…"]}}},  # these take the place of regular ones
          "comparatives": ["weljās", "badjās"]}                    # empty for a word that has none
 

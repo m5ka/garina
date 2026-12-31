@@ -127,6 +127,39 @@ class DeclensionTests(SimpleTestCase):
         self.assertEqual(forms("seqnts", "", "cons stem", table=1, **participle)["singular"], "seqntī seqntīm seqntīs seqntjai")
         self.assertEqual(forms("seqnts", "", "cons stem", table=2, **participle)["both"], "seqnt seqnt seqntes seqnti")
 
+    def test_genders_with_a_declension_of_their_own(self):
+        def tables(headword, gender, stem_type, pos="determiner", number="", **irregular):
+            found = decline(headword, pos, gender, stem_type, number, irregular)["tables"]
+            return {t["gender"]: {n: " ".join(f.values()) for n, f in t["numbers"].items()} for t in found}
+
+        faus = {"masculine": {"singular": "faus faum fawes fawi", "plural": "fawes faums fawām faumas"},
+                "feminine": {"singular": "fawā fawām fawās fawai", "plural": "fawās fawāms fawām fawāmas"},
+                "neuter": {"both": "fau fau fawes fawi"}}
+        for gender in ("", "variable"):  # a determiner has no gender of its own, whether that is noted or not
+            self.assertEqual(tables("faus", gender, "cons stem", stem="faw", by_gender={"feminine": {"stem_type": "a-stem"}}), faus)
+        self.assertEqual(list(tables("faus", "", "cons stem", stem="faw")), ["masc/fem", "neuter"])
+        plural = tables("fawes", "", "cons stem", number=PLURAL, by_gender={"feminine": {"stem_type": "a-stem"}})
+        self.assertEqual(plural["feminine"], {"plural": "fawās fawāms fawām fawāmas"})
+
+        # a stem alone keeps the endings; one for each number
+        found = tables("welas", "", "a-stem", "adjective", by_gender={"feminine": {"stem": "wal"}, "neuter": {"plural_stem": "wol"}})
+        self.assertEqual(found["masculine"]["singular"], "welas welam weles welei")
+        self.assertEqual(found["feminine"]["plural"], "walās walāms walām walāmas")
+        self.assertEqual(found["neuter"], {"singular": "welam welam weles welei", "plural": "wolā wolā wolās wolai"})
+        # feminine i-stems are in -ī if they are said to be i-stems, though the word is one
+        found = tables("klafnis", "", "i-stem", "adjective", by_gender={"feminine": {"stem_type": "i-stem"}})
+        self.assertEqual(found["feminine"]["singular"], "klafnī klafnīm klafnīs klafnjai")
+        # nouns for people, and participles that aren't declined like others
+        found = tables("wittār", "variable", "cons stem", "noun", by_gender={"feminine": {"stem_type": "i-stem", "stem": "wittr"}})
+        self.assertEqual({g: t["singular"].split()[0] for g, t in found.items()}, {"masculine": "wittār", "feminine": "wittrī"})
+        found = tables("seqnts", "", "cons stem", "adjective", by_gender={"feminine": {"stem_type": "a-stem"}})
+        self.assertEqual(found["feminine"]["singular"].split()[0], "seqntā")
+        # it counts for nothing in a word of one gender
+        self.assertEqual(tables("weidas", "masculine", "a-stem", "noun", by_gender={"feminine": {"stem": "x"}}),
+                         tables("weidas", "masculine", "a-stem", "noun"))
+        with self.assertRaisesMessage(Withheld, "feminine stem fa-"):
+            tables("faus", "", "cons stem", stem="faw", by_gender={"feminine": {"stem": "fa"}})
+
     def test_comparatives(self):
         for stem, kind, form in [("wel", "a-stem", "weljās"), ("klafn", "i-stem", "klafnijās"), ("dub", "u-stem", "dubujās"),
                                  ("raidj", "a-stem", "raidijās"), ("cīw", "a-stem", "cijujās"),
@@ -197,6 +230,13 @@ class IrregularTests(SimpleTestCase):
             "stem": "krfas", "forms": {"neuter": {"plural": {"nominative": ["krefsā"]}}}})
         self.assertEqual(set(cells), {"singular", "plural"})
         self.assertEqual((cells["singular"]["nominative"], cells["plural"]["nominative"]), (["krfas"], ["krefsā"]))
+
+    def test_forms_for_masculine_and_feminine_once_they_differ(self):
+        found = inflect("faus", "determiner", "", "cons stem", irregular={
+            "stem": "faw", "by_gender": {"feminine": {"stem_type": "a-stem"}},
+            "forms": {"masc/fem": {"singular": {"dative": ["x"]}}}})["tables"]
+        self.assertEqual([(t["gender"], t["numbers"].get("singular", {}).get("dative")) for t in found],
+                         [("masculine", ["x"]), ("feminine", ["fawai"]), ("neuter", None)])
 
     def test_a_form_for_both_numbers(self):
         both = {"neuter": {"both": {"dative": ["x"]}}}
@@ -337,6 +377,14 @@ class InflectionApiTests(SignedInEditor, TestCase):
         self.assertEqual(entry["parts_of_speech"][0]["irregular"]["stem"], "fātar")
         self.assertEqual(self.genitive(entry), ["fatrēs"])
         self.assertEqual(self.genitive(self.save(entry=entry)), ["fatrēs"])  # not sent: left alone
+
+    def test_declension_by_gender(self):
+        irregular = {"stem": "faw", "by_gender": {"feminine": {"stem_type": "a-stem", "stem": "fáw·"}, "neuter": {"stem": " "}}}
+        pos = self.save("faus", pos="determiner", gender="", irregular=irregular)["parts_of_speech"][0]
+        self.assertEqual(pos["irregular"], {"stem": "faw", "by_gender": {"feminine": {"stem_type": "a-stem", "stem": "fāw"}}})
+        self.assertEqual([t["gender"] for t in pos["inflection"]["tables"]], ["masculine", "feminine", "neuter"])
+        found = self.preview(headword="faus", pos="determiner", gender="", irregular=irregular)
+        self.assertEqual(found["regular"]["tables"], pos["inflection"]["tables"])
 
     def test_numeral(self):
         pos = self.save("dwai", pos="numeral", stem="", irregular={"genders": {"feminine": ["dwās"], "neuter": ["dwá"]}})["parts_of_speech"][0]

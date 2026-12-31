@@ -107,7 +107,17 @@ export const VERB = 'verb' // in place of the gender, for the forms of verbs: ve
 export const GENDERS = 'genders' // and for the forms of numerals: genders|feminine|
 export const STEMS = ['stem', 'plural_stem', 'past_stem', 'intentional_stem', 'optative_stem', 'present_participle_stem', 'past_participle_stem']
 const stemsOf = (from) => Object.fromEntries(STEMS.map((k) => [k, from[k]?.trim() || '']))
-export const newIrregular = () => ({ ...stemsOf({}), comparatives: '', forms: {} })
+// what a gender can have of its own, where it isn't declined like the rest of the word
+const OWN = ['stem_type', 'stem', 'plural_stem']
+const ownOf = (from) => Object.fromEntries(OWN.map((k) => [k, from?.[k]?.trim() || '']))
+const byGender = (from) => ({ feminine: ownOf(from?.feminine), neuter: ownOf(from?.neuter) })
+export const newIrregular = () => ({ ...stemsOf({}), by_gender: byGender(), comparatives: '', forms: {} })
+
+/** Whether a word has no gender of its own, but forms for all three (as in the backend). */
+const likeAdjective = ({ pos, gender }) => pos === 'adjective' || (gender === 'variable' && pos !== 'noun') || (pos === 'determiner' && !gender)
+
+/** The genders that can be declined in their own way: those a word has besides the headword's. */
+export const otherGenders = (p) => (likeAdjective(p) ? ['feminine', 'neuter'] : ['variable', 'masc/fem'].includes(p.gender) ? ['feminine'] : [])
 
 const toText = (forms) => (forms.length ? forms.join(', ') : NONE)
 /** Forms separated by commas or slashes; undefined for a field left empty. */
@@ -119,7 +129,7 @@ function toForms(text) {
 
 export function irregularToForm(irregular) {
   irregular ||= {}
-  const form = { ...newIrregular(), ...stemsOf(irregular) }
+  const form = { ...newIrregular(), ...stemsOf(irregular), by_gender: byGender(irregular.by_gender) }
   if (irregular.comparatives) form.comparatives = toText(irregular.comparatives)
   for (const [gender, numbers] of Object.entries({ ...irregular.forms, ...(irregular.verb_forms && { [VERB]: irregular.verb_forms }) })) {
     for (const [number, cases] of Object.entries(numbers)) {
@@ -131,7 +141,7 @@ export function irregularToForm(irregular) {
 }
 
 export function irregularToPayload(form) {
-  const out = { ...stemsOf(form), forms: {}, verb_forms: {}, genders: {}, comparatives: toForms(form.comparatives) ?? null }
+  const out = { ...stemsOf(form), by_gender: byGender(form.by_gender), forms: {}, verb_forms: {}, genders: {}, comparatives: toForms(form.comparatives) ?? null }
   for (const [key, text] of Object.entries(form.forms)) {
     const forms = toForms(text)
     if (!forms) continue
@@ -152,7 +162,7 @@ export function editableTables(regular, form, { pos, gender, number }, split = [
   const given = Object.entries(form?.forms || {}).filter(([, text]) => text.trim()).map(([key]) => key.split('|'))
   let tables = (regular?.tables || []).map((t) => ({ gender: t.gender, numbers: { ...t.numbers } }))
   if (!tables.length) {
-    const genders = pos === 'adjective' || (gender === 'variable' && pos !== 'noun') ? ['masculine', 'feminine', 'neuter']
+    const genders = likeAdjective({ pos, gender }) ? ['masculine', 'feminine', 'neuter']
       : gender === 'variable' ? ['masculine', 'feminine'] : [gender]
     tables = genders.map((g) => ({ gender: g, numbers: Object.fromEntries((number ? [number] : ['singular', 'plural']).map((n) => [n, {}])) }))
   }

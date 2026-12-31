@@ -3,7 +3,7 @@
 // worked out by the server as one types, and opens into what can be irregular about it.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { api } from '../lib/api.js'
-import { CASES, GENDERS, NUMBER_NAMES, STEMS, VERB, cellKey, cellText, editableSections, editableTables, genderName, irregularToPayload, numbersOf, presentGiven, principalParts, stemParts, verbGroups } from '../lib/inflection.js'
+import { CASES, GENDERS, NUMBER_NAMES, STEMS, VERB, cellKey, cellText, editableSections, editableTables, genderName, irregularToPayload, numbersOf, otherGenders, presentGiven, principalParts, stemParts, verbGroups } from '../lib/inflection.js'
 import AppDropdown from './AppDropdown.vue'
 import AppIcon from './AppIcon.vue'
 import ConjugationTable from './ConjugationTable.vue'
@@ -76,6 +76,16 @@ function setCell(gender, number, c, text) {
   if (text.trim()) values.value.forms[key] = text
   else delete values.value.forms[key]
 }
+// genders declined in their own way
+const others = computed(() => (isAffix.value || isVerb.value || isNumeral.value ? [] : otherGenders(props.p)))
+const othersGiven = computed(() => others.value.some((g) => Object.values(values.value.by_gender[g]).some((v) => v.trim())))
+const othersAsked = ref(false)
+const showOthers = computed(() => others.value.length > 0 && (othersAsked.value || othersGiven.value))
+const ENDING_OPTIONS = {
+  feminine: [['', 'regular'], ['a-stem', 'a-stem (-ā)'], ['i-stem', 'i-stem (-ī)'], ['u-stem', 'u-stem (-ū)'], ['cons stem', 'consonant stem']],
+  neuter: [['', 'regular'], ['a-stem', 'a-stem (-am)'], ['i-stem', 'i-stem (-i)'], ['u-stem', 'u-stem (-u)'], ['cons stem', 'consonant stem']],
+}
+const endingOptions = (g) => ENDING_OPTIONS[g].map(([value, label]) => ({ value, label }))
 const cellCount = computed(() => Object.keys(values.value.forms).length)
 const regularComparative = computed(() => preview.value?.regular?.comparatives?.[0]?.form || '')
 const VERB_STEMS = [
@@ -145,6 +155,20 @@ const id = (name) => `p-${name}-${props.p._key}`
           <input :id="id('comparative')" v-model="values.comparatives" class="input word-type" :placeholder="regularComparative" />
         </div>
       </div>
+      <div v-if="showOthers" class="groups">
+        <fieldset v-for="g in others" :key="g" class="own">
+          <legend>{{ g[0].toUpperCase() + g.slice(1) }}</legend>
+          <AppDropdown :id="id(`${g}-endings`)" v-model="values.by_gender[g].stem_type" label="Endings" :options="endingOptions(g)" />
+          <div>
+            <label class="label" :for="id(`${g}-stem`)">Stem</label>
+            <input :id="id(`${g}-stem`)" v-model="values.by_gender[g].stem" class="input word-type english" placeholder="the same" />
+          </div>
+          <div>
+            <label class="label" :for="id(`${g}-plural`)">Plural stem</label>
+            <input :id="id(`${g}-plural`)" v-model="values.by_gender[g].plural_stem" class="input word-type english" placeholder="the same" />
+          </div>
+        </fieldset>
+      </div>
       <p v-if="preview?.like" class="help">Irregular in the same way as <span class="word-type">{{ preview.like }}</span>, which its etymology says it is formed from.</p>
       <p v-if="p.inflection_notes" class="help">Old note, no longer used: <span class="old">{{ p.inflection_notes }}</span></p>
 
@@ -195,6 +219,7 @@ const id = (name) => `p-${name}-${props.p._key}`
       </template>
       <div v-if="!isAffix && !isNumeral" class="actions">
         <button type="button" class="add-chip" :aria-expanded="editing" @click="editing = !editing">{{ editing ? 'Hide the forms' : cellCount ? `All forms (${cellCount} irregular)` : 'All forms' }}</button>
+        <button v-if="others.length && !othersGiven" type="button" class="add-chip" :aria-expanded="showOthers" @click="othersAsked = !othersAsked">{{ showOthers ? 'Hide the stems by gender' : 'Stems by gender' }}</button>
         <button v-if="cellCount" type="button" class="add-chip" @click="values.forms = {}">Clear the irregular ones</button>
       </div>
     </div>
@@ -265,6 +290,11 @@ fieldset {
   margin: 0;
   padding: 0;
   border: 0;
+}
+.own {
+  grid-column: 1 / -1; /* three fields need the width */
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: 40rem;
 }
 legend {
   padding: 0 0 0.25rem;
@@ -350,6 +380,7 @@ tbody th {
 }
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.375rem;
 }
 </style>

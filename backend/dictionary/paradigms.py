@@ -145,7 +145,7 @@ def preview(*, kind: str, headword: str, irregular: dict | None, derived_from=()
         if like:
             automatic |= {k: theirs[k] for k in STEMS if theirs.get(k)}
     if irregular is not None:
-        p.irregular = {k: v for k, v in irregular.items() if k in STEMS}
+        p.irregular = {k: v for k, v in irregular.items() if k in STEMS or k == "by_gender"}
     regular = _work_out(p, bases)
     return {
         "inflection": None if "withheld" in table else table, "withheld": table.get("withheld", ""),

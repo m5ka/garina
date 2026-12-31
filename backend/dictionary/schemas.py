@@ -540,6 +540,14 @@ class GlossIn(Schema):
 Forms = Annotated[list[Annotated[str, Field(min_length=1, max_length=120)]], Field(max_length=8)]
 
 
+class GenderDeclensionIn(Schema):
+    """How one gender of a word is declined, where that is not as the rest of it. Empty: the same."""
+
+    stem_type: Literal["", "a-stem", "i-stem", "u-stem", "cons stem"] = ""
+    stem: Short = ""
+    plural_stem: Short = ""
+
+
 class IrregularIn(Schema):
     """Irregular stems and forms, taking the place of regular ones (see inflection.inflect)."""
 
@@ -549,6 +557,7 @@ class IrregularIn(Schema):
         Literal["", "masculine", "feminine", "neuter", "masc/fem"],
         dict[Literal["singular", "plural", "both"], dict[Literal["nominative", "accusative", "genitive", "dative"], Forms]],
     ] = {}
+    by_gender: dict[Literal["feminine", "neuter"], GenderDeclensionIn] = {}
     comparatives: Forms | None = None  # None: the regular one; empty: it has none
     genders: dict[Literal["masculine", "feminine", "neuter"], Forms] = {}  # numerals
     # verbs (see conjugation.conjugate)
@@ -567,7 +576,13 @@ class IrregularIn(Schema):
         def spelled(words):
             return list(dict.fromkeys(w for w in (classical(w).strip() for w in words) if w))
 
-        data = {**{k: classical(getattr(self, k)).strip(" ·-") for k in STEMS},
+        def stem(text):
+            return classical(text).strip(" ·-")
+
+        by_gender = {g: {k: v for k, v in (("stem_type", own.stem_type), ("stem", stem(own.stem)), ("plural_stem", stem(own.plural_stem))) if v}
+                     for g, own in self.by_gender.items()}
+        data = {**{k: stem(getattr(self, k)) for k in STEMS},
+                "by_gender": {g: own for g, own in by_gender.items() if own},
                 "genders": {g: spelled(f) for g, f in self.genders.items()},
                 "verb_forms": {s: {c: spelled(f) for c, f in cells.items() if c in SECTIONS[s]}
                                for s, cells in self.verb_forms.items() if set(cells) & set(SECTIONS[s])},

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cellText, editableSections, editableTables, firstForm, irregularToForm, irregularToPayload, newIrregular, presentGiven, principalParts, stemParts, superlatives, verbGroups } from './inflection.js'
+import { cellText, editableSections, editableTables, firstForm, irregularToForm, irregularToPayload, newIrregular, otherGenders, presentGiven, principalParts, stemParts, superlatives, verbGroups } from './inflection.js'
 
 const cases = (nominative, genitive = 'x') => ({ nominative: [nominative], accusative: ['x'], genitive: [genitive], dative: ['x'] })
 const water = { tables: [{ gender: 'neuter', numbers: { plural: cases('wadan'), singular: cases('wadar', 'wadares') } }] }
@@ -39,8 +39,23 @@ test('superlatives', () => {
   assert.deepEqual(superlatives({ form: 'x', tables: [] }), ['ēn x', 'nā x'])
 })
 
+const same = { stem_type: '', stem: '', plural_stem: '' }
+const by_gender = { feminine: same, neuter: same }
+
+test('genders with a declension of their own', () => {
+  const form = irregularToForm({ stem: 'faw', by_gender: { feminine: { stem_type: 'a-stem' } } })
+  assert.deepEqual(form.by_gender, { feminine: { ...same, stem_type: 'a-stem' }, neuter: same })
+  form.by_gender.neuter.stem = ' fau '
+  assert.deepEqual(irregularToPayload(form).by_gender, { feminine: { ...same, stem_type: 'a-stem' }, neuter: { ...same, stem: 'fau' } })
+  assert.deepEqual(otherGenders({ pos: 'determiner', gender: '' }), ['feminine', 'neuter'])
+  assert.deepEqual(otherGenders({ pos: 'pronoun', gender: 'variable' }), ['feminine', 'neuter'])
+  assert.deepEqual(otherGenders({ pos: 'noun', gender: 'variable' }), ['feminine'])
+  assert.deepEqual(otherGenders({ pos: 'pronoun', gender: '' }), [])
+  assert.deepEqual(otherGenders({ pos: 'noun', gender: 'neuter' }), [])
+})
+
 test('irregular forms to fields and back', () => {
-  const stored = { stem: 'wel', plural_stem: '', past_stem: '', intentional_stem: '', optative_stem: '', present_participle_stem: '', past_participle_stem: '', verb_forms: {}, genders: {}, comparatives: ['weljās', 'badjās'], forms: { masculine: { singular: { genitive: ['a', 'b'], dative: [] } } } }
+  const stored = { by_gender, stem: 'wel', plural_stem: '', past_stem: '', intentional_stem: '', optative_stem: '', present_participle_stem: '', past_participle_stem: '', verb_forms: {}, genders: {}, comparatives: ['weljās', 'badjās'], forms: { masculine: { singular: { genitive: ['a', 'b'], dative: [] } } } }
   const form = irregularToForm(stored)
   assert.equal(form.forms['masculine|singular|genitive'], 'a, b')
   assert.deepEqual(irregularToPayload(form), stored)
@@ -48,7 +63,7 @@ test('irregular forms to fields and back', () => {
   form.comparatives = '-'
   assert.deepEqual(irregularToPayload(form), { ...stored, comparatives: [], forms: { masculine: { singular: { dative: [] } } } })
   assert.deepEqual(irregularToForm(null), newIrregular())
-  assert.deepEqual(irregularToPayload(newIrregular()), { stem: '', plural_stem: '', past_stem: '', intentional_stem: '', optative_stem: '', present_participle_stem: '', past_participle_stem: '', comparatives: null, forms: {}, verb_forms: {}, genders: {} })
+  assert.deepEqual(irregularToPayload(newIrregular()), { by_gender, stem: '', plural_stem: '', past_stem: '', intentional_stem: '', optative_stem: '', present_participle_stem: '', past_participle_stem: '', comparatives: null, forms: {}, verb_forms: {}, genders: {} })
 })
 
 test('forms of a word without gender', () => {
@@ -66,6 +81,7 @@ test('tables to fill in', () => {
   assert.deepEqual(shape(editableTables(water, { forms: { 'feminine|singular|nominative': 'x' } }, noun)), ['neuter: plural,singular', 'feminine: singular'])
   assert.deepEqual(shape(editableTables(null, null, { pos: 'pronoun', gender: '', number: 'singular' })), [': singular'])
   assert.deepEqual(shape(editableTables(null, null, { pos: 'adjective', gender: '', number: '' })).length, 3)
+  assert.deepEqual(shape(editableTables(null, null, { pos: 'determiner', gender: '', number: '' })).length, 3)
 })
 
 const persons = ['1sg', '2sg', '3sg', '1pl_incl', '1pl_excl', '2pl', '3pl']

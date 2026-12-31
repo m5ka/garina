@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { store } from '../lib/store.js'
 import { oderian } from '../lib/settings.js'
@@ -28,6 +28,13 @@ const EDITOR_PAGES = [
 // (wiki-article, works-edit … belong to wiki, works; authors to works too)
 const here = (p) => p.at.includes(String(route.name).split('-')[0])
 const adminItems = computed(() => EDITOR_PAGES.map((p) => ({ label: p.text, icon: p.icon, to: p.to, current: here(p) })))
+
+// An open popover lies above the page, out of the header's line: when the window grows wide enough
+// for the pages to stand in the header, it has to be closed to go back there.
+const narrow = window.matchMedia('(max-width: 72rem)') // as in the styles below
+const onWidth = () => nav.value?.hidePopover()
+onMounted(() => narrow.addEventListener('change', onWidth))
+onBeforeUnmount(() => narrow.removeEventListener('change', onWidth))
 </script>
 
 <template>

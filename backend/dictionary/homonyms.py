@@ -12,7 +12,8 @@ from django.utils import timezone
 from . import recordings
 from .models import Borrowing, Entry, EntryRoot, EtymologyLink, Gloss, Revision, Variety, VarietyForms, WordOfDay
 from .services import MAX_GLOSSES, EntryGone, ValidationFailed, _json_safe, entry_queryset, serialize_entry
-from .synonyms import gloss_key
+from .synonyms import delete_small_groups, drop_covered_pairs, gloss_key, members
+from .synonyms import touch as _touch
 
 MAX_PARTS = 20  # parts of speech in one entry, as in schemas.EntryIn
 
@@ -22,11 +23,6 @@ def _record(entry_id: int, action: str, user) -> Entry:
     Revision.objects.create(entry=fresh, headword=fresh.headword, user=user, action=action,
                             snapshot=_json_safe(serialize_entry(fresh, editor=True)))
     return fresh
-
-
-def _touch(ids) -> None:
-    """These entries changed too: someone editing one must not save an old version over it."""
-    Entry.objects.filter(pk__in=ids).update(updated_at=timezone.now())
 
 
 def _meanings(**lookup) -> set[str]:
@@ -59,8 +55,8 @@ def split_entry(entry_id: int, pos_id: int, *, etymology: str = "copy", user) ->
     With etymology="copy", the new entry starts with a copy of the origin (etymology, links,
     languages, roots, cognates), as the importer only joins rows with the same etymology. With
     "derived", it is formed from the entry instead: its etymology is just the headword, linked to
-    the entry, and the origin stays there. Synonyms follow the meaning they share. Notes, see-also
-    links and the words derived from the entry stay with it.
+    the entry, and the origin stays there. Synonyms and synonym groups follow the meaning they
+    share. Notes, see-also links and the words derived from the entry stay with it.
     """
     with transaction.atomic():
         entry = Entry.objects.filter(pk=entry_id).first()
@@ -100,6 +96,7 @@ def split_entry(entry_id: int, pos_id: int, *, etymology: str = "copy", user) ->
                 if not shared & left:
                     entry.synonyms.remove(synonym)
                 _touch([synonym.pk])
+        _split_groups(entry, new, moved, left)
 
         entry.updated_by = user
         entry.save()
@@ -107,6 +104,21 @@ def split_entry(entry_id: int, pos_id: int, *, etymology: str = "copy", user) ->
         new.refresh_search()
         _record(entry.pk, "split", user)
         return _record(new.pk, "created", user)
+
+
+def _split_groups(entry: Entry, new: Entry, moved: set[str], left: set[str]) -> None:
+    """Put a split-off entry in the synonym groups for the meanings it took along; the entry stays
+    in those it still has the meaning of, and in those whose meaning is in neither."""
+    for group in list(entry.synonym_groups.all()):
+        others = members([group.pk]) - {entry.pk}
+        shared = {gloss_key(group.meaning)} - {""}
+        if not shared:  # it doesn't say: what all the others have in common
+            shared = set.intersection(*(_meanings(part_of_speech__entry=pk) for pk in others)) if others else set()
+        if shared & moved:
+            new.synonym_groups.add(group)
+            if not shared & left:
+                entry.synonym_groups.remove(group)
+            _touch(others)
 
 
 def merge_entry(entry_id: int, into_id: int, *, user) -> Entry:
@@ -170,6 +182,9 @@ def merge_entry(entry_id: int, into_id: int, *, user) -> Entry:
         into.synonyms.remove(entry)
         into.synonyms.add(*synonyms)
         _touch([s.pk for s in synonyms])
+        groups = list(entry.synonym_groups.values_list("pk", flat=True))
+        _touch(members(groups) - {entry.pk, into.pk})
+        into.synonym_groups.add(*groups)
         _move_rows(entry.borrowings.all(), into.borrowings.all(), into, lambda b: (b.language_id, b.kind))
         _move_rows(entry.root_links.all(), into.root_links.all(), into, lambda r: r.root_id)
         _move_rows(entry.see_also.all(), into.see_also.all(), into, lambda s: (s.url, s.article_id))
@@ -190,6 +205,8 @@ def merge_entry(entry_id: int, into_id: int, *, user) -> Entry:
         WordOfDay.objects.filter(entry=entry).update(entry=into)
 
         entry.delete()
+        delete_small_groups()
+        drop_covered_pairs(into.synonym_groups.values_list("pk", flat=True))
         recordings.delete_unused({entry.recording_id})
         into.refresh_search()
         return _record(into.pk, "merged", user)

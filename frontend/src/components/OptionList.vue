@@ -8,7 +8,7 @@ import AppIcon from './AppIcon.vue'
 
 const props = defineProps({
   id: { type: String, required: true }, // id of the listbox; options get `${id}-opt-${i}`
-  options: { type: Array, required: true }, // [{ value, label, hint?, disabled?, serif? }]
+  options: { type: Array, required: true }, // [{ value, label, hint?, disabled?, serif?, divided? }]; divided: a line above it
   active: { type: Number, default: -1 },
   isSelected: { type: Function, default: () => false },
   menuStyle: { type: Object, required: true },
@@ -33,23 +33,24 @@ defineExpose({ el, optionId, scrollToActive })
     <div ref="el" class="dd-menu" :class="`size-${size}`" data-floating-layer :style="menuStyle">
       <slot name="header" />
       <ul v-if="options.length || emptyText" :id="id" role="listbox" class="dd-list" :aria-label="label || undefined">
-        <li
-          v-for="(o, i) in options"
-          :id="optionId(i)"
-          :key="String(o.value)"
-          role="option"
-          class="dd-option"
-          :class="{ active: i === active, selected: isSelected(o), disabled: o.disabled }"
-          :aria-selected="isSelected(o)"
-          :aria-disabled="o.disabled || undefined"
-          @pointerenter="!o.disabled && emit('hover', i)"
-          @pointerdown.prevent
-          @click="!o.disabled && emit('choose', o)"
-        >
-          <span class="dd-option-label" :class="{ serif: o.serif }">{{ o.label }}</span>
-          <span v-if="o.hint" class="dd-hint">{{ o.hint }}</span>
-          <AppIcon v-if="isSelected(o)" name="Checkmark" class="dd-check" />
-        </li>
+        <template v-for="(o, i) in options" :key="String(o.value)">
+          <li v-if="o.divided" class="dd-divider" role="presentation" />
+          <li
+            :id="optionId(i)"
+            role="option"
+            class="dd-option"
+            :class="{ active: i === active, selected: isSelected(o), disabled: o.disabled }"
+            :aria-selected="isSelected(o)"
+            :aria-disabled="o.disabled || undefined"
+            @pointerenter="!o.disabled && emit('hover', i)"
+            @pointerdown.prevent
+            @click="!o.disabled && emit('choose', o)"
+          >
+            <span class="dd-option-label" :class="{ serif: o.serif }">{{ o.label }}</span>
+            <span v-if="o.hint" class="dd-hint">{{ o.hint }}</span>
+            <AppIcon v-if="isSelected(o)" name="Checkmark" class="dd-check" />
+          </li>
+        </template>
         <li v-if="!options.length && emptyText" class="dd-empty">{{ emptyText }}</li>
       </ul>
       <slot name="footer" />
@@ -86,6 +87,10 @@ defineExpose({ el, optionId, scrollToActive })
   line-height: 1.3;
   cursor: pointer;
   border-radius: 1rem;
+}
+.dd-divider {
+  margin: 0.375rem 0.875rem;
+  border-top: 1px solid var(--color-line);
 }
 .dd-option.active {
   background: var(--color-hover);

@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Citation, Entry, EtymologyLink, Example, Gloss, Label, PartOfSpeech, Period, Revision, SeeAlso, Tag, Variety, VarietyForms, WordOfDay
+from .models import Citation, Entry, EtymologyLink, Example, Gloss, Label, PartOfSpeech, Period, Revision, SeeAlso, SynonymGroup, Tag, Variety, VarietyForms, WordOfDay
 
 
 class PartOfSpeechInline(admin.TabularInline):
@@ -40,6 +40,13 @@ class GlossAdmin(admin.ModelAdmin):
     list_filter = ("first_period", "last_period", "tags")
     search_fields = ("text",)
     raw_id_fields = ("part_of_speech", "parent")
+
+
+@admin.register(SynonymGroup)
+class SynonymGroupAdmin(admin.ModelAdmin):
+    list_display = ("id", "meaning")
+    search_fields = ("meaning", "entries__headword")
+    raw_id_fields = ("entries",)
 
 
 admin.site.register([Period, Tag, Label, Example, Citation, Variety])

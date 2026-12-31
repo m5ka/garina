@@ -15,6 +15,7 @@ import { oderian, respelled } from '../lib/settings.js'
 import { classical } from '../lib/oderian.js'
 import { superscript } from '../lib/format.js'
 import { allGlosses, blankEntry, cognateTree, newCognate, newSeeAlso, newGloss, newPos, newVarietyForms, openInvalid, spanText, toForm, toPayload, validate } from '../lib/editing.js'
+import { addSynonym, joinGroup } from '../lib/synonyms.js'
 import { busy as recording } from '../lib/recorder.js'
 import { safeUrl, wiktionaryUrl } from '../lib/wiktionary.js'
 import ActionMenu from '../components/ActionMenu.vue'
@@ -23,6 +24,7 @@ import AppIcon from '../components/AppIcon.vue'
 import AppModal from '../components/AppModal.vue'
 import EditChip from '../components/EditChip.vue'
 import RecordingField from '../components/RecordingField.vue'
+import SynonymsField from '../components/SynonymsField.vue'
 import VarietyPicker from '../components/VarietyPicker.vue'
 import GlossEditor from '../components/GlossEditor.vue'
 import PeriodTimeline from '../components/PeriodTimeline.vue'
@@ -148,7 +150,7 @@ const head = ref(null)
 const current = ref('word')
 const sections = computed(() => {
   const f = form.value
-  const related = f.synonyms.length + f.cognates.length + f.see_also.length
+  const related = f.synonyms.length + f.synonym_groups.length + f.cognates.length + f.see_also.length
   const origins = f.etymology_links.length + f.borrowings.length + f.roots.length
   return [
     { id: 'word', label: 'Word' },
@@ -252,7 +254,7 @@ const byName = (a, b) => a.name.localeCompare(b.name)
 const sourceLanguages = computed(() => store.meta.languages.filter((l) => !l.ignored).sort(byName).map(languageOption))
 const allLanguages = computed(() => [...store.meta.languages].sort(byName).map(languageOption))
 const newLanguage = (t) => `“${t}” will be added as a new language when you save.`
-// etymology links and synonyms: search entries by spelling, leaving out those already there
+// etymology links: search entries by spelling, leaving out those already there
 const entrySearch = (taken) => async (q) => {
   const exclude = new Set([...taken().map((l) => l.id), Number(route.params.id)])
   const found = await api.get('/lookup', { q, limit: 12, respelled: respelled.value })
@@ -260,7 +262,6 @@ const entrySearch = (taken) => async (q) => {
     .map((r) => ({ value: r.id, label: r.headword + superscript(r.homonym), hint: r.gloss, serif: true, entry: r }))
 }
 const findEntries = entrySearch(() => form.value.etymology_links)
-const findSynonyms = entrySearch(() => form.value.synonyms)
 
 // --- roots (PIE *h₂wes-): matched ignoring accents and the asterisk, as on the server
 const rootKey = (s) => {
@@ -316,10 +317,8 @@ async function addRoot(option) {
   if (root && !form.value.roots.some((r) => r.id === root.id)) form.value.roots.push(root)
 }
 
-// --- synonyms: linked both ways when saved
-function addSynonym(link) {
-  if (!form.value.synonyms.some((l) => l.id === link.id)) form.value.synonyms.push(link)
-}
+// --- synonyms: linked both ways when saved (see SynonymsField)
+const ownId = computed(() => (isNew.value ? null : Number(route.params.id)))
 function glossTexts(glosses) {
   return glosses.flatMap((g) => [g.text, ...glossTexts(g.subsenses || [])]).filter((t) => t?.trim())
 }
@@ -330,12 +329,12 @@ async function suggestSynonyms() {
   try {
     const found = await api.post('/synonyms/suggest', {
       texts: meaningTexts.value, kind: form.value.kind, headword: form.value.headword,
-      exclude_id: isNew.value ? null : Number(route.params.id),
+      exclude_id: ownId.value,
     })
-    const before = form.value.synonyms.length
-    found.forEach(addSynonym)
-    const added = form.value.synonyms.length - before
-    toast(added ? `Added ${added} ${added === 1 ? 'synonym' : 'synonyms'}` : 'No other words with the same meaning', { kind: added ? 'success' : 'info' })
+    const joined = found.groups.filter((g) => joinGroup(form.value, g, ownId.value)).length
+    const linked = found.entries.filter((l) => addSynonym(form.value, l)).length // those not in the groups
+    const added = [joined && `joined ${plural(joined, 'group', 'groups')}`, linked && `added ${plural(linked, 'synonym', 'synonyms')}`].filter(Boolean).join(', ')
+    toast(added ? added[0].toUpperCase() + added.slice(1) : 'No other words with the same meaning', { kind: added ? 'success' : 'info' })
   } catch (e) {
     toast('Could not look for synonyms', { kind: 'error', subtitle: e.message })
   } finally {
@@ -763,12 +762,9 @@ defineExpose({ cancel }) // for Esc in the dialog
         <button type="button" class="text-button" title="Find words with the same meaning" :disabled="!meaningTexts.length || findingSynonyms" @click="suggestSynonyms"><AppIcon name="MagicWand" />{{ findingSynonyms ? 'Looking…' : 'Find synonyms' }}</button>
       </div>
       <div class="rows">
-        <div class="row" :class="{ empty: !form.synonyms.length }">
+        <div class="row" :class="{ empty: !form.synonyms.length && !form.synonym_groups.length }">
           <span class="row-label" title="Linked both ways: this word also shows on its synonyms’ pages">Synonyms</span>
-          <div class="chips">
-            <EditChip v-for="l in form.synonyms" :key="l.id" :name="l.headword" @remove="without(form.synonyms, l)"><strong>{{ l.headword }}{{ superscript(l.homonym) }}</strong> {{ l.gloss }}</EditChip>
-            <AddPicker label="Synonym" name="Add a synonym" placeholder="type its spelling" :search="findSynonyms" @pick="(o) => addSynonym(o.entry)" />
-          </div>
+          <SynonymsField :form="form" :entry-id="ownId" :texts="meaningTexts" />
         </div>
 
         <div class="row" :class="{ empty: !form.cognates.length }">

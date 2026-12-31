@@ -402,6 +402,23 @@ class EntryLink(Schema):
     derived: bool | None = None  # etymology links: False for a word only compared (“cf. crgān”)
 
 
+class SynonymOut(EntryLink):
+    direct: bool = True  # linked as a pair; False: only by a synonym group both are in
+
+
+class SynonymGroupOut(Schema):
+    id: int
+    meaning: str
+    entries: list[EntryLink]  # without the entry it is shown for
+
+
+class SynonymsFound(Schema):
+    """What can be added as a synonym: single words, and groups to join."""
+
+    entries: list[EntryLink]
+    groups: list[SynonymGroupOut]
+
+
 class EtymologyLinkOut(EntryLink):
     forms: list[str] = []  # its other spellings, written out: a mention of one links to it too
 
@@ -436,7 +453,9 @@ class EntryOut(Schema):
     etymology: str
     etymology_links: list[EtymologyLinkOut]
     etymology_wiktionary: list[WiktionaryWord] = []
-    synonyms: list[EntryLink] = []  # each with the meaning it shares with this entry, if any
+    # linked as a pair or by a group, each with the meaning it shares with this entry, if any
+    synonyms: list[SynonymOut] = []
+    synonym_groups: list[SynonymGroupOut] = []
     derivatives: list[EntryLink]
     homonyms: list[EntryLink]
     borrowings: list[BorrowingOut]
@@ -483,6 +502,15 @@ class PosIn(Schema):
     glosses: list[GlossIn] = Field(default=[], max_length=200)
 
 
+class SynonymGroupIn(Schema):
+    """A synonym group the entry is in, or joins. Other words can be added, but not removed: they
+    leave a group from their own entry."""
+
+    id: Id | None = None  # None: a new group, of this entry and add_ids
+    meaning: str = Field(default="", max_length=200)
+    add_ids: list[Id] = Field(default=[], max_length=200)
+
+
 class EntryIn(Schema):
     # only when creating: the entry's number (#id); empty = the next free one
     id: int | None = Field(default=None, ge=1, le=2_000_000_000)
@@ -497,7 +525,9 @@ class EntryIn(Schema):
     # those of etymology_link_ids only mentioned for comparison (“cf. crgān”), not derived from
     etymology_compare_ids: list[Id] = Field(default=[], max_length=100)
     root_ids: list[Id] | None = Field(default=None, max_length=20)  # None: leave the roots as they are
-    synonym_ids: list[Id] | None = Field(default=None, max_length=200)  # None: leave the synonyms as they are
+    synonym_ids: list[Id] | None = Field(default=None, max_length=200)  # pairs; None: leave them as they are
+    # all the groups it is to be in (it leaves the others); None: leave them as they are
+    synonym_groups: list[SynonymGroupIn] | None = Field(default=None, max_length=20)
     borrowings: list[BorrowingIn] = Field(default=[], max_length=50)
     cognates: list[CognateIn] = Field(default=[], max_length=200)
     see_also: list[SeeAlsoIn] | None = Field(default=None, max_length=50)  # None: leave the links as they are

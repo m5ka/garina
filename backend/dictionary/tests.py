@@ -856,7 +856,7 @@ class SynonymTests(SignedInEditor, TestCase):
 
         r = self.client.post("/api/synonyms/suggest", {"texts": ["and"], "headword": "a", "exclude_id": a["id"]},
                              content_type="application/json")
-        self.assertEqual([e["headword"] for e in r.json()], ["ja", "ja"])
+        self.assertEqual([e["headword"] for e in r.json()["entries"]], ["ja", "ja"])
 
         out = StringIO()
         call_command("link_synonyms", "--dry-run", stdout=out)
@@ -866,6 +866,157 @@ class SynonymTests(SignedInEditor, TestCase):
         self.assertEqual(sorted(s["id"] for s in self.get(ja)["synonyms"]), [a["id"]])
         call_command("link_synonyms", stdout=out)  # running again adds nothing
         self.assertIn("2 already linked", out.getvalue())
+
+
+@override_settings(GARINA_REQUIRE_2FA=False)
+class SynonymGroupTests(SignedInEditor, TestCase):
+    def entry(self, headword, *glosses, **extra):
+        data = {"headword": headword, "parts_of_speech": [
+            {"pos": "noun", "glosses": [{"text": g, "first_period": "classical"}]} for g in glosses], **extra}
+        r = self.client.post("/api/entries", data, content_type="application/json")
+        self.assertEqual(r.status_code, 201, r.content)
+        return r.json()
+
+    def get(self, e):
+        return self.client.get(f"/api/entries/{e['id']}").json()
+
+    def save(self, e, status=200, **changes):
+        """Save an entry as the editor would, with the groups it is in unless told otherwise."""
+        now = self.get(e)
+        r = self.client.put(f"/api/entries/{e['id']}", {
+            "headword": now["headword"], "parts_of_speech": now["parts_of_speech"], **changes,
+        }, content_type="application/json")
+        self.assertEqual(r.status_code, status, r.content)
+        return r.json()
+
+    def words(self, e):
+        return [s["headword"] for s in self.get(e)["synonyms"]]
+
+    def pairs(self):
+        return Entry.synonyms.through.objects.count() // 2
+
+    def group(self, first, *others, meaning="window"):
+        out = self.save(first, synonym_groups=[{"meaning": meaning, "add_ids": [o["id"] for o in others]}])
+        return out["synonym_groups"][0]
+
+    def test_all_are_synonyms_of_each_other_and_covered_pairs_go(self):
+        a, b, c, d = (self.entry(w, "window") for w in "abcd")
+        self.save(a, synonym_ids=[b["id"], d["id"]])
+        group = self.group(a, b, c)
+        self.assertEqual((group["meaning"], [e["headword"] for e in group["entries"]]), ("window", ["b", "c"]))
+        self.assertEqual((self.words(a), self.words(b), self.words(c)), (["b", "c", "d"], ["a", "c"], ["a", "b"]))
+        self.assertEqual([s["direct"] for s in self.get(a)["synonyms"]], [False, False, True])
+        self.assertEqual(self.pairs(), 1)  # a ~ d; a ~ b is in the group
+        # a client that knows nothing of groups sends all as pairs: nothing is doubled or lost
+        self.save(a, synonym_ids=[b["id"], c["id"], d["id"]])
+        self.assertEqual((self.pairs(), self.words(a)), (1, ["b", "c", "d"]))
+        listed = self.client.get("/api/entries", {"synonyms": True}).json()["items"]
+        self.assertEqual(sorted(i["headword"] for i in listed), ["a", "b", "c", "d"])
+
+    def test_join_rename_and_leave(self):
+        a, b, c, d = (self.entry(w, "window") for w in "abcd")
+        group = self.group(a, b)
+        before = self.get(b)["updated_at"]
+        self.save(c, synonym_groups=[{"id": group["id"], "meaning": "opening", "add_ids": [d["id"]]}])
+        self.assertEqual(self.words(b), ["a", "c", "d"])
+        self.assertEqual(self.get(b)["synonym_groups"][0]["meaning"], "opening")
+        # b changed too: someone who had it open can't save over that
+        self.assertNotEqual(self.get(b)["updated_at"], before)
+        self.save(b, 409, base_updated_at=before, synonym_groups=[])
+        # leaving takes only the word itself out
+        self.save(a, synonym_groups=[])
+        self.assertEqual((self.words(a), self.words(b)), ([], ["c", "d"]))
+        # two groups that share a word stay apart
+        self.save(b, synonym_groups=[{"id": group["id"], "meaning": "opening"}, {"meaning": "eye", "add_ids": [a["id"]]}])
+        self.assertEqual((self.words(a), self.words(b), self.words(c)), (["b"], ["a", "c", "d"], ["b", "d"]))
+
+    def test_a_group_of_one_is_deleted(self):
+        from dictionary.models import SynonymGroup
+
+        a, b, c = (self.entry(w, "window") for w in "abc")
+        group = self.group(a, b)
+        self.save(a, synonym_groups=[])
+        self.assertFalse(SynonymGroup.objects.exists())
+        r = self.save(c, 400, synonym_groups=[{"id": group["id"], "meaning": "window"}])
+        self.assertIn("no longer exists", r["detail"])
+        self.save(a, synonym_groups=[{"meaning": "alone"}])  # needs another word
+        self.assertFalse(SynonymGroup.objects.exists())
+        self.group(a, b)
+        self.client.delete(f"/api/entries/{b['id']}")
+        self.assertFalse(SynonymGroup.objects.exists())
+        self.assertEqual(self.get(a)["synonym_groups"], [])
+
+    def test_homonyms_in_a_group_are_not_synonyms(self):
+        a, a2, b = self.entry("a", "window"), self.entry("a", "window"), self.entry("b", "window")
+        self.group(a, a2, b)
+        self.assertEqual((self.words(a), self.words(b)), (["b"], ["a", "a"]))
+
+    def test_split_and_merge(self):
+        e = self.entry("alnas", "leaf", "window")
+        b, c, d = self.entry("b", "window"), self.entry("c", "window"), self.entry("d", "leaf")
+        self.save(e, synonym_groups=[
+            {"meaning": "Window.", "add_ids": [b["id"], c["id"]]}, {"meaning": "", "add_ids": [d["id"]]},
+            {"meaning": "something else", "add_ids": [b["id"], d["id"]]}])
+        pos = self.get(e)["parts_of_speech"][1]["id"]
+        r = self.client.post(f"/api/entries/{e['id']}/split", {"pos_id": pos}, content_type="application/json")
+        new = r.json()
+        self.assertEqual([s["headword"] for s in new["synonyms"]], ["b", "c"])
+        # the group without a meaning goes by its words; the one that matches neither stays
+        self.assertEqual(sorted(g["meaning"] for g in self.get(e)["synonym_groups"]), ["", "something else"])
+        r = self.client.post(f"/api/entries/{new['id']}/merge", {"into": e["id"]}, content_type="application/json")
+        self.assertEqual(len(r.json()["synonym_groups"]), 3)
+        self.assertEqual(self.words(e), ["b", "c", "d"])
+
+    def test_lookup_and_suggestions(self):
+        a, b, c = self.entry("wintaqs", "window"), self.entry("aqna", "window"), self.entry("foo", "window")
+        group = self.group(a, b)
+        found = self.client.get("/api/synonyms/lookup", {"q": "wint"}).json()
+        self.assertEqual([e["headword"] for e in found["entries"]], ["wintaqs"])
+        self.assertEqual([e["headword"] for e in found["groups"][0]["entries"]], ["aqna", "wintaqs"])
+        # by meaning: exactly that first, then with it as a word, then as the start of one
+        for word, *glosses in (("d", "windowsill"), ("e", "glass", "big window"), ("f", "to see, window"), ("g", "bwindow")):
+            self.entry(word, *glosses)
+        found = self.client.get("/api/synonyms/lookup", {"q": "Window"}).json()
+        self.assertEqual([(e["headword"], e["gloss"]) for e in found["entries"]], [
+            ("aqna", "window"), ("foo", "window"), ("wintaqs", "window"), ("f", "to see, window"),
+            ("e", "big window"), ("d", "windowsill")])
+        self.assertEqual([g["id"] for g in found["groups"]], [group["id"]])
+        # a word spelled so comes before those that mean it, and only once
+        self.entry("windo", "window")
+        found = self.client.get("/api/synonyms/lookup", {"q": "windo", "limit": 2}).json()
+        self.assertEqual([e["headword"] for e in found["entries"]], ["windo", "aqna", "foo"])
+        self.assertEqual(self.client.get("/api/synonyms/lookup", {"q": " "}).json(), {"entries": [], "groups": []})
+        r = self.client.post("/api/synonyms/suggest", {"texts": ["Window."], "headword": "foo", "exclude_id": c["id"]},
+                             content_type="application/json")
+        self.assertEqual([g["id"] for g in r.json()["groups"]], [group["id"]])
+        self.client.logout()
+        self.assertEqual(self.client.get("/api/synonyms/lookup", {"q": "wint"}).status_code, 401)
+
+    def test_command(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        def run(*args):
+            out = StringIO()
+            call_command("link_synonyms", *args, stdout=out)
+            return out.getvalue()
+
+        a, b, c = (self.entry(w, "window") for w in "abc")
+        x, y, z = (self.entry(w, "leaf") for w in "xyz")
+        self.save(a, synonym_ids=[b["id"], c["id"]])
+        self.save(b, synonym_ids=[a["id"], c["id"]])
+        self.save(x, synonym_ids=[y["id"], z["id"]])  # y ~ z is missing
+        self.assertIn("make 1 groups", run("--convert", "--dry-run"))
+        self.assertEqual(self.pairs(), 5)
+        run("--convert")
+        self.assertEqual((self.pairs(), self.words(a), self.words(y)), (2, ["b", "c"], ["x"]))
+        self.assertIn("make 0 groups", run("--convert", "--dry-run"))
+        self.entry("d", "Window")
+        self.assertIn("make 1 groups and add to 1", run("--dry-run"))
+        run()
+        self.assertEqual((self.pairs(), self.words(a), self.words(y)), (0, ["b", "c", "d"], ["x", "z"]))
+        self.assertIn("Would link 0 pairs, make 0 groups and add to 0", run("--dry-run"))
 
 
 

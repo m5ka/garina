@@ -21,7 +21,8 @@ Entry            one etymology (homonyms with different origins are separate ent
 ├─ notes, etymology (free text) + links to the entries it derives from;
 │                words in other languages in it (latin professor) link to Wiktionary pages
 ├─ Borrowing     borrowed from / calque of a Language (agk, latin, romani …; renamable, mergeable)
-├─ synonyms      other entries with the same meaning (linked both ways)
+├─ synonyms      other entries with the same meaning, linked one by one (both ways)
+├─ SynonymGroup  words that all share one meaning: each is a synonym of all the others
 ├─ Cognate       a related word in another Language (Proto-Celtic *abūl ↳ Welsh afal), linked to Wiktionary
 ├─ date_added    the date the word was coined (from the sheets' “deinas” column)
 └─ PartOfSpeech  aktis, plus gender (nouns…) or transitivity (verbs), stem (qrtus), irregular forms (nsaditis)
@@ -329,12 +330,24 @@ What the importer does:
   *Wiktionary name* and whether links leave out length marks (Latin *mālum* → `malum`) are set on the
   Languages page; a cognate can also have its own link instead. Links open in a new tab with
   `rel="noopener noreferrer"`, like all links to other sites (also those in notes).
-- **Synonyms** link entries both ways (shown on each other's pages, with the meaning they share).
-  They are added in the editor, by spelling or with “Find synonyms”, or for the
-  whole dictionary with `manage.py link_synonyms` (`--dry-run` to see them first): entries with a
-  gloss that reads the same (ignoring case and spacing) are linked, except words spelled the same
-  (homonyms) and a word with an affix. It only adds links, so a link removed by hand comes back if
-  the glosses still match when it is run again.
+- **Synonyms** link entries both ways (shown on each other's pages, with the meaning they share), in
+  one of two ways that readers see as one list:
+  - *one by one*: A is a synonym of B, which says nothing about B's other synonyms;
+  - in a *synonym group*, for words that all share one meaning: each is a synonym of all the others,
+    and a word that joins gets them all. A word can be in several groups, one for each of its
+    meanings, and these stay apart. A link that a group covers is dropped, and a group left with
+    one word is deleted.
+
+  In the editor, *+ Synonym* finds words and groups (listed first) by spelling or by meaning, and
+  *Make a group…* turns words linked one by one into a group. *Leave group* takes out only the word
+  being edited. *Find synonyms* joins the groups and links the words with the same meaning.
+
+  For the whole dictionary there is `manage.py link_synonyms` (`--dry-run` to see the result first):
+  entries with a gloss that reads the same (ignoring case and spacing) are linked, except words
+  spelled the same (homonyms) and a word with an affix. Three or more become a group, two a pair. It
+  only adds, so a link removed by hand comes back if the glosses still match when it is run again.
+  `--convert` links nothing new: it only makes groups of words that are all linked to each other
+  already.
 - **Topics for many words at once**: *Add a topic to many words* (in the “⋯” menu of the Topics & labels page, for editors) takes a
   pasted list of headwords (one per line, up to 5000), shows what it matched (not found, matched
   ignoring accents, homonyms, words with several meanings), then adds the topic to every top-level

@@ -94,7 +94,8 @@ class Entry(models.Model):
     etymology_links = models.ManyToManyField(
         "self", symmetrical=False, blank=True, related_name="derivatives", through="EtymologyLink"
     )
-    # Words with the same meaning. Symmetrical: linking A to B links B to A (and unlinking too).
+    # Words with the same meaning, one pair at a time. Symmetrical: linking A to B links B to A (and
+    # unlinking too), but says nothing about B's other synonyms: for that, see SynonymGroup.
     # `manage.py link_synonyms` links entries that share a gloss.
     synonyms = models.ManyToManyField("self", symmetrical=True, blank=True)
     notes = models.TextField(blank=True, help_text="Free text shown on the entry page (Markdown).")
@@ -150,6 +151,24 @@ class Entry(models.Model):
                 search_headword=self.search_headword, search_text=self.search_text,
                 period_order=self.period_order, sort_meaning=self.sort_meaning,
             )
+
+
+class SynonymGroup(models.Model):
+    """Words that all share one meaning, so each is a synonym of all the others.
+
+    An entry can be in several, one for each of its meanings; they are never joined by themselves.
+    A pair in a group needs no link in Entry.synonyms, and a group of fewer than two is deleted
+    (see synonyms.py).
+    """
+
+    meaning = models.CharField(max_length=200, blank=True, help_text="The meaning they share, e.g. “window”.")
+    entries = models.ManyToManyField(Entry, related_name="synonym_groups")
+
+    class Meta:
+        ordering = ["meaning", "id"]
+
+    def __str__(self):
+        return self.meaning or f"synonym group {self.pk}"
 
 
 class EtymologyLink(models.Model):

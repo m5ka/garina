@@ -5,7 +5,6 @@ from collections import defaultdict
 
 from django.db import transaction
 from django.db.models import Prefetch
-from django.utils import timezone
 
 from wiki.models import Article
 
@@ -13,8 +12,9 @@ from . import pictures as picture_files
 from . import recordings, wiktionary
 from .borrowings import LanguageIndex, language_key
 from .cognates import cognate_link, safe_url, wiktionary_page
-from .models import Borrowing, Citation, Cognate, Entry, EntryRoot, EtymologyLink, Example, Gloss, GlossPicture, Label, PartOfSpeech, Period, Picture, Recording, Revision, Root, SeeAlso, Tag, Variety, VarietyForms
+from .models import Borrowing, Citation, Cognate, Entry, EntryRoot, EtymologyLink, Example, Gloss, GlossPicture, Label, PartOfSpeech, Period, Picture, Recording, Revision, Root, SeeAlso, SynonymGroup, Tag, Variety, VarietyForms
 from .spelling import caption, classical, classical_etymology, classical_forms, classical_links, known_spellings, linked_words
+from .synonyms import MAX_GROUP, delete_small_groups, drop_covered_pairs, members, touch
 from .text import (
     etymology_mentions, expand_form, gloss_key, headword_search_text, headword_sort_key, meaning_sort_key,
     normalise,
@@ -373,21 +373,35 @@ def link_summary(e: Entry, numbers: dict[int, int]):
     }
 
 
-def _serialize_synonyms(entry: Entry, linked: dict, numbers: dict) -> list[dict]:
-    """Synonyms, alphabetically; each shows the meaning it shares with this entry when there is
-    one (otherwise its first meaning)."""
+def _serialize_synonyms(entry: Entry, groups: list[SynonymGroup], linked: dict, numbers: dict) -> list[dict]:
+    """Synonyms, linked as a pair or by a group, alphabetically; each shows the meaning it shares
+    with this entry when there is one (otherwise its first meaning)."""
     from .synonyms import gloss_key
 
     own = {gloss_key(g.text) for p in entry.parts_of_speech.all() for g in p.glosses.all()}
+    direct = {s.pk: s for s in entry.synonyms.all()}
+    # homonyms can be in the same group, but are shown as homonyms
+    grouped = {e.pk: e for g in groups for e in g.entries.all() if e.headword != entry.headword}
     out = []
-    for s in sorted(entry.synonyms.all(), key=lambda e: (e.headword, e.pk)):
-        summary = link_summary(linked[s.id], numbers)
+    for s in sorted({**grouped, **direct}.values(), key=lambda e: (e.headword, e.pk)):
+        summary = {**link_summary(linked[s.id], numbers), "direct": s.id in direct}
         shared = next((g for p in linked[s.id].parts_of_speech.all() for g in p.glosses.all()
                        if gloss_key(g.text) in own), None)
         if shared:
             summary["gloss"] = f"{shared.emoji} {shared.text}".strip()
         out.append(summary)
     return out
+
+
+def serialize_groups(groups, linked: dict, numbers: dict, *, without: int | None = None) -> list[dict]:
+    """Synonym groups with their words, alphabetically; ``without``: the entry they are shown for."""
+    return [
+        {"id": g.id, "meaning": g.meaning, "entries": [
+            link_summary(linked[e.id], numbers)
+            for e in sorted(g.entries.all(), key=lambda e: (e.headword, e.pk)) if e.pk != without
+        ]}
+        for g in groups
+    ]
 
 
 def _serialize_cognates(entry: Entry) -> list[dict]:
@@ -425,7 +439,9 @@ def serialize_entry(entry: Entry, *, editor: bool = False) -> dict:
     derived = dict(EtymologyLink.objects.filter(from_entry=entry).values_list("to_entry_id", "derived"))
     formed_from_this = set(EtymologyLink.objects.filter(to_entry=entry, derived=True).values_list("from_entry_id", flat=True))
     derivatives = [e for e in entry.derivatives.all() if e.id in formed_from_this]
-    related = list(entry.etymology_links.all()) + derivatives + list(entry.synonyms.all())
+    groups = list(entry.synonym_groups.prefetch_related("entries"))
+    related = (list(entry.etymology_links.all()) + derivatives + list(entry.synonyms.all())
+               + [e for g in groups for e in g.entries.all() if e.pk != entry.pk])
     homonyms = list(Entry.objects.filter(headword=entry.headword).exclude(pk=entry.pk))
     numbers = homonym_numbers({entry.headword} | {r.headword for r in related})
     related_ids = [e.id for e in related + homonyms]
@@ -449,7 +465,8 @@ def serialize_entry(entry: Entry, *, editor: bool = False) -> dict:
             for e in entry.etymology_links.all()
         ],
         "etymology_wiktionary": wiktionary.etymology_links(entry.etymology),
-        "synonyms": _serialize_synonyms(entry, linked, numbers),
+        "synonyms": _serialize_synonyms(entry, groups, linked, numbers),
+        "synonym_groups": serialize_groups(groups, linked, numbers, without=entry.pk),
         "derivatives": [link_summary(linked[e.id], numbers) for e in derivatives],
         "homonyms": [link_summary(linked[e.id], numbers) for e in homonyms],
         "borrowings": [
@@ -552,6 +569,42 @@ def save_see_also(entry, rows) -> None:
         if not url:
             raise ValidationFailed(f"The link “{row.label.strip() or row.url.strip()}” must start with https://.")
         SeeAlso.objects.create(entry=entry, label=_clean(row.label), url=url, order=order)
+
+
+def save_synonym_groups(entry, rows) -> None:
+    """Put an entry in these synonym groups and no others, with the words added to them. A new
+    group needs another word."""
+    before = set(entry.synonym_groups.values_list("pk", flat=True))
+    known = {g.pk: g for g in SynonymGroup.objects.filter(pk__in=[r.id for r in rows if r.id])}
+    kept, changed = set(), set()
+    for row in rows:
+        meaning = _clean(row.meaning)
+        added = set(Entry.objects.filter(pk__in=row.add_ids).exclude(pk=entry.pk).values_list("pk", flat=True))
+        if row.id is None:
+            if not added:
+                continue
+            group = SynonymGroup.objects.create(meaning=meaning)
+        elif row.id in known:
+            group = known[row.id]
+        else:
+            raise ValidationFailed(f"The synonym group “{meaning}” no longer exists. Remove it here, then save again.")
+        have = members([group.pk])
+        wanted = have | added | {entry.pk}
+        if wanted != have:
+            if len(wanted) > MAX_GROUP:
+                raise ValidationFailed(f"A synonym group can have at most {MAX_GROUP} words.")
+            group.entries.add(*(wanted - have))
+            changed.add(group.pk)
+        if group.meaning != meaning:
+            group.meaning = meaning
+            group.save(update_fields=["meaning"])
+            changed.add(group.pk)
+        kept.add(group.pk)
+    left = before - kept
+    # groups are shared: the other words in them changed too
+    touch(members(changed | left) - {entry.pk})
+    entry.synonym_groups.remove(*left)
+    delete_small_groups()
 
 
 def save_variety_forms(entry, rows) -> None:
@@ -705,7 +758,10 @@ def save_entry(data, *, user, entry: Entry | None = None, new_id: int | None = N
             if changed:
                 # synonyms are shared: the other entries changed too, so an editor who has one
                 # of them open must not save an old synonym list over this
-                Entry.objects.filter(pk__in=changed).update(updated_at=timezone.now())
+                touch(changed)
+        if data.synonym_groups is not None:
+            save_synonym_groups(entry, data.synonym_groups)
+        drop_covered_pairs(entry.synonym_groups.values_list("pk", flat=True))
 
         entry.borrowings.all().delete()
         seen = set()
@@ -858,7 +914,9 @@ def delete_entry(entry: Entry, *, user):
         Revision.objects.create(entry=None, headword=entry.headword, user=user,
                                 action="deleted", snapshot=snapshot)
         old_recordings = recordings.used_by(entry)
+        touch(members(entry.synonym_groups.values_list("pk", flat=True)) - {entry.pk})
         entry.delete()
+        delete_small_groups()
         recordings.delete_unused(old_recordings)
 
 

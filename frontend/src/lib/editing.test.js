@@ -92,3 +92,11 @@ test('citations, back and forth; an empty one is left out, an incomplete one poi
   Object.assign(g.citations[1], { text: '', url: '' })
   assert.match(validate(form), /needs the passage/)
 })
+
+test('synonyms: pairs and groups are kept apart, and only added words are sent', () => {
+  const link = (id, direct) => ({ id, headword: `w${id}`, homonym: null, gloss: '', direct })
+  const form = toForm({ ...entry([gloss('x')]), synonyms: [link(1, true), link(2, false)], synonym_groups: [{ id: 5, meaning: 'x', entries: [link(2)] }] })
+  const payload = toPayload(form, { gendered_pos: [], verbal_pos: [], stemmed_pos: [] })
+  assert.deepEqual(payload.synonym_ids, [1])
+  assert.deepEqual(payload.synonym_groups, [{ id: 5, meaning: 'x', add_ids: [] }])
+})

@@ -1,4 +1,5 @@
 import { splitForms } from './format.js'
+import { groupToForm } from './synonyms.js'
 // Converting between the API's entry shape and the editor's form state.
 
 let seq = 0
@@ -52,7 +53,7 @@ export const newSeeAlso = (article = null, url = '') => ({ _key: key(), _open: !
 export function blankEntry(kind = 'word') {
   return {
     id: '', // new entries only: a chosen number (#id); empty = the next free one
-    kind, headword: '', recording: null, forms: '', variety_forms: [], varieties: [], etymology: '', etymology_links: [], roots: [], synonyms: [], borrowings: [], cognates: [], see_also: [], notes: '',
+    kind, headword: '', recording: null, forms: '', variety_forms: [], varieties: [], etymology: '', etymology_links: [], roots: [], synonyms: [], synonym_groups: [], borrowings: [], cognates: [], see_also: [], notes: '',
     date_added: new Date().toISOString().slice(0, 10),
     needs_review: false, review_note: '', parts_of_speech: [newPos()],
   }
@@ -98,7 +99,8 @@ export function toForm(entry) {
     variety_forms: (entry.variety_forms || []).map((v) => newVarietyForms({ id: v.variety_id, name: v.variety }, v.forms.join(', '))),
     varieties: [...(entry.varieties || [])],
     etymology: entry.etymology, etymology_links: entry.etymology_links.map((l) => ({ ...l, derived: l.derived !== false })),
-    roots: [...(entry.roots || [])], synonyms: [...(entry.synonyms || [])],
+    roots: [...(entry.roots || [])], synonyms: (entry.synonyms || []).filter((l) => l.direct !== false),
+    synonym_groups: (entry.synonym_groups || []).map(groupToForm),
     borrowings: entry.borrowings.map((b) => ({ _key: key(), language: b.language, kind: b.kind })),
     cognates: cognatesToForm(entry.cognates || []),
     see_also: (entry.see_also || []).map((l) => ({ _key: key(), _open: false, label: l.label, url: l.url, article: l.article || null })),
@@ -161,6 +163,7 @@ export function toPayload(form, meta) {
     etymology_compare_ids: form.etymology_links.filter((l) => !l.derived).map((l) => l.id),
     root_ids: form.roots.map((r) => r.id),
     synonym_ids: form.synonyms.map((l) => l.id),
+    synonym_groups: form.synonym_groups.map((g) => ({ id: g.id, meaning: g.meaning.trim(), add_ids: g.added })),
     borrowings: form.borrowings.filter((b) => b.language.trim()).map((b) => ({ language: b.language.trim(), kind: b.kind })),
     // parents before children; a row without a form is left out (with anything under it)
     cognates: (() => {

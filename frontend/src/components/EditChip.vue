@@ -6,6 +6,7 @@ import AppIcon from './AppIcon.vue'
 
 defineProps({
   name: { type: String, required: true }, // for the buttons' labels
+  removable: { type: Boolean, default: true },
   items: { type: Array, default: null }, // see ActionMenu
 })
 const emit = defineEmits(['remove'])
@@ -14,8 +15,8 @@ const emit = defineEmits(['remove'])
 <template>
   <span class="edit-chip">
     <ActionMenu v-if="items" :items="items" :label="`Change ${name}`" class="chip-menu"><span class="cut"><slot /></span><AppIcon name="ChevronDown" class="chevron" /></ActionMenu>
-    <span v-else class="chip-text"><span class="cut"><slot /></span></span>
-    <button type="button" class="chip-remove" :title="`Remove ${name}`" :aria-label="`Remove ${name}`" @click="emit('remove')"><AppIcon name="Close" /></button>
+    <span v-else class="chip-text" :class="{ alone: !removable }"><span class="cut"><slot /></span></span>
+    <button v-if="removable" type="button" class="chip-remove" :title="`Remove ${name}`" :aria-label="`Remove ${name}`" @click="emit('remove')"><AppIcon name="Close" /></button>
   </span>
 </template>
 
@@ -36,6 +37,9 @@ const emit = defineEmits(['remove'])
   gap: 0.25rem;
   min-width: 0;
   padding: 0 0.25rem 0 0.75rem;
+}
+.chip-text.alone {
+  padding-right: 0.75rem;
 }
 .chip-menu {
   align-items: stretch;

@@ -94,6 +94,7 @@ def serialize_author(author: Author) -> dict:
     article = _author_article(author)
     if article:
         article["opening"] = opening(author.article.body)
+        article["thumbnail"] = picture_files.serialize_thumbnail(author.article.thumbnail)
     return {**_full(author), "article": article, "works": list_works(author)}
 
 

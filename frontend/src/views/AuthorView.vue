@@ -76,6 +76,7 @@ const toc = computed(() => [
       <p v-if="author.summary" class="summary">{{ author.summary }}</p>
       <section v-if="author.article" class="about" aria-labelledby="about">
         <h2 id="about"><AppIcon name="Amphora" />From Culture</h2>
+        <img v-if="author.article.thumbnail" class="thumbnail" :src="author.article.thumbnail.url" :width="author.article.thumbnail.width" :height="author.article.thumbnail.height" alt="" />
         <p v-for="(p, i) in author.article.opening" :key="i">{{ p }}</p>
         <RouterLink :to="articleRoute(author.article)">{{ author.article.opening.length ? 'Continue reading' : `Read about ${author.title}` }} in Culture</RouterLink>
       </section>
@@ -101,6 +102,7 @@ h2 {
 }
 /* set apart like a work's preface (WorkPreface.vue): it is from another section */
 .about {
+  display: flow-root;
   padding: 1.25rem 1.5rem 1.5rem;
   border-radius: var(--radius-panel);
   background: var(--color-surface);
@@ -118,5 +120,14 @@ h2 {
 }
 .about p {
   margin-bottom: 0.75rem;
+}
+.thumbnail {
+  float: right;
+  width: clamp(6rem, 30%, 11rem);
+  height: auto;
+  max-height: 14rem;
+  margin: 0.25rem 0 0.75rem 1.25rem;
+  border-radius: 1rem;
+  object-fit: cover;
 }
 </style>

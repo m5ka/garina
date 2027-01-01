@@ -25,7 +25,7 @@ from library.files import file_response
 from library.models import Author, Page, Work
 from library.services import list_works
 from wiki.models import Article, Section
-from wiki.services import article_counts
+from wiki.services import article_counts, delete_picture as delete_library_picture
 
 from . import daily, form_index, paradigms
 from . import pictures as picture_files
@@ -1332,7 +1332,7 @@ def delete_picture(request, picture_id: int):
     """Delete a picture (and take it off the meanings using it; articles no longer show it)."""
     from .models import Picture
 
-    picture_files.delete(get_object_or_404(Picture, pk=picture_id))
+    delete_library_picture(get_object_or_404(Picture, pk=picture_id))
     return 204, None
 
 

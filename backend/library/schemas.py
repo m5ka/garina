@@ -4,7 +4,7 @@ from typing import Literal
 from ninja import Schema
 from pydantic import Field
 
-from dictionary.schemas import Id, PictureOut
+from dictionary.schemas import Id, PictureOut, ThumbnailOut
 
 # characters. A page is a long article; a work may be a whole book, and still has to be within
 # DATA_UPLOAD_MAX_MEMORY_SIZE (longer ones: as a PDF, or in parts)
@@ -79,6 +79,7 @@ class AuthorArticle(Schema):
     slug: str
     title: str
     opening: list[str]  # its first paragraphs, as plain text
+    thumbnail: ThumbnailOut | None  # the first picture in its text
 
 
 class AuthorSummary(TextOut):  # (summary: of someone with an article, its excerpt)

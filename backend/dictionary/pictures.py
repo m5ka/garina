@@ -124,6 +124,10 @@ def serialize(picture, *, uses=None) -> dict:
     return out
 
 
+def serialize_thumbnail(picture) -> dict | None:
+    return picture and {"url": url_for(picture.name, thumb=True), "width": picture.thumb_width, "height": picture.thumb_height}
+
+
 def serialize_use(link) -> dict:
     """A picture as a meaning shows it: its own caption (and translation), else the picture's."""
     return {**serialize(link.picture), "caption": link.caption, "caption_translation": link.translation,

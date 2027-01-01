@@ -548,6 +548,8 @@ of the encyclopedia. (In the code and in addresses it is called wiki.)
 - **Categories** are the dictionary's topics (Topics & labels page).
 - **From entries**: “See also” in the entry editor takes articles (under *Link*) as well as words and links to other sites;
   the article lists those entries under “In the dictionary”.
+- **Thumbnails**: the first picture in the text (`Article.thumbnail`, worked out on every save) stands beside the article in
+  lists, and beside its start on the page of an author it is about.
 - **Link previews** show the article's first paragraph and first picture.
 - Every save and deletion is kept in `ArticleRevision`. Visitors see recent activity without names
   or deletions. Articles are in the database, so its backups include them.

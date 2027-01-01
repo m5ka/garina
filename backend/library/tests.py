@@ -198,7 +198,8 @@ class LibraryTests(SignedInEditor, TestCase):
         author = self.get("/authors/glates")
         self.assertEqual((author["summary"], author["body"], author["pictures"]), ("", "", []))
         self.assertEqual(author["article"], {
-            "id": about["id"], "section": "culture", "slug": "glates", "title": "Glatēs", "opening": ["A poet of old.", "From Urdia."]})
+            "id": about["id"], "section": "culture", "slug": "glates", "title": "Glatēs", "opening": ["A poet of old.", "From Urdia."],
+            "thumbnail": {"url": f"/api/picture-files/{'a' * 32}-t.webp", "width": 1, "height": 1}})
         self.assertEqual([w["title"] for w in author["works"]], ["Poem"])
         self.assertEqual(self.get("/authors")[0]["summary"], "A poet of old.")
         after, before = TextRevision.objects.filter(author__slug="glates")[:2]

@@ -21,7 +21,7 @@ _PICTURE = re.compile(r"!\[(?:\\.|[^\[\]\\]|\[[^\[\]]{0,200}\]){0,1000}\]\(\s*pi
 
 
 def picture_ids(body: str) -> list[int]:
-    """The library pictures shown in an article: ![caption](picture:12)."""
+    """The library pictures shown in an article, in order: ![caption](picture:12)."""
     return list(dict.fromkeys(int(m) for m in _PICTURE.findall(body or "")))
 
 

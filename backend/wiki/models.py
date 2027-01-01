@@ -37,6 +37,8 @@ class Article(models.Model):
 
     # Worked out from the title and body on every save (see services.save_article).
     pictures = models.ManyToManyField("dictionary.Picture", blank=True, editable=False, related_name="articles")
+    thumbnail = models.ForeignKey(  # the first of them in the text
+        "dictionary.Picture", null=True, blank=True, editable=False, on_delete=models.SET_NULL, related_name="+")
     excerpt = models.CharField(max_length=300, blank=True, editable=False)
     sort_title = models.CharField(max_length=200, db_index=True, editable=False, default="")
     search_text = models.TextField(editable=False, default="")

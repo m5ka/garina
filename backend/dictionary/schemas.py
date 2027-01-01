@@ -269,6 +269,13 @@ class PictureArticle(Schema):
     title: str
 
 
+class ThumbnailOut(Schema):
+    """The small version of a picture of the library."""
+    url: str
+    width: int
+    height: int
+
+
 class PictureOut(Schema):
     """A picture of the library."""
     id: int

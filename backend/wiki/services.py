@@ -22,7 +22,7 @@ ACTIVITY = 10
 
 
 def article_queryset():
-    return Article.objects.prefetch_related(Prefetch("tags", queryset=Tag.objects.only("id", "name")))
+    return Article.objects.select_related("thumbnail").prefetch_related(Prefetch("tags", queryset=Tag.objects.only("id", "name")))
 
 
 def find_article(slug: str, section: str) -> Article | None:
@@ -33,7 +33,8 @@ def find_article(slug: str, section: str) -> Article | None:
 
 def summary(article: Article) -> dict:
     return {"id": article.id, "section": article.section, "slug": article.slug, "title": article.title,
-            "translation": article.translation, "excerpt": article.excerpt, "tags": [t.id for t in article.tags.all()],
+            "translation": article.translation, "excerpt": article.excerpt,
+            "thumbnail": picture_files.serialize_thumbnail(article.thumbnail), "tags": [t.id for t in article.tags.all()],
             "created_at": article.created_at, "updated_at": article.updated_at}
 
 
@@ -80,7 +81,8 @@ def recent_activity(section: str, *, editor: bool) -> list[dict]:
 
 
 def _snapshot(article: Article) -> dict:
-    return _json_safe({**summary(article), "wikipedia": article.wikipedia, "body": article.body,
+    fields = {k: v for k, v in summary(article).items() if k != "thumbnail"}  # (the body says which it is)
+    return _json_safe({**fields, "wikipedia": article.wikipedia, "body": article.body,
                        "categories": [t.name for t in article.tags.all()]})
 
 
@@ -94,6 +96,22 @@ def _claim_slug(wanted: str, title: str, article: Article) -> str:
     if taken:
         raise ValidationFailed(f"There is already an article at /{article.section}/{slug}: “{taken.title}”. Choose another address.")
     return slug
+
+
+def _first_picture(body: str) -> Picture | None:
+    """The first picture in the text that is (still) in the library."""
+    ids = picture_ids(body)
+    found = Picture.objects.in_bulk(ids)
+    return next((found[pk] for pk in ids if pk in found), None)
+
+
+def delete_picture(picture: Picture) -> None:
+    """Delete a picture from the library. Articles that had it as their thumbnail get the next one in their text."""
+    with transaction.atomic():
+        articles = list(Article.objects.filter(thumbnail=picture).only("id", "body"))
+        picture_files.delete(picture)
+        for article in articles:  # (not an edit: updated_at stays)
+            Article.objects.filter(pk=article.pk).update(thumbnail=_first_picture(article.body))
 
 
 def save_article(data, *, user, section: str, article: Article | None = None) -> Article:
@@ -123,6 +141,7 @@ def save_article(data, *, user, section: str, article: Article | None = None) ->
         article.wikipedia = wikipedia
         article.body = classical_links(data.body.replace("\r\n", "\n").strip())
         article.excerpt = excerpt(article.body)
+        article.thumbnail = _first_picture(article.body)
         article.sort_title = normalise(title)[:200]
         article.search_text = normalise(f"{title} {article.translation} {plain_text(article.body)}")
         article.updated_by = user

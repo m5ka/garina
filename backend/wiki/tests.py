@@ -1,5 +1,7 @@
 import time
+from importlib import import_module
 
+from django.apps import apps
 from django.test import TestCase, override_settings
 
 from dictionary.models import Entry, Picture, Tag
@@ -238,6 +240,31 @@ class ArticleTests(SignedInEditor, TestCase):
         gone = self.client.get("/api/share/head/article/nothing")
         self.assertEqual(gone.status_code, 200)
         self.assertIn("<title>Oderian</title>", gone.content.decode())
+
+    def test_thumbnails(self):
+        make = lambda n: Picture.objects.create(name=n * 32, width=800, height=600, thumb_width=480, thumb_height=360)  # noqa: E731
+        one, two = make("a"), make("b")
+        thumb = lambda p: {"url": f"/api/picture-files/{p.name}-t.webp", "width": 480, "height": 360}  # noqa: E731
+        listed = lambda: {a["title"]: a["thumbnail"] for a in self.get("/articles")["items"]}  # noqa: E731
+        # (one that is not in the library does not count)
+        body = f":::infobox\n![](picture:999999)\n![](picture:{two.id})\n:::\n\nText. ![](picture:{one.id})"
+        a = self.write("With", body)
+        self.write("Without")
+        self.assertEqual(a["thumbnail"], thumb(two))
+        self.assertEqual(listed(), {"With": thumb(two), "Without": None})
+        self.assertEqual({r["title"]: r["thumbnail"] for r in self.get("/home")["recent"]}, listed())
+
+        # articles from before there were thumbnails
+        Article.objects.update(thumbnail=None)
+        import_module("wiki.migrations.0004_article_thumbnail").set_thumbnails(apps, None)
+        self.assertEqual(listed(), {"With": thumb(two), "Without": None})
+
+        # a deleted picture makes way for the next, which is not an edit
+        self.assertEqual(self.client.delete(f"/api/pictures/{two.id}").status_code, 204)
+        after = self.get("/articles/with")
+        self.assertEqual((after["thumbnail"], after["updated_at"]), (thumb(one), a["updated_at"]))
+        self.assertEqual(self.client.delete(f"/api/pictures/{one.id}").status_code, 204)
+        self.assertIsNone(listed()["With"])
 
     def test_link_previews_of_lists(self):
         head = lambda path: self.client.get(f"/api/share/head/{path}").content.decode()  # noqa: E731

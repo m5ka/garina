@@ -4,7 +4,7 @@ from typing import Annotated
 from ninja import Schema
 from pydantic import Field
 
-from dictionary.schemas import EntryLink, Id, PictureOut
+from dictionary.schemas import EntryLink, Id, PictureOut, ThumbnailOut
 
 MAX_BODY = 100_000  # characters: a very long article, and well within the upload limit
 
@@ -16,6 +16,7 @@ class ArticleSummary(Schema):
     title: str
     translation: str  # the title in English; may be empty (always, on Culture)
     excerpt: str
+    thumbnail: ThumbnailOut | None  # the first picture in its text
     tags: list[int]
     created_at: dt.datetime
     updated_at: dt.datetime

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cellText, editableSections, editableTables, firstForm, irregularToForm, irregularToPayload, newIrregular, otherGenders, presentGiven, principalParts, stemParts, superlatives, verbGroups } from './inflection.js'
+import { cellText, editableSections, editableTables, firstForm, irregularToForm, irregularToPayload, isPersonal, personalCell, setPersonalCell, newIrregular, otherGenders, presentGiven, principalParts, stemParts, superlatives, verbGroups } from './inflection.js'
 
 const cases = (nominative, genitive = 'x') => ({ nominative: [nominative], accusative: ['x'], genitive: [genitive], dative: ['x'] })
 const water = { tables: [{ gender: 'neuter', numbers: { plural: cases('wadan'), singular: cases('wadar', 'wadares') } }] }
@@ -55,7 +55,7 @@ test('genders with a declension of their own', () => {
 })
 
 test('irregular forms to fields and back', () => {
-  const stored = { by_gender, stem: 'wel', plural_stem: '', past_stem: '', intentional_stem: '', optative_stem: '', present_participle_stem: '', past_participle_stem: '', verb_forms: {}, genders: {}, comparatives: ['weljās', 'badjās'], forms: { masculine: { singular: { genitive: ['a', 'b'], dative: [] } } } }
+  const stored = { by_gender, stem: 'wel', plural_stem: '', past_stem: '', intentional_stem: '', optative_stem: '', present_participle_stem: '', past_participle_stem: '', possessive: '', possessive_stem: '', verb_forms: {}, genders: {}, comparatives: ['weljās', 'badjās'], forms: { masculine: { singular: { genitive: ['a', 'b'], dative: [] } } } }
   const form = irregularToForm(stored)
   assert.equal(form.forms['masculine|singular|genitive'], 'a, b')
   assert.deepEqual(irregularToPayload(form), stored)
@@ -63,12 +63,28 @@ test('irregular forms to fields and back', () => {
   form.comparatives = '-'
   assert.deepEqual(irregularToPayload(form), { ...stored, comparatives: [], forms: { masculine: { singular: { dative: [] } } } })
   assert.deepEqual(irregularToForm(null), newIrregular())
-  assert.deepEqual(irregularToPayload(newIrregular()), { by_gender, stem: '', plural_stem: '', past_stem: '', intentional_stem: '', optative_stem: '', present_participle_stem: '', past_participle_stem: '', comparatives: null, forms: {}, verb_forms: {}, genders: {} })
+  assert.deepEqual(irregularToPayload(newIrregular()), { by_gender, stem: '', plural_stem: '', past_stem: '', intentional_stem: '', optative_stem: '', present_participle_stem: '', past_participle_stem: '', possessive: '', possessive_stem: '', comparatives: null, forms: {}, verb_forms: {}, genders: {} })
 })
 
 test('forms of a word without gender', () => {
   const form = { ...newIrregular(), forms: { '|singular|nominative': 'mī' } }
   assert.deepEqual(irregularToPayload(form).forms, { '': { singular: { nominative: ['mī'] } } })
+})
+
+test('personal pronouns', () => {
+  const mi = { pos: 'pronoun', gender: '', stem: '', number: 'singular' }
+  assert.ok(isPersonal(mi))
+  assert.ok(!isPersonal({ pos: 'pronoun', gender: 'variable', stem: 'a-stem' }))
+  const form = irregularToForm({ possessive: 'mēn', forms: { '': { singular: { accusative: ['me'] } } } })
+  assert.equal(irregularToPayload(form).possessive, 'mēn')
+  assert.equal(personalCell(form.forms, 'accusative'), 'me')
+  setPersonalCell(form.forms, 'accusative', 'mē')
+  assert.deepEqual(irregularToPayload(form).forms, { '': { both: { accusative: ['mē'] } } })
+  setPersonalCell(form.forms, 'accusative', '')
+  assert.deepEqual(form.forms, {})
+  const genitive = (gender, text) => ({ gender, numbers: { both: { genitive: [text] } } })
+  const tables = [{ gender: '', numbers: { both: { nominative: ['mī'] } } }, genitive('masc/fem', 'mēn'), genitive('neuter', 'men')]
+  assert.deepEqual(principalParts({ personal: true, tables }), [{ label: 'gen.', form: 'mēn / men' }])
 })
 
 test('tables to fill in', () => {

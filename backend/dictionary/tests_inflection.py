@@ -271,11 +271,40 @@ class IrregularTests(SimpleTestCase):
         self.assertIn("Is it right", stem_warning("kengetarīgs", "cons stem", "", {"stem": "kengatarīg"}))
 
     def test_all_forms_given(self):
-        forms = {"nominative": ["mī"], "accusative": ["me"], "genitive": ["mēn", "men"], "dative": ["mai"]}
-        self.assertEqual(self.cells("mī", "pronoun", "", "", irregular={"forms": {"": {"singular": forms}}}), {"singular": forms})
+        forms = {"nominative": ["sī"], "accusative": ["sīm"], "genitive": ["sīs"], "dative": ["sai"]}
+        given = {"forms": {"feminine": {"singular": forms}}}
+        self.assertEqual(self.cells("sī", "pronoun", "feminine", "", irregular=given), {"singular": forms})
         del forms["dative"]
         with self.assertRaises(Withheld):
-            inflect("mī", "pronoun", "", "", irregular={"forms": {"": {"singular": forms}}})
+            inflect("sī", "pronoun", "feminine", "", irregular=given)
+
+    def test_personal_pronouns(self):
+        shared = {"nominative": ["mī"], "accusative": ["me"], "dative": ["mai"]}
+        given = {"forms": {"": {"both": {**shared, "genitive": ["mēn"]}}, "neuter": {"both": {"genitive": ["men"]}}}, "possessive": "mēn"}
+        found = inflect("mī", "pronoun", "", "", irregular=given)
+        self.assertTrue(found["personal"])
+        self.assertEqual(found["tables"], [
+            {"gender": "", "numbers": {"both": shared}},
+            {"gender": "masc/fem", "numbers": {"both": {"genitive": ["mēn"]}}},
+            {"gender": "neuter", "numbers": {"both": {"genitive": ["men"]}}}])
+        possessive = found["possessive"]
+        self.assertEqual(possessive["form"], "mēn")
+        self.assertEqual(possessive["tables"], inflect("mēn", "determiner", "variable", "cons stem")["tables"])
+        self.assertEqual([t["gender"] for t in possessive["tables"]], ["masc/fem", "neuter"])
+        self.assertEqual(possessive["tables"][0]["numbers"]["singular"]["genitive"], ["menes"])
+        found = inflect("mī", "pronoun", "", "", irregular={**given, "possessive_stem": "mēn"})
+        self.assertEqual(found["possessive"]["tables"][0]["numbers"]["singular"]["genitive"], ["mēnes"])
+
+    def test_personal_pronouns_with_forms_for_one_number(self):
+        forms = {"nominative": ["wī"], "accusative": ["wi"], "genitive": ["urām", "uram"], "dative": ["uwe"]}
+        found = inflect("wī", "pronoun", "", "", "plural", {"forms": {"": {"plural": forms}}})
+        self.assertEqual(found, {"personal": True, "tables": [{"gender": "", "numbers": {"both": forms}}]})
+        del forms["dative"]
+        with self.assertRaises(Withheld):
+            inflect("wī", "pronoun", "", "", "plural", {"forms": {"": {"plural": forms}}})
+
+    def test_other_pronouns_are_not_personal(self):
+        self.assertNotIn("personal", inflect("alnas", "pronoun", "variable", "a-stem"))
 
     def test_numerals(self):
         with self.assertRaises(Withheld) as caught:
@@ -490,6 +519,18 @@ class SearchTests(SignedInEditor, TestCase):
         self.assertEqual(self.find("badjasm")[0][0], "welas")
         self.word("dwai", pos="numeral", irregular={"genders": {"feminine": ["dwās"], "neuter": ["dwā"]}})
         self.assertEqual(self.find("dwās"), [("dwai", {"dwās": ["feminine"]})])
+
+    def test_personal_pronouns(self):
+        entry = self.word("mī", pos="pronoun", irregular={"possessive": " mēn ", "forms": {"": {
+            "both": {"nominative": ["mī"], "accusative": ["me"], "genitive": ["mēn"], "dative": ["mai"]}},
+            "neuter": {"both": {"genitive": ["men"]}}}})
+        inflection = entry["parts_of_speech"][0]["inflection"]
+        self.assertEqual((inflection["personal"], inflection["possessive"]["form"]), (True, "mēn"))
+        self.assertEqual(self.find("mai"), [("mī", {"mai": ["dative"]})])
+        self.assertEqual(self.find("menes")[0][1]["menes"][0], "possessive, genitive singular masculine or feminine")
+        self.assertIn("possessive determiner", self.find("mēn")[0][1]["mēn"])
+        self.assertIn("genitive masculine or feminine", self.find("mēn")[0][1]["mēn"])
+        self.assertIn("genitive neuter", self.find("men")[0][1]["men"])
 
     def test_order(self):
         self.word("wadar", gender="neuter", stem="cons stem")

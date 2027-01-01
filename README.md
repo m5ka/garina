@@ -42,6 +42,9 @@ text: changing it changes no rules). Irregular stems and forms, and words that a
 `PartOfSpeech.irregular` and `.number`. Adjectives, determiners without a gender (or “variable”) and “variable” pronouns have
 forms for all three genders. The feminine and neuter can have endings and stems of their own, in `.irregular["by_gender"]`: faus, faw-, but
 feminine fawā. Adjectives in -nts have feminines in -ntī without that. A consonant stem that has no stem given gets one automatically (fatār, fatar-).
+Personal pronouns (mī) are the pronouns with neither gender nor stem type. They have all their forms given, and a table of
+their own without numbers; only the genitive can have another form for the neuter (mēn, men). Their possessive determiner (mēn) is in
+`.irregular["possessive"]`, and declined as a consonant stem. Other pronouns (alnas) are declined like nouns.
 The old notes (nsaditis, `.inflection_notes`) are only there for editors to read. A word whose
 entry says too little, or something the rules don't understand, gets no table.
 

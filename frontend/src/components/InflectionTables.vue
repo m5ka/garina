@@ -18,6 +18,10 @@ import ConjugationTable from './ConjugationTable.vue'
 const props = defineProps({ inflection: { type: Object, required: true } })
 const parts = computed(() => principalParts(props.inflection))
 const comparatives = computed(() => props.inflection.comparatives || [])
+// a personal pronoun has a table without numbers, and one for a genitive that differs by gender
+const personal = computed(() => props.inflection.personal && props.inflection.tables[0].numbers.both)
+const genitives = computed(() => (personal.value ? props.inflection.tables.slice(1) : []))
+const possessive = computed(() => props.inflection.possessive)
 // (the only table of a noun needs no title: its gender is given with the word)
 const titled = (tables) => tables.length > 1
 const verb = computed(() => verbGroups(props.inflection.sections))
@@ -34,7 +38,8 @@ function toggledTable(e, { title }) {
 }
 const genders = computed(() => props.inflection.genders?.feminine && props.inflection.genders)
 const groups = computed(() => verb.value.length || genders.value ? [] : [
-  { key: 'word', tables: props.inflection.tables },
+  ...(personal.value ? [] : [{ key: 'word', tables: props.inflection.tables }]),
+  ...(possessive.value ? [{ key: 'possessive', possessive: possessive.value, tables: possessive.value.tables }] : []),
   ...comparatives.value.map((c) => ({ key: c.form, comparative: c, tables: c.tables })),
 ])
 </script>
@@ -60,7 +65,34 @@ const groups = computed(() => verb.value.length || genders.value ? [] : [
       </summary>
       <ConjugationTable :group="g" :spell="oderian" />
     </details>
-    <component :is="g.comparative ? 'details' : 'div'" v-for="g in groups" :key="g.key" class="group">
+    <template v-if="personal">
+      <div class="group">
+        <table>
+          <caption class="visually-hidden">Declension</caption>
+          <tbody>
+            <tr v-for="c in CASES.filter((c) => personal[c])" :key="c">
+              <th scope="row"><abbr :title="c">{{ c.slice(0, 3) }}.</abbr></th>
+              <td class="word-type">{{ oderian(cellText(personal[c])) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <details v-if="genitives.length" class="group">
+        <summary>
+          <span class="title">Genitive pronoun</span> <span class="word-type">{{ genitives.map((t) => oderian(cellText(t.numbers.both.genitive))).join(' / ') }}</span>
+          <AppIcon name="ChevronRight" class="chevron" />
+        </summary>
+        <table>
+          <thead><tr><th v-for="t in genitives" :key="t.gender" scope="col">{{ genderName(t.gender)[0].toUpperCase() + genderName(t.gender).slice(1) }}</th></tr></thead>
+          <tbody><tr><td v-for="t in genitives" :key="t.gender" class="word-type">{{ oderian(cellText(t.numbers.both.genitive)) }}</td></tr></tbody>
+        </table>
+      </details>
+    </template>
+    <component :is="g.comparative || g.possessive ? 'details' : 'div'" v-for="g in groups" :key="g.key" class="group">
+      <summary v-if="g.possessive">
+        <span class="title">Possessive pronoun</span> <span class="word-type">{{ oderian(g.possessive.form) }}</span>
+        <AppIcon name="ChevronRight" class="chevron" />
+      </summary>
       <summary v-if="g.comparative">
         <span class="title">Comparative</span> <span class="word-type">{{ oderian(g.comparative.form) }}</span>
         <AppIcon name="ChevronRight" class="chevron" />
@@ -151,7 +183,15 @@ summary + .group {
   margin-top: 0.25rem;
 }
 .group + .group {
-  margin-top: 0.375rem;
+  margin-top: 0.5rem;
+}
+/* room around a table that is open, but none to waste between closed bars */
+div.group + .group {
+  margin-top: 1rem;
+}
+details.group[open] {
+  > summary { margin-bottom: 0.5rem; }
+  + .group { margin-top: 1.5rem; }
 }
 .superlative {
   margin: 0.125rem 0 0.5rem;
@@ -162,12 +202,12 @@ summary + .group {
 .tables {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  gap: 0.75rem;
+  gap: 1.5rem 2rem;
   max-width: 48rem;
 }
 table {
   width: 100%;
-  max-width: 26rem;
+  max-width: 28rem; /* as wide as the bars */
   border-collapse: collapse;
   align-self: start;
 }
@@ -180,7 +220,7 @@ caption {
 }
 th,
 td {
-  padding: 0.25rem 0.5rem;
+  padding: 0.4375rem 0.5rem;
   text-align: left;
   border-top: 1px solid var(--color-line);
   overflow-wrap: anywhere;

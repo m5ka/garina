@@ -413,6 +413,11 @@ class Comparative(Schema):
     tables: list[InflectionTable]
 
 
+class Possessive(Schema):
+    form: str
+    tables: list[InflectionTable]
+
+
 class VerbSection(Schema):
     name: str  # present, past, intentional …: conjugation.SECTIONS
     forms: dict[str, list[str]]  # person, or gender of a participle → forms
@@ -421,6 +426,8 @@ class VerbSection(Schema):
 class InflectionOut(Schema):
     tables: list[InflectionTable]
     comparatives: list[Comparative] = []
+    personal: bool = False  # a personal pronoun: a table without gender or number, and, if they differ, one for each gender of the genitive
+    possessive: Possessive | None = None  # of a personal pronoun
     genders: dict[str, list[str]] = {}  # of a numeral, which has nothing else
     sections: list[VerbSection] = []  # of a verb, which has nothing else
 
@@ -567,6 +574,8 @@ class IrregularIn(Schema):
     by_gender: dict[Literal["feminine", "neuter"], GenderDeclensionIn] = {}
     comparatives: Forms | None = None  # None: the regular one; empty: it has none
     genders: dict[Literal["masculine", "feminine", "neuter"], Forms] = {}  # numerals
+    possessive: Short = ""  # personal pronouns
+    possessive_stem: Short = ""
     # verbs (see conjugation.conjugate)
     past_stem: Short = ""
     intentional_stem: Short = ""
@@ -590,6 +599,7 @@ class IrregularIn(Schema):
                      for g, own in self.by_gender.items()}
         data = {**{k: stem(getattr(self, k)) for k in STEMS},
                 "by_gender": {g: own for g, own in by_gender.items() if own},
+                "possessive": classical(self.possessive).strip(), "possessive_stem": stem(self.possessive_stem),
                 "genders": {g: spelled(f) for g, f in self.genders.items()},
                 "verb_forms": {s: {c: spelled(f) for c, f in cells.items() if c in SECTIONS[s]}
                                for s, cells in self.verb_forms.items() if set(cells) & set(SECTIONS[s])},

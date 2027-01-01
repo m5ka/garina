@@ -78,7 +78,8 @@ export function stemParts(stems = {}, headword = '', { sections = [] } = {}, irr
 }
 
 /** What tells the inflection of a word at a glance: “gen. wadares, pl. wadan”. */
-export function principalParts({ tables, sections, genders }) {
+export function principalParts({ tables, sections, genders, personal }) {
+  if (personal) return [{ label: 'gen.', form: tables.flatMap((t) => t.numbers.both.genitive || []).join(' / ') }].filter((p) => p.form)
   if (genders?.feminine) return [['f.', genders.feminine], ['n.', genders.neuter]].map(([label, forms]) => ({ label, form: cellText(forms) }))
   if (sections?.length) {
     const forms = (name, cell) => cellText(sections.find((s) => s.name === name)?.forms[cell])
@@ -110,11 +111,25 @@ const stemsOf = (from) => Object.fromEntries(STEMS.map((k) => [k, from[k]?.trim(
 // what a gender can have of its own, where it isn't declined like the rest of the word
 const OWN = ['stem_type', 'stem', 'plural_stem']
 const ownOf = (from) => Object.fromEntries(OWN.map((k) => [k, from?.[k]?.trim() || '']))
+// of a personal pronoun
+const POSSESSIVE = ['possessive', 'possessive_stem']
+const possessiveOf = (from) => Object.fromEntries(POSSESSIVE.map((k) => [k, from[k]?.trim() || '']))
 const byGender = (from) => ({ feminine: ownOf(from?.feminine), neuter: ownOf(from?.neuter) })
-export const newIrregular = () => ({ ...stemsOf({}), by_gender: byGender(), comparatives: '', forms: {} })
+export const newIrregular = () => ({ ...stemsOf({}), ...possessiveOf({}), by_gender: byGender(), comparatives: '', forms: {} })
 
 /** Whether a word has no gender of its own, but forms for all three (as in the backend). */
 const likeAdjective = ({ pos, gender }) => pos === 'adjective' || (gender === 'variable' && pos !== 'noun') || (pos === 'determiner' && !gender)
+
+/** Whether a word is a personal pronoun, like mī: those have neither gender nor stem type (as in the backend). */
+export const isPersonal = ({ pos, gender, stem }) => pos === 'pronoun' && !gender && !stem
+
+/** The text of a personal pronoun's case, whichever number it was stored under, and putting one there.
+ * (The genitive of the neuter, if it is another, is a field of its own.) */
+export const personalCell = (forms, c) => ['both', 'singular', 'plural'].map((n) => forms[cellKey('', n, c)]).find((t) => t?.trim()) || ''
+export function setPersonalCell(forms, c, text) {
+  for (const n of NUMBERS) delete forms[cellKey('', n, c)]
+  if (text.trim()) forms[cellKey('', 'both', c)] = text
+}
 
 /** The genders that can be declined in their own way: those a word has besides the headword's. */
 export const otherGenders = (p) => (likeAdjective(p) ? ['feminine', 'neuter'] : ['variable', 'masc/fem'].includes(p.gender) ? ['feminine'] : [])
@@ -129,7 +144,7 @@ function toForms(text) {
 
 export function irregularToForm(irregular) {
   irregular ||= {}
-  const form = { ...newIrregular(), ...stemsOf(irregular), by_gender: byGender(irregular.by_gender) }
+  const form = { ...newIrregular(), ...stemsOf(irregular), ...possessiveOf(irregular), by_gender: byGender(irregular.by_gender) }
   if (irregular.comparatives) form.comparatives = toText(irregular.comparatives)
   for (const [gender, numbers] of Object.entries({ ...irregular.forms, ...(irregular.verb_forms && { [VERB]: irregular.verb_forms }) })) {
     for (const [number, cases] of Object.entries(numbers)) {
@@ -141,7 +156,7 @@ export function irregularToForm(irregular) {
 }
 
 export function irregularToPayload(form) {
-  const out = { ...stemsOf(form), by_gender: byGender(form.by_gender), forms: {}, verb_forms: {}, genders: {}, comparatives: toForms(form.comparatives) ?? null }
+  const out = { ...stemsOf(form), ...possessiveOf(form), by_gender: byGender(form.by_gender), forms: {}, verb_forms: {}, genders: {}, comparatives: toForms(form.comparatives) ?? null }
   for (const [key, text] of Object.entries(form.forms)) {
     const forms = toForms(text)
     if (!forms) continue

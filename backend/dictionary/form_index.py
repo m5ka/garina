@@ -53,6 +53,9 @@ def forms_of(table: dict) -> Iterator[tuple[str, str]]:
     for comparative in table.get("comparatives", ()):
         yield comparative["form"], "comparative"
         yield from _declined(comparative["tables"], "comparative")
+    if possessive := table.get("possessive"):
+        yield possessive["form"], "possessive determiner"
+        yield from _declined(possessive["tables"], "possessive")
     for gender, forms in table.get("genders", {}).items():
         for form in forms:
             yield form, gender

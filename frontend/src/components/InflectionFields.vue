@@ -3,7 +3,7 @@
 // worked out by the server as one types, and opens into what can be irregular about it.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { api } from '../lib/api.js'
-import { CASES, GENDERS, NUMBER_NAMES, STEMS, VERB, cellKey, cellText, editableSections, editableTables, genderName, irregularToPayload, numbersOf, otherGenders, presentGiven, principalParts, stemParts, verbGroups } from '../lib/inflection.js'
+import { CASES, GENDERS, NUMBER_NAMES, STEMS, VERB, cellKey, cellText, editableSections, editableTables, genderName, irregularToPayload, isPersonal, numbersOf, otherGenders, personalCell, presentGiven, principalParts, setPersonalCell, stemParts, verbGroups } from '../lib/inflection.js'
 import AppDropdown from './AppDropdown.vue'
 import AppIcon from './AppIcon.vue'
 import ConjugationTable from './ConjugationTable.vue'
@@ -18,6 +18,7 @@ const props = defineProps({
 })
 const isVerb = computed(() => props.p.pos === 'verb')
 const isNumeral = computed(() => props.p.pos === 'numeral')
+const personal = computed(() => !isAffix.value && isPersonal(props.p))
 const isAffix = computed(() => props.kind === 'affix')
 
 const NUMBER_OPTIONS = [{ value: '', label: 'both' }, { value: 'plural', label: 'plural only' }, { value: 'singular', label: 'singular only' }]
@@ -70,7 +71,7 @@ const parts = computed(() => {
 })
 // A word that doesn't look like its stem type (qi, an i-stem) can be declined if its stem is given. Once
 // asked for, the field stays, so that it doesn't go away while one types in it.
-const lacksTable = computed(() => !isVerb.value && !isNumeral.value && !!preview.value?.review)
+const lacksTable = computed(() => !isVerb.value && !isNumeral.value && !personal.value && !!preview.value?.review)
 const stemAsked = ref(false)
 watch(lacksTable, (lacks) => { if (lacks) stemAsked.value = true })
 const showStems = computed(() => isAffix.value || stemAsked.value || props.p.stem === 'cons stem' || editing.value || !!values.value.stem || !!values.value.plural_stem)
@@ -143,6 +144,16 @@ const id = (name) => `p-${name}-${props.p._key}`
           </div>
         </fieldset>
       </div>
+      <div v-else-if="personal" class="fields">
+        <div>
+          <label class="label" :for="id('possessive')">Possessive determiner</label>
+          <input :id="id('possessive')" v-model="values.possessive" class="input word-type english" placeholder="none" />
+        </div>
+        <div v-if="values.possessive.trim()">
+          <label class="label" :for="id('possessive-stem')">Its stem</label>
+          <input :id="id('possessive-stem')" v-model="values.possessive_stem" class="input word-type english" placeholder="regular" />
+        </div>
+      </div>
       <div v-else class="fields">
         <template v-if="showStems">
           <div>
@@ -179,7 +190,8 @@ const id = (name) => `p-${name}-${props.p._key}`
       <p v-if="p.inflection_notes" class="help">Old note, no longer used: <span class="old">{{ p.inflection_notes }}</span></p>
 
       <template v-if="editing">
-        <p class="help">Fill in only what is irregular. Separate several forms with commas; – means there is none.<template v-if="preview && !preview.regular">{{ isVerb ? (presentGiven(values) ? '' : ' This verb can’t be conjugated by rule, so every form of the present is needed.') : ' This word can’t be declined by rule, so every form is needed.' }}</template></p>
+        <p v-if="personal" class="help">Fill in every case. The neuter genitive is only needed if it differs from the masculine and feminine. Separate several forms with commas; – means there is none.</p>
+        <p v-else class="help">Fill in only what is irregular. Separate several forms with commas; – means there is none.<template v-if="preview && !preview.regular">{{ isVerb ? (presentGiven(values) ? '' : ' This verb can’t be conjugated by rule, so every form of the present is needed.') : ' This word can’t be declined by rule, so every form is needed.' }}</template></p>
         <div v-if="isVerb" class="tables">
           <section v-for="g in verbTables" :key="g.title">
             <h4>{{ g.title }}</h4>
@@ -193,6 +205,18 @@ const id = (name) => `p-${name}-${props.p._key}`
               />
             </ConjugationTable>
           </section>
+        </div>
+        <div v-else-if="personal" class="fields">
+          <template v-for="c in CASES" :key="c">
+            <div>
+              <label class="label" :for="id(c)">{{ c[0].toUpperCase() + c.slice(1) }}</label>
+              <input :id="id(c)" class="input word-type" :value="personalCell(values.forms, c)" @input="(e) => setPersonalCell(values.forms, c, e.target.value)" />
+            </div>
+            <div v-if="c === 'genitive'">
+              <label class="label" :for="id('genitive-neuter')">Genitive, neuter</label>
+              <input :id="id('genitive-neuter')" class="input word-type" :value="values.forms[cellKey('neuter', 'both', c)] || ''" :placeholder="personalCell(values.forms, c)" @input="(e) => setCell('neuter', 'both', c, e.target.value)" />
+            </div>
+          </template>
         </div>
         <div v-else class="tables">
           <table v-for="t in tables" :key="t.gender">

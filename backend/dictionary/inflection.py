@@ -315,6 +315,36 @@ def _complete(forms: dict) -> bool:
         numbers and all(set(cases) == set(CASES) for cases in numbers.values()) for numbers in forms.values())
 
 
+def is_personal(pos: str, gender: str, stem_type: str) -> bool:
+    """Whether the word is a personal pronoun (mī): those have neither a gender nor a stem type."""
+    return pos == "pronoun" and not gender and not stem_type
+
+
+def _personal(irregular: dict) -> dict:
+    """The tables of a personal pronoun, all of whose forms are given. It has no numbers, so it doesn't
+    matter under which a form is given. Only the genitive can have a form of its own for the neuter (mēn,
+    neuter men). Its possessive is declined as a determiner that is a consonant stem."""
+    forms = irregular.get("forms") or {}
+
+    def given(gender, case):
+        by_number = forms.get(gender, {})
+        return next((by_number[n][case] for n in (BOTH, SINGULAR, PLURAL) if case in by_number.get(n, {})), None)
+
+    cases = {case: given("", case) for case in CASES}
+    for case, found in cases.items():
+        if found is None:
+            raise Withheld(f"a personal pronoun needs all its forms given, and has no {case}")
+    tables = [{"gender": "", "numbers": {BOTH: cases}}]
+    neuter = given(NEUTER, "genitive")
+    if neuter is not None and neuter != cases["genitive"]:
+        tables += [{"gender": g, "numbers": {BOTH: {"genitive": f}}} for g, f in ((COMMON, cases.pop("genitive")), (NEUTER, neuter))]
+    result = {"personal": True, "tables": tables}
+    if form := irregular.get("possessive"):
+        stem = {"stem": irregular.get("possessive_stem", "")}
+        result["possessive"] = {"form": form, "tables": inflect(form, "determiner", VARIABLE, CONSONANT, irregular=stem)["tables"]}
+    return result
+
+
 def inflect(headword: str, pos: str, gender: str, stem_type: str, number: str = "", irregular: dict | None = None) -> dict:
     """All the forms of a word, irregular ones included. As ``decline``, but every cell is a list, for
     words with several forms (mēn, men) or none, and comparatives are a list too:
@@ -330,7 +360,12 @@ def inflect(headword: str, pos: str, gender: str, stem_type: str, number: str = 
          "forms": {"neuter": {"plural": {"nominative": ["…"]}}},  # these take the place of regular ones
          "comparatives": ["weljās", "badjās"]}                    # empty for a word that has none
 
-    A word that can't be declined by rule (mī) can have all its forms given.
+    A word that can't be declined by rule (ēn) can have all its forms given.
+
+    A personal pronoun (mī) always has them given, as {"forms": {"": …}}; the genitive of the neuter, if it
+    is another, as {"forms": {"neuter": …}}; and "possessive": "mēn", with a "possessive_stem" if that is
+    irregular. It comes out as {"personal": True, "tables": […], "possessive": {"form": "mēn", "tables": […]}}:
+    one table, with everything under "both", and if the genitive differs by gender, one for each of its forms.
 
     A numeral has at most a form for each gender, and no cases or numbers. Few have even that, so
     they are given, {"genders": {"feminine": ["dwās"], "neuter": ["dwā"]}}, and come out as
@@ -342,6 +377,8 @@ def inflect(headword: str, pos: str, gender: str, stem_type: str, number: str = 
         if not genders:
             raise Withheld("a numeral without forms for gender")
         return {"tables": [], "genders": {g: genders.get(g, [headword]) for g in (MASCULINE, FEMININE, NEUTER)}}
+    if is_personal(pos, gender, stem_type):
+        return _personal(extra)
     forms = extra.get("forms") or {}
     try:
         regular = decline(headword, pos, gender, stem_type, number, irregular)

@@ -591,25 +591,46 @@ def get_entry(request, entry_id: int):
     return serialize_entry(entry, editor=is_editor(request))
 
 
-def _spelled(q: str, limit: int, respelled: bool) -> list[Entry]:
-    """Entries whose headword starts with this, the shortest first."""
-    needle = normalise(q[:120]).strip("-")
-    if not needle:
+def _spelled(q: str, limit: int, respelled: bool) -> list[int]:
+    """IDs of the entries with a headword or other form (also of a variety) that starts with this,
+    the best first: just this, then the same but for hyphens, then the rest, the shortest first.
+    Hyphens that are typed count (“-is” finds only affixes); “is” finds “-is” too."""
+    typed = normalise(q[:120])
+    bare = typed.strip("- ")
+    if not bare:
         return []
-    match = Q(search_headword__startswith=needle) | Q(search_headword__startswith=f_for_p(needle))
+    # “, headword, other form, ”: search_text up to the first meaning, to find whole forms in
+    forms = Concat(Value(", "), Substr(
+        "search_text", 1, StrIndex(Concat("search_text", Value(" | ")), Value(" | ")) - 1), Value(", "), output_field=TextField())
     if respelled:
-        match |= Q(loose_word__startswith=loose(needle))
-    qs = (Entry.objects.alias(loose_word=loose_column("search_headword")).filter(match)
-          .order_by(Length("headword"), "id")[: max(1, min(limit, 50))])
-    return list(entry_queryset().filter(pk__in=[e.pk for e in qs]).order_by(Length("headword"), "id"))
+        forms, spelled_as = loose_column(forms), {loose}
+    else:
+        spelled_as = {str, f_for_p}
+
+    def having(lookup: str, *patterns: str) -> Q:
+        texts = {f", {spell(pattern)}" for pattern in patterns for spell in spelled_as}
+        return Q(*((f"its_forms__{lookup}", text) for text in sorted(texts)), _connector=Q.OR)
+
+    begun = [typed] if typed != bare else [bare, f"-{bare}"]
+    rank = Case(
+        When(headword=classical(q.strip()), then=Value(0)),  # long vowels too: -ā before -a
+        When(having("startswith", f"{typed}, "), then=Value(1)),  # the headword comes first
+        When(having("contains", f"{typed}, "), then=Value(2)),
+        *([When(having("contains", f"-{bare}, ", f"{bare}-, ", f"-{bare}-, "), then=Value(3))] if typed == bare else []),
+        When(having("startswith", *begun), then=Value(4)),
+        default=Value(5), output_field=IntegerField(),
+    )
+    return list(Entry.objects.alias(its_forms=forms).filter(having("contains", *begun))
+                .order_by(rank, Length("headword"), "id").values_list("pk", flat=True)[: max(1, min(limit, 50))])
 
 
 @router.get("/lookup", response=list[EntryLink])
 def lookup(request, q: str = "", limit: int = 15, respelled: bool = False):
-    """Quick headword search, e.g. for picking etymology links."""
-    entries = _spelled(q, limit, respelled)
-    numbers = homonym_numbers({e.headword for e in entries})
-    return [link_summary(e, numbers) for e in entries]
+    """Quick search by spelling, e.g. for picking etymology links."""
+    ids = _spelled(q, limit, respelled)
+    entries = entry_queryset().in_bulk(ids)
+    numbers = homonym_numbers({e.headword for e in entries.values()})
+    return [link_summary(entries[pk], numbers) for pk in ids if pk in entries]
 
 
 @router.get("/stats")
@@ -879,11 +900,11 @@ def lookup_synonyms(request, q: str = "", limit: int = 12, respelled: bool = Fal
 
     limit = max(1, min(limit, 50))
     text = q[:120].strip()
-    spelled = _spelled(text, limit, respelled)
-    ids = [e.pk for e in spelled]
-    glosses = dict(with_meaning(text, exclude=ids, limit=limit))
-    meant = Entry.objects.in_bulk(glosses)
-    found = _words_found(spelled + [meant[pk] for pk in glosses], groups_for(ids, text, relation=relation))
+    ids = _spelled(text, limit, respelled)
+    meaning = "" if text.startswith("-") or text.endswith("-") else text  # “-is” is an affix, not “is”
+    glosses = dict(with_meaning(meaning, exclude=ids, limit=limit))
+    entries = Entry.objects.in_bulk([*ids, *glosses])
+    found = _words_found([entries[pk] for pk in [*ids, *glosses] if pk in entries], groups_for(ids, meaning, relation=relation))
     for link in found["entries"]:
         link["gloss"] = glosses.get(link["id"], link["gloss"])
     return found

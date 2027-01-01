@@ -4,7 +4,7 @@
 //   comma-separated values         <AppCombobox v-model="g.labelsText" :options="labels" separator="," />
 //   searching, then picking        <AppCombobox :search="findEntries" clear-on-pick @pick="add" />
 // Suggestions match anywhere, ignoring case and accents (“koine” finds Koiné Greek); those that
-// start with the typed text come first. ↓ ↑ move, Enter takes the highlighted one, Esc closes.
+// are just the typed text come first, then those that start with it. ↓ ↑ move, Enter takes the highlighted one, Esc closes.
 import { computed, ref, useId, watch } from 'vue'
 import OptionList from './OptionList.vue'
 import { fold, useFloatingMenu } from '../lib/floating.js'
@@ -55,16 +55,17 @@ const shown = computed(() => {
   const q = fold(current.value)
   const pool = normalised.value.filter((o) => !others.value.has(fold(o.label)))
   if (!q) return pool.slice(0, props.limit)
+  const same = []
   const starts = []
   const inside = []
   for (const o of pool) {
     const names = [o.label, ...(o.also || [])].map(fold)
-    if (names.some((n) => n.startsWith(q))) starts.push(o)
+    if (names.includes(q)) same.push(o)
+    else if (names.some((n) => n.startsWith(q))) starts.push(o)
     else if (names.some((n) => n.includes(q))) inside.push(o)
   }
-  const matches = [...starts, ...inside].slice(0, props.limit)
-  const named = (o) => [o.label, ...(o.also || [])].some((n) => fold(n) === q)
-  if (props.createLabel && !matches.some(named)) {
+  const matches = [...same, ...starts, ...inside].slice(0, props.limit)
+  if (props.createLabel && !same.length) {
     matches.push({ value: `new:${current.value}`, label: props.createLabel(current.value), create: current.value })
   }
   return matches

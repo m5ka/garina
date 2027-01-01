@@ -318,11 +318,17 @@ async function findRoots(q) {
   if (!key) return []
   const taken = new Set(form.value.roots.map((r) => r.id))
   const all = store.meta.roots || []
+  // just this form, then the same but for its hyphens, then those that start with it
+  const bare = (k) => k.replace(/^-+|-+$/g, '')
+  const rank = (r) => {
+    const k = rootKey(r.form)
+    return k === key ? 0 : bare(k) === key ? 1 : k.startsWith(key) ? 2 : 3
+  }
   const roots = all.filter((r) => !taken.has(r.id))
   const found = roots.filter((r) => typedMeaning
     ? rootKey(r.form).includes(key) && meaningKey(r.meaning).includes(meaningKey(typedMeaning))
     : rootKey(r.form).includes(key) || r.meaning.toLowerCase().includes(q.trim().toLowerCase()))
-    .sort((a, b) => (rootKey(a.form).startsWith(key) ? 0 : 1) - (rootKey(b.form).startsWith(key) ? 0 : 1) || a.form.localeCompare(b.form))
+    .sort((a, b) => rank(a) - rank(b) || a.form.localeCompare(b.form))
     .slice(0, 12)
     .map((r) => ({ value: r.id, label: r.form, hint: r.meaning, root: r }))
   const sameForm = all.filter((r) => rootKey(r.form) === key)

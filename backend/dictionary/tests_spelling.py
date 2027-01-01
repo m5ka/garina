@@ -93,6 +93,35 @@ class SpellingApiTests(SignedInEditor, TestCase):
         self.assertEqual(words("/api/lookup", q="uad"), [])
         self.assertEqual(words("/api/lookup", q="uad", respelled=True), ["wādjas"])
 
+    def test_lookup_by_spelling(self):
+        for word in ("is", "isk", "iskar", "bris"):
+            self.word(word, text="what is")
+        for affix, forms in (("-iskas", []), ("-is", ["-us"]), ("-ā", []), ("-a", []), ("ti-", []), ("-(i)kas", []), ("-tis", ["-dis"])):
+            self.word(affix, kind="affix", forms=forms)
+        self.word("talkā", forms=["usal"])
+
+        def words(q, **params):
+            return [e["headword"] for e in self.client.get("/api/lookup", {"q": q, **params}).json()]
+
+        for respelled in (False, True):
+            with self.subTest(respelled=respelled):
+                self.assertEqual(words("-is", respelled=respelled), ["-is", "-iskas"])
+                self.assertEqual(words("is", respelled=respelled), ["is", "-is", "isk", "iskar", "-iskas"])
+                self.assertEqual(words("is", limit=2, respelled=respelled), ["is", "-is"])
+                self.assertEqual(words("-us", respelled=respelled), ["-is"])  # another form of it
+                self.assertEqual(words("us", respelled=respelled), ["-is", "talkā"])
+                self.assertEqual(words("-kas", respelled=respelled), ["-(i)kas"])
+                self.assertEqual(words("-ikas", respelled=respelled), ["-(i)kas"])
+                self.assertEqual(words("ti-", respelled=respelled), ["ti-"])
+                self.assertEqual(words("-di", respelled=respelled), ["-tis"])
+                self.assertEqual(words("-ā", respelled=respelled)[:2], ["-ā", "-a"])
+                self.assertEqual(words("-a", respelled=respelled)[:2], ["-a", "-ā"])
+                for nothing in ("", "-", " - ", "%", "what"):
+                    self.assertEqual(words(nothing, respelled=respelled), [])
+        # an affix is not looked for in meanings (“what is”)
+        found = self.client.get("/api/synonyms/lookup", {"q": "-is"}).json()
+        self.assertEqual([e["headword"] for e in found["entries"]], ["-is", "-iskas"])
+
     def test_emoji_used_for_a_word(self):
         def word(headword, text, emoji):
             self.word(headword, parts_of_speech=[

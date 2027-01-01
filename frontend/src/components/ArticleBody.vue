@@ -64,8 +64,12 @@ function onClick(e) {
   }
   h3 { margin-top: 1.5rem; font-size: 1.1875rem; }
   h4, h5, h6 { margin-top: 1.25rem; font-size: 1rem; }
-  > :first-child { margin-top: 0; }
-  .wiki-picture + p, .wiki-picture + h2, .wiki-picture + h3 { margin-top: 0; }
+  /* the first text, also after pictures or an infobox */
+  > :not(.wiki-picture, .infobox, :not(.wiki-picture, .infobox) ~ *),
+  blockquote > :not(.wiki-picture, .infobox, :not(.wiki-picture, .infobox) ~ *) { margin-top: 0; }
+  /* further down, a picture starts level with the text beside it, not in the gap above */
+  > :not(.wiki-picture, .infobox):has(+ :is(.wiki-picture, .infobox)),
+  blockquote > :not(.wiki-picture, .infobox):has(+ :is(.wiki-picture, .infobox)) { margin-bottom: 0.875rem; }
 
   ul, ol { padding-left: 1.5rem; }
   ul { list-style: disc; }
@@ -135,7 +139,6 @@ function onClick(e) {
     font-size: 0.875rem;
     line-height: 1.45;
   }
-  .infobox + p, .infobox + h2, .infobox + h3 { margin-top: 0; }
   .infobox table { display: table; width: 100%; table-layout: auto; font-size: inherit; }
   .infobox caption, .infobox .infobox-heading {
     background: var(--color-fill);

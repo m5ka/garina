@@ -16,6 +16,7 @@ const props = defineProps({
   view: { type: Object, required: true }, // the route of the text's page (for a new one: of the list)
   label: { type: String, default: 'Text' },
   canDelete: Boolean,
+  noText: Boolean, // only the fields: there is no Markdown to write (now)
 })
 const emit = defineEmits(['delete'])
 
@@ -50,7 +51,7 @@ watch([previewed, previewedPreface], (texts) => {
 </script>
 
 <template>
-  <div class="editor" :class="{ wide: preview }">
+  <div class="editor" :class="{ wide: preview && !noText }">
     <div v-if="text.error" class="notice tone-error form-error" role="alert"><strong>Not saved</strong>{{ text.error }}</div>
     <div v-if="text.conflict" class="button-row form-error">
       <RouterLink :to="view" target="_blank" class="btn btn-sm">See their version</RouterLink>
@@ -73,7 +74,7 @@ watch([previewed, previewedPreface], (texts) => {
 
       <div class="fields"><slot /></div>
 
-      <div class="panes" :class="{ both: preview }">
+      <div v-if="!noText" class="panes" :class="{ both: preview }">
         <!-- eslint-disable-next-line vue/no-mutating-props -- a form shared with the view around this -->
         <MarkdownEditor
           v-model="text.form.body" class="pane-text" :pictures="pictures" :title="text.form.title.trim()" :label="label"

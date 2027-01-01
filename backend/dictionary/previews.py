@@ -129,16 +129,17 @@ def _work(slug: str) -> Preview | None:
 
 
 def _author(slug: str) -> Preview | None:
-    author = Author.objects.filter(slug=slug).first()
+    author = Author.objects.select_related("article").filter(slug=slug).first()
     if author is None:
         return None
+    about = author.article or author  # who is written about on Culture has no text here
     works = [w["title"] for w in list_works(author)]
     more = f" and {len(works) - LISTED:,} more" if len(works) > LISTED else ""
     return Preview(
         path=f"/authors/{author.slug}", title=author.title, section=WORKS, label="Author",
         facts=f"{_count(len(works), 'work')}: {', '.join(works[:LISTED])}{more}" if works else "",
-        text=author.summary or excerpt(author.body[:20_000]), fallback="An author of works in Oderian.",
-        picture=_first_picture(pictures_of(author), author.body), kind="article")
+        text=author.summary or excerpt(about.body[:20_000]), fallback="An author of works in Oderian.",
+        picture=_first_picture(pictures_of(about), about.body), kind="article")
 
 
 def _variety(slug: str) -> Preview | None:

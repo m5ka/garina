@@ -6,7 +6,7 @@ from dictionary.models import Entry, Picture, Tag
 from dictionary.tests import SignedInEditor
 
 from .models import Article, ArticleRevision, FormerSlug
-from .text import excerpt, picture_ids, plain_text, slugify
+from .text import excerpt, opening, picture_ids, plain_text, slugify
 from .wikipedia import wikipedia_title, wikipedia_url
 
 
@@ -34,6 +34,17 @@ class TextTests(TestCase):
         self.assertTrue(len(long) <= 241 and long.endswith("word…"))
         self.assertIn("a list", plain_text(body))
 
+    def test_opening(self):
+        body = ":::infobox\nA: b\n:::\n\n# Life\nThe **old** one.\n\n![Map](picture:1)\n\nMore."
+        self.assertEqual(opening(body), ["The old one.", "More."])
+        for after in ("## Later\nText.", "- a list", "| a |\n|---|", "---"):
+            self.assertEqual(opening(f"{body}\n\n{after}\n\nRest."), ["The old one.", "More."])
+        long = opening("\n\n".join(["word " * 60] * 5))
+        self.assertEqual([p.endswith("…") for p in long], [False, False, True])
+        self.assertLessEqual(sum(map(len, long)), 701)
+        self.assertEqual(len(opening("\n\n".join(["word " * 130] * 2))), 1)  # not a few words of the next
+        self.assertEqual((opening(""), opening("- a")), ([], []))
+
     def test_subscript_and_superscript(self):
         self.assertEqual(excerpt("C~17~H~18~F~3~NO, SO~4~^2-^, H<sub>2</sub>O, x^a~1~^ and a<br>b"), "C17H18F3NO, SO42-, H2O, xa1 and a b")
         self.assertEqual(excerpt(r"x^2 + y^2, ~5 or ~6, a\~b\~, a\^b\^, ~~gone~~"), "x^2 + y^2, ~5 or ~6, a~b~, a^b^, gone")
@@ -49,7 +60,7 @@ class TextTests(TestCase):
         for text in ("![" * 50_000, "![[" * 33_000, "![[a]" * 20_000, "[](" * 33_000, "\n" * 100_000, "- " * 50_000, "#" * 100_000, "```\n~~~\n" * 12_000,
                      ":::infobox\n" * 9_000, ":::infobox\n:::\n" * 6_000, ":::\n" * 25_000, "~a" * 50_000, "^" * 100_000, "^~" * 50_000, "~" + "a" * 100_000):
             start = time.monotonic()
-            picture_ids(text), excerpt(text), plain_text(text)
+            picture_ids(text), excerpt(text), opening(text), plain_text(text)
             self.assertLess(time.monotonic() - start, 3, repr(text[:6]))
 
     def test_wikipedia_pages(self):

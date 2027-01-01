@@ -73,18 +73,31 @@ def plain_text(body: str) -> str:
     return " ".join(_inline(text).split())
 
 
-def excerpt(body: str, limit: int = 240) -> str:
-    """The start of the article's first paragraph (not a heading, list, table, picture or infobox)."""
+def _cut(words: str, limit: int) -> str:
+    return words if len(words) <= limit else words[:limit].rsplit(" ", 1)[0].rstrip(" ,;:–-") + "…"
+
+
+def opening(body: str, limit: int = 700) -> list[str]:
+    """The paragraphs the article begins with, as plain text: about ``limit`` characters of them, and
+    nothing after the first heading, list, table or line that follows them."""
     text = _without_infoboxes(_FENCE.sub("", (body or "").replace("\r\n", "\n")))
+    out, left = [], limit
     for block in re.split(r"\n\s*\n", text):
         # a heading may stand directly above its paragraph
-        block = re.sub(r"\A(?:\s{0,3}#{1,6}[^\n]*(?:\n|\Z))+", "", block)
-        if re.match(r"\s*(#|\||[-*+]\s|\d+[.)]\s)", block) or _RULE.fullmatch(block.strip()):
-            continue
-        words = " ".join(_inline(_LINE_START.sub("", block)).split())
+        below = re.sub(r"\A(?:\s{0,3}#{1,6}[^\n]*(?:\n|\Z))+", "", block)
+        other = re.match(r"\s*(#|\||[-*+]\s|\d+[.)]\s)", below) or _RULE.fullmatch(below.strip())
+        if out and (other or below != block):
+            break
+        words = "" if other else " ".join(_inline(_LINE_START.sub("", below)).split())
         if not words:
-            continue
-        if len(words) <= limit:
-            return words
-        return words[:limit].rsplit(" ", 1)[0].rstrip(" ,;:–-") + "…"
-    return ""
+            continue  # (a picture, say)
+        out.append(_cut(words, left))
+        left -= len(words)
+        if left < 80:  # no room for more than a few words
+            break
+    return out
+
+
+def excerpt(body: str, limit: int = 240) -> str:
+    """The start of the article's first paragraph (not a heading, list, table, picture or infobox)."""
+    return _cut(next(iter(opening(body, limit)), ""), limit)

@@ -591,6 +591,9 @@ set apart from it.
 `Author`, so someone who does both has one page, with a text in Markdown and all their works. In a work's form
 they are entered by name: a new name makes an author when the work is saved. No two authors have the same name
 (capitals aside), a change of name shows on all their works, and an author can only be deleted once no work names them.
+Instead of a text of their own, an author can have an article on Culture (figures of Oderian history, say): their page
+then shows the start of that article with a link to the rest, above their works. It is one or the other: choosing an
+article in the author's editor removes the introduction and text written there.
 
 PDFs:
 

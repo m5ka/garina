@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from dictionary.models import Entry, Picture
 from dictionary.tests import SignedInEditor
+from wiki.models import Article
 
 from . import files
 from .models import Author, Document, Page, TextRevision, Work
@@ -182,6 +183,45 @@ class LibraryTests(SignedInEditor, TestCase):
         self.assertEqual(self.client.get("/api/share/card/author/keunfritus").status_code, 200)
         self.assertIn("2 authors: Charles Dickens and Keunfritus.", self.client.get("/api/share/head/section/authors").content.decode())
 
+    def test_authors_with_an_article(self):
+        picture = Picture.objects.create(name="a" * 32, width=1, height=1, thumb_width=1, thumb_height=1)
+        about = self.send("post", "/culture/articles", {
+            "title": "Glatēs", "body": f"![x](picture:{picture.id})\n\nA *poet* of old.\n\nFrom Urdia.\n\n## Life\n\nLong."}).json()
+        in_wiki = self.send("post", "/wiki/articles", {"title": "Glatēs"}).json()
+        self.write("Poem", author="Glatēs")
+        written = self.send("put", "/authors/glates", {"title": "Glatēs", "summary": "s", "body": f"b ![x](picture:{picture.id})"}).json()
+        self.assertIsNone(written["article"])
+
+        # an article takes the place of what was written here; the history still has that
+        r = self.send("put", "/authors/glates", {"title": "Glatēs", "summary": "s", "body": "b", "article": about["id"]})
+        self.assertEqual(r.status_code, 200, r.content)
+        author = self.get("/authors/glates")
+        self.assertEqual((author["summary"], author["body"], author["pictures"]), ("", "", []))
+        self.assertEqual(author["article"], {
+            "id": about["id"], "section": "culture", "slug": "glates", "title": "Glatēs", "opening": ["A poet of old.", "From Urdia."]})
+        self.assertEqual([w["title"] for w in author["works"]], ["Poem"])
+        self.assertEqual(self.get("/authors")[0]["summary"], "A poet of old.")
+        after, before = TextRevision.objects.filter(author__slug="glates")[:2]
+        self.assertEqual((after.snapshot["article"]["slug"], before.snapshot["summary"]), ("glates", "s"))
+        head = self.client.get("/api/share/head/author/glates").content.decode()
+        self.assertIn('og:description" content="1 work: Poem\nA poet of old."', head)
+        self.assertIn("a" * 32, head)  # the article's picture
+
+        # only one on Culture
+        for pk in (in_wiki["id"], 999_999):
+            r = self.send("put", "/authors/glates", {"title": "Glatēs", "article": pk})
+            self.assertEqual(r.status_code, 400)
+            self.assertIn("no such article", r.json()["detail"])
+
+        # back to a text here
+        r = self.send("put", "/authors/glates", {"title": "Glatēs", "body": "b"}).json()
+        self.assertEqual((r["article"], r["body"]), (None, "b"))
+
+        # without their article, authors stay
+        self.send("put", "/authors/glates", {"title": "Glatēs", "article": about["id"]})
+        self.assertEqual(self.send("delete", "/culture/articles/glates").status_code, 204)
+        self.assertIsNone(self.get("/authors/glates")["article"])
+
     def test_prefaces(self):
         picture = Picture.objects.create(name="a" * 32, width=1, height=1, thumb_width=1, thumb_height=1)
         word = self.make("bāgs", "")
@@ -300,7 +340,7 @@ class AuthorMigrationTests(TransactionTestCase):
         return MigrationExecutor(connection).loader.project_state([("library", name)]).apps
 
     def test_names_become_authors_and_back(self):
-        self.addCleanup(self.migrate, "0002_authors")
+        self.addCleanup(self.migrate, "0003_author_article")
         Work = self.migrate("0001_initial").get_model("library", "Work")
         Work.objects.create(title="a", slug="a", kind="original", author="Keunfritus")
         Work.objects.create(title="b", slug="b", kind="translation", author="New", translator="keunfritus")

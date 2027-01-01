@@ -72,16 +72,27 @@ class WorkOut(FullText, WorkFields):
     document: DocumentOut | None
 
 
-class AuthorSummary(TextOut):
+class AuthorArticle(Schema):
+    """The article on Culture about an author."""
+    id: int
+    section: str
+    slug: str
+    title: str
+    opening: list[str]  # its first paragraphs, as plain text
+
+
+class AuthorSummary(TextOut):  # (summary: of someone with an article, its excerpt)
     work_count: int  # that they wrote or translated
 
 
 class AuthorOut(FullText):
+    article: AuthorArticle | None  # with one, summary and body are empty
     works: list[WorkSummary]  # that they wrote or translated
 
 
 class AuthorIn(PageIn):
     slug: str = Field(default="", max_length=200)  # empty: made from the name
+    article: Id | None = None  # an article on Culture, instead of a summary and body
 
 
 class WorkIn(Schema):

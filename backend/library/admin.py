@@ -23,7 +23,8 @@ class PageAdmin(ReadOnly):
 
 @admin.register(Author)
 class AuthorAdmin(ReadOnly):
-    list_display = ("title", "slug", "updated_at")
+    list_display = ("title", "slug", "article", "updated_at")
+    list_select_related = ("article",)
     search_fields = ("title",)
 
 

@@ -1,10 +1,12 @@
 <script setup>
-// The page about someone who wrote or translated works, with those works below it.
+// The page about someone who wrote or translated works, with those works below it. Who has an article on
+// Culture is introduced with the start of that.
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '../lib/api.js'
 import { store } from '../lib/store.js'
 import { setTitle } from '../lib/title.js'
+import { articleRoute } from '../lib/sections.js'
 import { formatDate } from '../lib/format.js'
 import { linkText } from '../lib/settings.js'
 import { renderArticle } from '../lib/markdown.js'
@@ -72,8 +74,12 @@ const toc = computed(() => [
       </div>
       <h1 class="title">{{ author.title }}</h1>
       <p v-if="author.summary" class="summary">{{ author.summary }}</p>
-      <ArticleBody v-if="author.body" :article="rendered" />
-      <p v-else-if="!author.summary" class="gone">Nothing has been written about this author yet.</p>
+      <section v-if="author.article" class="about" aria-labelledby="about">
+        <h2 id="about"><AppIcon name="Amphora" />From Culture</h2>
+        <p v-for="(p, i) in author.article.opening" :key="i">{{ p }}</p>
+        <RouterLink :to="articleRoute(author.article)">{{ author.article.opening.length ? 'Continue reading' : `Read about ${author.title}` }} in Culture</RouterLink>
+      </section>
+      <ArticleBody v-else-if="author.body" :article="rendered" />
       <section v-for="g in groups" :key="g.id" class="group" :aria-labelledby="g.id">
         <h2 :id="g.id">{{ g.text }}</h2>
         <WorkList :works="g.works" :author="author.slug" />
@@ -92,5 +98,25 @@ h2 {
   scroll-margin-top: calc(var(--spacing-header) + 1rem + var(--contents-bar, 0rem));
   font-size: 1.5rem;
   font-weight: 600;
+}
+/* set apart like a work's preface (WorkPreface.vue): it is from another section */
+.about {
+  padding: 1.25rem 1.5rem 1.5rem;
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.about h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-ink-soft);
+}
+.about p {
+  margin-bottom: 0.75rem;
 }
 </style>

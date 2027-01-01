@@ -13,9 +13,9 @@ export const SECTIONS = {
 /** The route of an article → { name, params }. `section` can be left out where `article` says it. */
 export const articleRoute = (article, section = article.section) => ({ name: `${section}-article`, params: { slug: article.slug } })
 
-/** Articles of every section with these words, to choose one from. */
-export async function findArticles(q) {
-  const pages = await Promise.all(Object.keys(SECTIONS).map((key) => api.get(`/${key}/articles`, { q, limit: 8 })))
+/** Articles with these words, of every section or only some, to choose one from. */
+export async function findArticles(q, sections = Object.keys(SECTIONS)) {
+  const pages = await Promise.all(sections.map((key) => api.get(`/${key}/articles`, { q, limit: 8 })))
   return pages.flatMap((page) => page.items)
 }
 /** What tells an article from others in a list to choose from */

@@ -60,9 +60,15 @@ class Document(models.Model):
 
 
 class Author(Text):
-    """Someone who wrote or translated works, with a page about them. Their name is the title."""
+    """Someone who wrote or translated works, with a page about them. Their name is the title.
+
+    What there is to say about them is either written here (summary and body) or in an article on
+    Culture, never both: with an article, summary and body are empty (see services.save_author)."""
 
     slug = models.CharField(max_length=120, unique=True, help_text="Its address: /authors/<slug>.")
+    article = models.ForeignKey(
+        "wiki.Article", null=True, blank=True, on_delete=models.SET_NULL, related_name="authors",
+        help_text="The article on Culture about them, instead of a text here.")
     sort_title = models.CharField(max_length=200, editable=False, default="")
 
     class Meta:

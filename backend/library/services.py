@@ -11,7 +11,8 @@ from dictionary.models import Picture
 from dictionary.services import EditConflict, EntryGone, ValidationFailed, _json_safe, _ms
 from dictionary.spelling import classical_links, linked_words
 from dictionary.text import normalise
-from wiki.text import picture_ids, slugify
+from wiki.models import Article, Section
+from wiki.text import opening, picture_ids, slugify
 
 from . import files
 from .models import Author, Document, Page, Text, TextRevision, Work
@@ -79,17 +80,29 @@ def list_works(author: Author | None = None) -> list[dict]:
 
 def list_authors() -> list[dict]:
     counts = Counter(pk for credits in Work.objects.values_list("author_id", "translator_id") for pk in {*credits})
-    return [{**_summary(a), "work_count": counts[a.pk]} for a in Author.objects.defer("body")]
+    authors = Author.objects.select_related("article").defer("body", "article__body", "article__search_text")
+    return [{**_summary(a), "summary": a.article.excerpt if a.article else a.summary, "work_count": counts[a.pk]}
+            for a in authors]
+
+
+def _author_article(author: Author) -> dict | None:
+    a = author.article
+    return {"id": a.id, "section": a.section, "slug": a.slug, "title": a.title} if a else None
 
 
 def serialize_author(author: Author) -> dict:
-    return {**_full(author), "works": list_works(author)}
+    article = _author_article(author)
+    if article:
+        article["opening"] = opening(author.article.body)
+    return {**_full(author), "article": article, "works": list_works(author)}
 
 
 def _record(text: Text, action: str, *, user) -> None:
     snapshot = {**_summary(text), **dict(zip(_parts(text), _markdown(text)))}
     if isinstance(text, Work):
         snapshot |= {**_work_fields(text), "document": text.document.filename if text.document else None}
+    if isinstance(text, Author):
+        snapshot["article"] = _author_article(text)
     link = {} if action == "deleted" else {text._meta.model_name: text}
     TextRevision.objects.create(**link, title=text.title, user=user, action=action, snapshot=_json_safe(snapshot))
 
@@ -165,6 +178,15 @@ def _credited(name: str, *, user) -> Author | None:
     return author
 
 
+def _article_about(pk: int | None) -> Article | None:
+    if pk is None:
+        return None
+    article = Article.objects.filter(pk=pk, section=Section.CULTURE).first()
+    if article is None:
+        raise ValidationFailed("There is no such article on Culture: choose another.")
+    return article
+
+
 def save_author(data, *, user, author: Author | None = None) -> Author:
     with transaction.atomic():
         created = author is None
@@ -172,6 +194,9 @@ def save_author(data, *, user, author: Author | None = None) -> Author:
             _check_unchanged(author, data.base_updated_at, "author")
         author = author or Author()
         _fill(author, data, user=user)
+        author.article = _article_about(data.article)
+        if author.article:  # they are written about there, not here
+            author.summary = author.body = ""
         other = _author_named(author.title, besides=author.pk)
         if other:  # works name their authors: a name has to lead to one of them
             raise ValidationFailed(f"There is already an author called “{other.title}”.")

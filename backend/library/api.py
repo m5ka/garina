@@ -33,7 +33,7 @@ def _work(slug: str) -> Work:
 
 
 def _author(slug: str) -> Author:
-    author = Author.objects.filter(slug=slug).first()
+    author = Author.objects.select_related("article").filter(slug=slug).first()
     if author is None:
         raise HttpError(404, "There is no author at this address.")
     return author

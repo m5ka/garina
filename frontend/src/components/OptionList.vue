@@ -119,7 +119,7 @@ defineExpose({ el, optionId, scrollToActive })
   color: var(--color-ink);
 }
 .dd-hint {
-  flex: 1 1 auto;
+  flex: 1 1 0; /* only the room the label leaves: a long hint must not squeeze it */
   min-width: 0;
   color: var(--color-ink-faint);
   font-size: 0.75rem;

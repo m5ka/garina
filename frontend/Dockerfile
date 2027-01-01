@@ -1,4 +1,4 @@
-FROM node:24-alpine AS deps
+FROM node:26-alpine AS deps
 WORKDIR /app
 COPY package.json pnpm-lock.yaml ./
 # corepack installs the pnpm version named in package.json

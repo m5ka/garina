@@ -1,7 +1,7 @@
 # Build context: the repository root (pyproject.toml and uv.lock live there).
 #   docker build -f backend/Dockerfile --target prod .
 
-FROM python:3.14-slim AS base
+FROM python:3.15-slim AS base
 COPY --from=ghcr.io/astral-sh/uv:0.13 /uv /uvx /bin/
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \

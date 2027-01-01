@@ -30,7 +30,8 @@ test('the map can be dragged as far as it is drawn', () => {
 
 test('names are on the map, once each', () => {
   const all = [...WATERS, ...PEOPLES]
-  assert.equal(new Set(all.map((p) => p.id)).size, all.length)
+  assert.equal(new Set(all.map((p) => p.name)).size, all.length) // they may share an entry, as the Ebro and the Celtiberians do
+  for (const id of Object.keys(RIVERS)) assert.ok(WATERS.some((w) => w.river === id), `${id} has no name`)
   const [left, top, right, bottom] = BOUNDS
   for (const p of all) assert.ok(p.x > left && p.x < right && p.y > top && p.y < bottom, p.word)
   for (const f of FAMILIES) assert.ok(PEOPLES.some((p) => p.families.includes(f.id)), f.id)

@@ -132,7 +132,7 @@ const point = (p) => ({
         <g class="names">
           <RouterLink
             v-for="p in names"
-            :key="p.id"
+            :key="p.name"
             :to="{ name: 'entry', params: { id: p.id } }"
             :class="[p.families ? `people size-${p.size}` : 'waterway', p.river, { faded: family && p.families && !p.families.includes(family), chosen: family && p.families?.includes(family) }]"
             :aria-label="`${oderian(p.word)}: ${p.name}`"

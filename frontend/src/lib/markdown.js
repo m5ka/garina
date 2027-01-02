@@ -58,7 +58,7 @@ export function renderSentence(text) {
 const ARTICLE = {
   ...ALLOWED,
   ALLOWED_TAGS: [...ALLOWED.ALLOWED_TAGS, 'figure', 'figcaption', 'img', 'span', 'aside', 'caption', 'div'],
-  ALLOWED_ATTR: [...ALLOWED.ALLOWED_ATTR, 'class', 'id', 'src', 'alt', 'width', 'height', 'loading', 'data-index', 'colspan', 'rowspan', 'scope'],
+  ALLOWED_ATTR: [...ALLOWED.ALLOWED_ATTR, 'class', 'id', 'src', 'alt', 'width', 'height', 'loading', 'data-index', 'data-line', 'colspan', 'rowspan', 'scope'],
   ADD_URI_SAFE_ATTR: [...ALLOWED.ADD_URI_SAFE_ATTR, 'width', 'height', 'loading', 'colspan', 'rowspan', 'scope'],
 }
 /** → { html, toc, pictures }: see articleHtml */

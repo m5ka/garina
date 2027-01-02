@@ -53,3 +53,15 @@ test('a second text on a page has ids of its own', () => {
   assert.equal(toc[0].id, 'p-notes')
   assert.match(html, /<h2 id="p-notes">.*href="#p-notes"/s)
 })
+
+test('blocks know the line they begin on', () => {
+  const text = '::: infobox Box\na: b\n:::\n\nOne\ntwo\n\n\n## Heading\n![](picture:1)\nthree\n\n- a\n- b\n\n> kar esti\n>: here be-3S\n\n| a | b |\n|---|---|\n| c | d |\n\n```\ncode\n\nmore\n```\n\nlast'
+  const source = text.split('\n')
+  const { html } = articleHtml(text, { lines: true, showMissing: true })
+  const starts = [...html.matchAll(/<(\w+) data-line="(\d+)"/g)].map(([, tag, n]) => [tag, source[n]])
+  assert.deepEqual(starts.slice(-8), [
+    ['p', 'One'], ['h2', '## Heading'], ['p', '![](picture:1)'], ['ul', '- a'], ['blockquote', '> kar esti'],
+    ['table', '| a | b |'], ['pre', '```'], ['p', 'last'],
+  ])
+  assert.equal(html.replace(/ data-line="\d+"/g, ''), articleHtml(text, { showMissing: true }).html)
+})

@@ -1,8 +1,9 @@
 <script setup>
 // The editor of a long text: its buttons, fields (the slot), the Markdown and a preview of it.
 // `text` is what useTextForm (lib/textForm.js) returns.
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api } from '../lib/api.js'
+import { followTo } from '../lib/follow.js'
 import { renderArticle } from '../lib/markdown.js'
 import AppIcon from './AppIcon.vue'
 import ArticleBody from './ArticleBody.vue'
@@ -38,7 +39,7 @@ watch(() => [props.text.form?.body, props.text.form?.preface], ([body, preface],
 onBeforeUnmount(() => clearTimeout(timer))
 const pictures = props.text.pictures
 const render = (text, options) => renderArticle(text, { pictures, showMissing: true, title: props.text.form?.title.trim(), ...options })
-const rendered = computed(() => render(previewed.value))
+const rendered = computed(() => render(previewed.value, { lines: true }))
 const preface = computed(() => render(previewedPreface.value, { idPrefix: 'p-' }))
 // pictures written in by hand (or pasted with other text)
 watch([previewed, previewedPreface], (texts) => {
@@ -47,6 +48,44 @@ watch([previewed, previewedPreface], (texts) => {
     pictures[id] = null
     api.get(`/pictures/${id}`).then((p) => { pictures[id] = p }).catch((e) => { if (e.status !== 404) delete pictures[id] })
   }
+})
+
+// --- beside the text, the preview scrolls along with it
+const editor = ref(null)
+const pane = ref(null)
+const paneContents = ref(null)
+let frame
+function follow() {
+  cancelAnimationFrame(frame)
+  frame = requestAnimationFrame(() => {
+    const el = pane.value
+    const at = el && el.scrollHeight > el.clientHeight && editor.value?.measure()
+    if (!at) return
+    const { top, bottom } = el.getBoundingClientRect()
+    const points = [{ from: at.text.top, to: 0 }]
+    for (const block of el.querySelectorAll('[data-line]')) {
+      if (getComputedStyle(block).float !== 'none') continue // not level with the text around it
+      points.push({ from: at.lineTop(Number(block.dataset.line)), to: block.getBoundingClientRect().top - top + el.scrollTop })
+    }
+    points.push({ from: at.text.bottom, to: el.scrollHeight })
+    el.scrollTop = followTo({ points, text: at.text, seen: at.seen, cursor: at.cursor, pane: { top, bottom: Math.min(bottom, window.innerHeight) } })
+  })
+}
+watch([rendered, preface], follow, { flush: 'post' })
+const resized = new ResizeObserver(follow)
+watch(paneContents, (el, before) => {
+  if (before) resized.unobserve(before)
+  if (el) resized.observe(el)
+}, { flush: 'post' })
+onMounted(() => {
+  window.addEventListener('scroll', follow, { passive: true })
+  window.addEventListener('resize', follow)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', follow)
+  window.removeEventListener('resize', follow)
+  resized.disconnect()
+  cancelAnimationFrame(frame)
 })
 </script>
 
@@ -77,17 +116,19 @@ watch([previewed, previewedPreface], (texts) => {
       <div v-if="!noText" class="panes" :class="{ both: preview }">
         <!-- eslint-disable-next-line vue/no-mutating-props -- a form shared with the view around this -->
         <MarkdownEditor
-          v-model="text.form.body" class="pane-text" :pictures="pictures" :title="text.form.title.trim()" :label="label"
-          placeholder="Write in Markdown. Type [[ to link a word of the dictionary." @picture="(p) => (pictures[p.id] = p)"
+          ref="editor" v-model="text.form.body" class="pane-text" :pictures="pictures" :title="text.form.title.trim()" :label="label"
+          placeholder="Write in Markdown. Type [[ to link a word of the dictionary." @picture="(p) => (pictures[p.id] = p)" @cursor="follow"
         >
           <template #tools>
             <button type="button" class="tool preview-toggle" :aria-pressed="preview" @click="preview = !preview">{{ preview ? 'Hide preview' : 'Preview' }}</button>
           </template>
         </MarkdownEditor>
-        <section v-if="preview" class="pane-preview" aria-label="Preview">
-          <WorkPreface v-if="previewedPreface.trim()" :article="preface" new-tab />
-          <ArticleBody v-if="previewed.trim()" :article="rendered" new-tab />
-          <p v-else class="help">The text appears here as you write.</p>
+        <section v-if="preview" ref="pane" class="pane-preview" aria-label="Preview">
+          <div ref="paneContents">
+            <WorkPreface v-if="previewedPreface.trim()" :article="preface" new-tab />
+            <ArticleBody v-if="previewed.trim()" :article="rendered" new-tab />
+            <p v-else class="help">The text appears here as you write.</p>
+          </div>
         </section>
       </div>
     </template>
@@ -175,6 +216,16 @@ watch([previewed, previewedPreface], (texts) => {
   padding: 0.75rem 1.5rem 1.5rem;
   border: 1px solid var(--color-line);
   border-radius: var(--radius-panel);
+}
+@media (min-width: 66.01rem) {
+  .pane-preview {
+    position: sticky;
+    top: var(--md-tools-top);
+    align-self: start;
+    max-height: calc(100dvh - var(--md-tools-top) - 1rem);
+    overflow-y: auto;
+    overscroll-behavior: contain; /* else the page moves on at its end, and it jumps back */
+  }
 }
 .preview-toggle {
   margin-left: auto;

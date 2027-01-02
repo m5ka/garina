@@ -27,9 +27,15 @@ function onClick(e) {
   if (url.origin !== location.origin) return // opens in a new tab by itself
   const heading = a.getAttribute('href').startsWith('#')
   e.preventDefault()
-  if (heading && props.newTab) e.currentTarget.querySelector(`[id="${CSS.escape(url.hash.slice(1))}"]`)?.scrollIntoView({ block: 'start' })
+  if (heading && props.newTab) showHeading(e.currentTarget.querySelector(`[id="${CSS.escape(url.hash.slice(1))}"]`))
   else if (props.newTab) window.open(url.href, '_blank', 'noopener')
   else router.push(url.pathname + url.search + url.hash)
+}
+/** In the editor, the preview may scroll by itself: then the page stays where it is. */
+function showHeading(el) {
+  const pane = el?.closest('.pane-preview')
+  if (pane && pane.scrollHeight > pane.clientHeight) pane.scrollTop += el.getBoundingClientRect().top - pane.getBoundingClientRect().top - 16
+  else el?.scrollIntoView({ block: 'start' })
 }
 </script>
 

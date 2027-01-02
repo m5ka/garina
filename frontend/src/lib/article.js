@@ -45,9 +45,10 @@ function numbered(headings) {
  * `showMissing` (the editor's preview) marked. title: the article's, for an infobox without a heading.
  * entryText: (text, entry id) => what a link to an entry says, for showing its word in another spelling.
  * idPrefix: what the headings' ids begin with, for a second text on the same page.
+ * lines: note in each block's data-line the line of the text it begins on (from 0), for scrolling to it.
  * → { html, toc: [{ id, text, depth, number }], pictures: [shown, in order] }
  */
-export function articleHtml(text, { pictures = {}, showMissing = false, title: articleTitle = '', entryText = null, idPrefix = 'h-' } = {}) {
+export function articleHtml(text, { pictures = {}, showMissing = false, title: articleTitle = '', entryText = null, idPrefix = 'h-', lines = false } = {}) {
   const headings = []
   const ids = new Set()
   const shown = []
@@ -158,7 +159,17 @@ export function articleHtml(text, { pictures = {}, showMissing = false, title: a
   }
   const marked = new Marked({ breaks: true, gfm: true, renderer, extensions: [infobox, ...interlinear, ...scripts] })
   const inline = (s) => new Marked({ gfm: true, renderer: { html: renderer.html, image: () => '' }, extensions: scripts }).parseInline(s)
-  const html = marked.parse(text || '')
+  let html = ''
+  if (lines) {
+    let line = 0
+    for (const token of marked.lexer(text || '')) {
+      const block = marked.parser([token])
+      // (a paragraph's pictures stand before it, and may float elsewhere)
+      const tag = token.type === 'paragraph' && block.includes('<p>') ? '<p' : /^<\w+/.exec(block)?.[0]
+      html += tag ? block.replace(tag, `${tag} data-line="${line}"`) : block
+      line += token.raw.split('\n').length - 1
+    }
+  } else html = marked.parse(text || '')
   return { html, toc: numbered(headings), pictures: shown }
 }
 

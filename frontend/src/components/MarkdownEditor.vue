@@ -32,9 +32,10 @@ const props = defineProps({
   label: { type: String, default: 'Text' },
   placeholder: { type: String, default: '' },
 })
-// picture: one was added from the library or uploaded
-const emit = defineEmits(['update:modelValue', 'picture'])
+// picture: one was added from the library or uploaded; cursor: it moved, or the text got the focus
+const emit = defineEmits(['update:modelValue', 'picture', 'cursor'])
 
+const tools = ref(null)
 const wrap = ref(null)
 const host = ref(null)
 const view = shallowRef(null)
@@ -98,6 +99,7 @@ onMounted(() => {
         EditorView.updateListener.of((u) => {
           if (u.docChanged) emit('update:modelValue', u.state.doc.toString())
           if (u.docChanged || u.selectionSet || u.focusChanged) requestAnimationFrame(updateNote)
+          if (!u.docChanged && (u.selectionSet || u.focusChanged)) emit('cursor')
         }),
       ],
     }),
@@ -113,7 +115,26 @@ watch(() => props.modelValue, (text) => {
   const v = view.value
   if (v && text !== v.state.doc.toString()) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: text } })
 })
-defineExpose({ focus: () => view.value?.focus() })
+/** Where things are on the screen, for the preview to follow; null while the text is not shown.
+ * → { text, seen: { top, bottom } of all the text and of what is seen of it, cursor: its height or
+ * null, lineTop: (line, from 0) => its height } */
+function measure() {
+  const v = view.value
+  if (!v || !host.value.offsetParent) return null
+  const { top, bottom } = host.value.getBoundingClientRect()
+  const seen = { top: Math.max(top, tools.value.getBoundingClientRect().bottom), bottom: Math.min(bottom, window.innerHeight) }
+  if (seen.bottom <= seen.top) return null
+  const { doc, selection } = v.state
+  const c = v.hasFocus && v.coordsAtPos(selection.main.head)
+  const cursor = c ? (c.top + c.bottom) / 2 : null
+  return {
+    text: { top, bottom },
+    seen,
+    cursor: cursor >= seen.top && cursor <= seen.bottom ? cursor : null,
+    lineTop: (n) => v.documentTop + v.lineBlockAt(doc.line(Math.min(n + 1, doc.lines)).from).top,
+  }
+}
+defineExpose({ focus: () => view.value?.focus(), measure })
 
 // --- formatting
 
@@ -454,7 +475,7 @@ const INSERTS = [
 
 <template>
   <div class="md-editor">
-    <div class="tools" role="toolbar" aria-label="Formatting">
+    <div ref="tools" class="tools" role="toolbar" aria-label="Formatting">
       <!-- the text keeps its focus and selection while a tool is clicked -->
       <button v-for="b in TOOLS" :key="b.title" type="button" class="tool" :title="b.title" :aria-label="b.title" @pointerdown.prevent @mousedown.prevent @click="b.run()">
         <AppIcon v-if="b.icon" :name="b.icon" /><strong v-else>{{ b.text }}</strong>

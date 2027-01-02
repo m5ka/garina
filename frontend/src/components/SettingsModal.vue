@@ -17,6 +17,7 @@ const SECTIONS = [
     toggles: [
       { key: 'theme', label: 'Theme', options: [{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }] },
       { key: 'listView', label: 'List view', options: [{ value: 'modern', label: 'Modern' }, { value: 'spreadsheet', label: 'Spreadsheet' }] },
+      { key: 'listSort', label: 'Default order', options: [{ value: 'alphabetical', label: 'Alphabetical' }, { value: 'recent', label: 'Most recent' }] },
     ],
   },
   {

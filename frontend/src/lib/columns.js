@@ -5,8 +5,8 @@
 // the group each belongs to.
 // Filter `param`s are both URL query keys and API parameters.
 
-/** Sort used when the URL names none (and nothing is being searched). */
-export const DEFAULT_SORT = 'headword'
+/** Sort used when the URL names none (and nothing is being searched), by the setting `listSort`. */
+export const DEFAULT_SORTS = { alphabetical: 'headword', recent: '-id' }
 
 const periodOptions = (meta) => meta.periods.map((p) => ({ value: p.slug, label: `${p.emoji} ${p.name}` }))
 const byName = (a, b) => a.name.localeCompare(b.name)

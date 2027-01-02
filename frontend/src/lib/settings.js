@@ -4,7 +4,7 @@ import { ORTHOGRAPHIES, REFLEXES, respell, respellWords } from './oderian.js'
 import { toRasnas } from './rasnas.js'
 
 const KEY = 'garina-settings'
-const CHOICES = { theme: ['light', 'dark'], orthography: ORTHOGRAPHIES, reflex: REFLEXES, listView: ['modern', 'spreadsheet'] } // the first is the default
+const CHOICES = { theme: ['light', 'dark'], orthography: ORTHOGRAPHIES, reflex: REFLEXES, listView: ['modern', 'spreadsheet'], listSort: ['alphabetical', 'recent'] } // the first is the default
 
 function read() {
   let saved = {}

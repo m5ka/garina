@@ -28,7 +28,7 @@ import WordSheet from '../components/WordSheet.vue'
 import FilterPanel from '../components/FilterPanel.vue'
 import OptionList from '../components/OptionList.vue'
 import {
-  BOOLEAN_PARAMS, DEFAULT_SORT, FILTER_PARAMS, describeFilter, filterGroups, sortOptions,
+  BOOLEAN_PARAMS, DEFAULT_SORTS, FILTER_PARAMS, describeFilter, filterGroups, sortOptions,
 } from '../lib/columns.js'
 
 const route = useRoute()
@@ -60,6 +60,7 @@ let requestSeq = 0
 
 // Filters and sort live in the URL so that views can be shared and survive reloads.
 const filters = reactive({ q: '', sort: '', kind: '' })
+const defaultSort = computed(() => DEFAULT_SORTS[settings.listSort])
 const searchText = ref('')
 const typed = ref(null) // the filter being typed in it, “topic:ani” (see lib/shorthand.js)
 
@@ -67,8 +68,8 @@ function readQuery() {
   const q = route.query
   filters.q = q.q || ''
   filters.kind = q.kind === 'affix' ? 'affix' : '' // which sheet: words or derivations
-  // the default needs no naming, except in a search, which is otherwise sorted by relevance
-  filters.sort = q.sort && (q.sort !== DEFAULT_SORT || q.q) ? String(q.sort) : ''
+  // the one in effect: '' while searching means “by relevance”
+  filters.sort = q.sort ? String(q.sort) : q.q ? '' : defaultSort.value
   for (const k of FILTER_PARAMS) filters[k] = q[k] ? String(q[k]) : ''
   if (!filters.variety) filters.variety_only = ''
   if (searchedFor() !== filters.q) { // (a filter being typed stays)
@@ -81,7 +82,8 @@ function writeQuery(patch) {
   const next = { ...route.query, ...patch }
   for (const k of Object.keys(next)) if (next[k] === '' || next[k] == null || next[k] === false) delete next[k]
   if (!next.variety) delete next.variety_only
-  if (next.sort === DEFAULT_SORT && !next.q) delete next.sort
+  // the default needs no naming, except in a search, which is otherwise sorted by relevance
+  if (next.sort === defaultSort.value && !next.q) delete next.sort
   router.replace({ name: route.name, params: route.params, query: next })
 }
 
@@ -117,7 +119,7 @@ async function load(reset) {
   }
 }
 
-watch(() => route.query, readQuery, { immediate: true })
+watch([() => route.query, defaultSort], readQuery, { immediate: true })
 watch(filterKey, () => load(true), { immediate: true })
 watch(() => store.session.editor, () => load(true))
 
@@ -479,7 +481,7 @@ function onKey(e) {
 // In alphabetical order, the words stand under their letters.
 const letterOf = (r) => [...oderian(shownWord(r)).normalize('NFD').replace(/[\p{M}\p{P}\s]/gu, '')][0]?.toLowerCase() || ''
 const groups = computed(() => {
-  const letters = effectiveSort.value.replace(/^-/, '') === 'headword'
+  const letters = filters.sort.replace(/^-/, '') === 'headword'
   const out = []
   rows.value.forEach((row, i) => {
     const letter = letters ? letterOf(row) : ''
@@ -512,7 +514,7 @@ function pickLetter(letter) {
   }, { flush: 'post' })
 }
 // what the list is sorted by, if a line does not show it otherwise
-const sortedValue = (r) => ({ id: `#${r.id}`, date: r.date_added || '' })[effectiveSort.value.replace(/^-/, '')]
+const sortedValue = (r) => ({ id: `#${r.id}`, date: r.date_added || '' })[filters.sort.replace(/^-/, '')]
 
 // --- what is shown, and in what order
 const affixSheet = computed(() => filters.kind === 'affix')
@@ -520,8 +522,6 @@ const listOptions = computed(() => ({ affixes: affixSheet.value, editor: store.s
 const GROUPS = computed(() => filterGroups(store.meta, listOptions.value))
 const SHORTHANDS = computed(() => shorthands(GROUPS.value, filters))
 const SORTS = computed(() => sortOptions(listOptions.value))
-// '' while searching means “by relevance”
-const effectiveSort = computed(() => filters.sort || (filters.q ? '' : DEFAULT_SORT))
 // all that the list is filtered by, each as a chip: a click opens the panel there
 const chips = computed(() => {
   const out = []
@@ -635,7 +635,7 @@ watch([selectedId, listTitle], () => {
 
       <div class="status">
         <span class="count" aria-live="polite">{{ (loading || failed) && !rows.length ? '…' : howMany(count) }}</span>
-        <SortControl :sorts="SORTS" :sort="effectiveSort" :searching="!!filters.q" @update="(sort) => writeQuery({ sort })" />
+        <SortControl :sorts="SORTS" :sort="filters.sort" :searching="!!filters.q" @update="(sort) => writeQuery({ sort })" />
         <div class="actions">
           <button ref="filterButton" type="button" class="btn btn-secondary btn-sm filter-button" title="Filter" :aria-expanded="filtersOpen" @click="toggleFilters">
             <AppIcon name="SettingsAdjust" /><span class="action-label">Filter</span><span v-if="chips.length" class="badge" :aria-label="`${chips.length} active`">{{ chips.length }}</span>
@@ -662,7 +662,7 @@ watch([selectedId, listTitle], () => {
           :rows="rows"
           :route="entryRoute"
           :selected="selectedId"
-          :sort="effectiveSort"
+          :sort="filters.sort"
           :filters="filters"
           :affixes="affixSheet"
           @open="open"

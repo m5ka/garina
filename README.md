@@ -133,6 +133,9 @@ Under Settings, “List view” shows the word list as a spreadsheet instead (`f
 the full width of the window, a line for each word, with its etymology, topics, number and date in columns
 of their own. A click on a heading sorts by it. The columns are in `sheetColumns()` in `frontend/src/lib/columns.js`.
 
+“Default order” chooses what the word list is sorted by when its address names no `sort`: alphabetically, or
+the highest entry numbers first (`DEFAULT_SORTS` in the same file). Searches are still sorted by relevance.
+
 ## Spelling
 
 Oderian is normally written and stored in the classical spelling (macrons, w and j, f). Visitors can choose

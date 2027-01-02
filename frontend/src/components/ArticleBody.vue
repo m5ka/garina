@@ -91,10 +91,20 @@ function onClick(e) {
   }
   .entry-link:hover { text-decoration-style: solid; }
   blockquote {
-    padding-inline: 1.5rem;
-    font-style: italic;
-    color: var(--color-ink-soft);
+    padding: 0.25rem 0 0.25rem 1.25rem;
+    border-left: 0.1875rem solid var(--color-fill-strong);
   }
+  /* words with their glosses under them: see lib/interlinear.js */
+  .interlinear { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; }
+  .interlinear-word { display: flex; flex-direction: column; max-width: 100%; }
+  .interlinear-text, .interlinear-gloss { min-height: 1lh; } /* also where a word is missing */
+  .interlinear-gloss { font-size: 0.875rem; line-height: 1.4; color: var(--color-ink-soft); }
+  .interlinear .grammar {
+    font-variant-caps: all-small-caps; /* unlike text-transform, copies as typed: ACC */
+    letter-spacing: 0.03em;
+  }
+  /* a translation keeps close to what it translates */
+  blockquote > .interlinear + p { margin-top: 0.375rem; }
   code { font-family: var(--font-data); font-size: 0.875em; }
   pre { padding: 0.75rem 1rem; border-radius: 1rem; background: var(--color-surface); overflow-x: auto; }
   hr { border: 0; border-top: 1px solid var(--color-line); }

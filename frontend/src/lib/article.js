@@ -3,6 +3,7 @@
 // shown as text (except <sup>, <sub> and <br>), so every other tag and class comes from here.
 import { Marked } from 'marked'
 import { infoboxStart, readInfobox } from './infobox.js'
+import { interlinear } from './interlinear.js'
 import { pictureId, pictureMarkdown } from './mdlink.js'
 import { scripts, withoutMarks } from './scripts.js'
 import { slugify } from './slug.js'
@@ -155,7 +156,7 @@ export function articleHtml(text, { pictures = {}, showMissing = false, title: a
       return escapeHtml(raw)
     },
   }
-  const marked = new Marked({ breaks: true, gfm: true, renderer, extensions: [infobox, ...scripts] })
+  const marked = new Marked({ breaks: true, gfm: true, renderer, extensions: [infobox, ...interlinear, ...scripts] })
   const inline = (s) => new Marked({ gfm: true, renderer: { html: renderer.html, image: () => '' }, extensions: scripts }).parseInline(s)
   const html = marked.parse(text || '')
   return { html, toc: numbered(headings), pictures: shown }

@@ -512,6 +512,17 @@ of the encyclopedia. (In the code and in addresses it is called wiki.)
 - **Subscript and superscript**: `H~2~O`, `SO~4~^2-^`, `x^2^`, also in headings, infoboxes and
   captions. No spaces between the marks (use `<sub>` or `<sup>` for that); `\~` and `\^` are the
   signs themselves. Search finds the formula without its marks, *H2O*.
+- **Glosses**: in a quotation, a line that begins with `>:` is a gloss, with its abbreviations in small
+  capitals. Each of its words stands under one of the line directly above it, if there is one:
+
+  ```
+  > welas esti gmān en mejami
+  >: good-NOM.SG.M be-3SG.IND.PRS man-NOM.SG in market-DAT.SG
+  > ‘The good man is in the market.’
+  ```
+
+  The *Gloss* tool adds a sample to write over. Several `>:` lines in a row stand under the same words. `&nbsp;` keeps two words in one column.
+  Search finds the words of glosses; excerpts and link previews leave them out.
 - **Links** to entries are ordinary links, `[bāgs](/entry/12)`. The editor writes them: type `[[`,
   press Ctrl+K or use the toolbar, and look for the word by spelling or meaning. The same popup
   links to other articles and web pages; with the cursor in a link, *Edit* changes it.

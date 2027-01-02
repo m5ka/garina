@@ -47,6 +47,11 @@ class TextTests(TestCase):
         self.assertEqual(len(opening("\n\n".join(["word " * 130] * 2))), 1)  # not a few words of the next
         self.assertEqual((opening(""), opening("- a")), ([], []))
 
+    def test_glosses(self):
+        body = "> welas esti\n>: good-NOM.SG be-3SG\n> It is good."
+        self.assertEqual(excerpt(body), "welas esti It is good.")
+        self.assertEqual(plain_text(body), "welas esti good-NOM.SG be-3SG It is good.")
+
     def test_subscript_and_superscript(self):
         self.assertEqual(excerpt("C~17~H~18~F~3~NO, SO~4~^2-^, H<sub>2</sub>O, x^a~1~^ and a<br>b"), "C17H18F3NO, SO42-, H2O, xa1 and a b")
         self.assertEqual(excerpt(r"x^2 + y^2, ~5 or ~6, a\~b\~, a\^b\^, ~~gone~~"), "x^2 + y^2, ~5 or ~6, a~b~, a^b^, gone")

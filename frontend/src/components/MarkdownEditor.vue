@@ -152,9 +152,9 @@ const LINES = {
   h3: { has: /^### /, mark: () => '### ' },
   ul: { has: /^[-*+] /, mark: () => '- ' },
   ol: { has: /^\d+[.)] /, mark: (i) => `${i + 1}. ` },
-  quote: { has: /^> ?/, mark: () => '> ' },
+  quote: { has: /^>:? ?/, mark: () => '> ' },
 }
-const ANY_MARK = /^(#{1,6} +|[-*+] |\d+[.)] |> ?)/
+const ANY_MARK = /^(#{1,6} +|[-*+] |\d+[.)] |>:? ?)/
 /** Make the selected lines headings, a list or a quotation; if they all are already, undo that. */
 function lines(kind) {
   const v = view.value
@@ -329,6 +329,33 @@ async function closeInfobox() {
   view.value?.focus()
 }
 
+/** Where a new block goes: below the paragraph at a position, with empty lines around it. */
+function placeBelow(pos) {
+  const { doc } = view.value.state
+  let line = doc.lineAt(pos)
+  while (line.text.trim() && line.number < doc.lines && doc.line(line.number + 1).text.trim()) line = doc.line(line.number + 1)
+  return {
+    at: line.to,
+    above: line.text.trim() ? '\n\n' : line.number > 1 && doc.line(line.number - 1).text.trim() ? '\n' : '',
+    below: line.number < doc.lines && doc.line(line.number + 1).text.trim() ? '\n' : '',
+  }
+}
+
+// --- glosses
+
+const SAMPLE = { text: 'kar esti catti', gloss: 'here be-3S sentence-NOM' }
+/** Add a sample gloss (lib/interlinear.js) to write over; its first line is selected. */
+function insertGloss() {
+  const v = view.value
+  const { at: from, above, below } = placeBelow(v.state.selection.main.head)
+  const start = from + above.length + 2 // after “> ”
+  v.dispatch({
+    changes: { from, insert: `${above}> ${SAMPLE.text}\n>: ${SAMPLE.gloss}${below}` },
+    selection: { anchor: start, head: start + SAMPLE.text.length }, scrollIntoView: true, userEvent: 'input',
+  })
+  v.focus()
+}
+
 // --- tables
 
 /** Edit the table at the cursor, else begin one. */
@@ -345,11 +372,10 @@ function writeTable(text) {
   let above = ''
   let below = ''
   if (!tabling.value.markdown) {
-    let line = doc.lineAt(from)
-    while (line.text.trim() && line.number < doc.lines && doc.line(line.number + 1).text.trim()) line = doc.line(line.number + 1)
-    above = line.text.trim() ? '\n\n' : line.number > 1 && doc.line(line.number - 1).text.trim() ? '\n' : ''
-    below = line.number < doc.lines && doc.line(line.number + 1).text.trim() ? '\n' : ''
-    from = to = line.to
+    const place = placeBelow(from)
+    above = place.above
+    below = place.below
+    from = to = place.at
   } else if (!text) while (to < doc.length && doc.sliceString(to, to + 1) === '\n') to++ // removed
   view.value.dispatch({
     changes: { from, to, insert: above + text + below },
@@ -420,6 +446,7 @@ const INSERTS = [
   { icon: 'Document', text: 'Article', title: 'Link to another article', run: () => openLink('article') },
   { icon: 'Link', text: 'Web page', title: 'Link to a web page', run: () => openLink('web') },
   { icon: 'Image', text: 'Picture', title: 'Add a picture from the library, or a new one', run: () => { picking.value = true } },
+  { icon: 'WholeWord', text: 'Gloss', title: 'Add a sentence with a gloss under its words', run: insertGloss },
   { icon: 'Grid', text: 'Table', title: 'Add a table, or edit the one at the cursor', run: openTable },
   { icon: 'Table', text: 'Infobox', title: 'Add an infobox, or edit the one there is', run: openInfobox },
 ]

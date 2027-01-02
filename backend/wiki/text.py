@@ -34,7 +34,9 @@ _SCRIPT_TAG = re.compile(r"</?(?:sup|sub)\s*/?>", re.I)
 # H~2~O, x^2^: keep in step with frontend/src/lib/scripts.js
 _SCRIPT = re.compile(r"(?<![\\~^])([~^])(?!\1)((?:\\\S|(?!\1)[^\\\s]){1,200})\1(?!\1)")
 _EMPHASIS = re.compile(r"(?<!\\)(\*\*|__|~~|`|\*|(?<!\w)_|_(?!\w))")
-_LINE_START = re.compile(r"^\s{0,3}(?:>\s?|[-*+]\s+|\d+[.)]\s+)", re.M)
+_LINE_START = re.compile(r"^\s{0,3}(?:>:?\s?|[-*+]\s+|\d+[.)]\s+)", re.M)
+# A gloss under a line of a quotation: see frontend/src/lib/interlinear.js
+_GLOSS = re.compile(r"^ {0,3}>:[^\n]*(?:\n|\Z)", re.M)
 _RULE = re.compile(r"^[ \t]*(?:[-*_][ \t]*){3,}$", re.M)
 
 
@@ -79,8 +81,8 @@ def _cut(words: str, limit: int) -> str:
 
 def opening(body: str, limit: int = 700) -> list[str]:
     """The paragraphs the article begins with, as plain text: about ``limit`` characters of them, and
-    nothing after the first heading, list, table or line that follows them."""
-    text = _without_infoboxes(_FENCE.sub("", (body or "").replace("\r\n", "\n")))
+    nothing after the first heading, list, table or line that follows them. Glosses are left out."""
+    text = _GLOSS.sub("", _without_infoboxes(_FENCE.sub("", (body or "").replace("\r\n", "\n"))))
     out, left = [], limit
     for block in re.split(r"\n\s*\n", text):
         # a heading may stand directly above its paragraph
